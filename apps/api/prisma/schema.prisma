@@ -132,6 +132,8 @@ model Battalion {
 
   formCounter                FormCounter?
   companies                  Company[]
+  qmItems                    QmItem[]
+  qmMovements                QmMovement[]
   users                      User[]
   soldiers                   Soldier[]
   soldierEnlistments         SoldierEnlistment[]
@@ -257,6 +259,7 @@ model User {
   armoryAccess        Boolean   @default(true) @map("armory_access")
   quartermasterAccess Boolean   @default(false) @map("quartermaster_access")
 
+  qmMovements         QmMovement[]
   refreshTokens       RefreshToken[]
   invites             UserInvite[]         @relation("inviteFor")
   invitesCreated      UserInvite[]         @relation("inviteBy")
@@ -1301,4 +1304,63 @@ model AppSetting {
   @@id([battalionId, key])
   @@index([battalionId])
   @@map("app_settings")
+}
+
+// ---------- אפסנאות (quartermaster): general equipment, kept apart from the armory ----------
+// Own catalog, own movements. Only the soldier and the company are shared with the armory.
+
+enum QmMovementKind {
+  /// The stock a battalion starts with (set once, when the catalog is first filled or imported).
+  OPENING
+  /// Equipment received into stock.
+  INTAKE
+  /// Equipment leaving stock for good (lost, worn out, handed on). Always has a reason.
+  WRITE_OFF
+}
+
+/// An equipment type. `stockQty` (מצבה) is derived from `qm_movements`, never typed: `syncStockQty` recalculates it
+/// inside the transaction that writes a movement, so the number and its history cannot disagree.
+model QmItem {
+  id            String    @id @default(uuid())
+  battalionId   String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion     Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  name          String
+  unitOfMeasure String    @default("יח'") @map("unit_of_measure")
+  /// Whether the item gets a column in the soldiers-by-equipment grid. A table or a kettle does not.
+  showInGrid    Boolean   @default(true) @map("show_in_grid")
+  stockQty      Int       @default(0) @map("stock_qty")
+  /// Used items are deactivated, never deleted: their history must stay readable.
+  isActive      Boolean   @default(true) @map("is_active")
+  sortOrder     Int       @default(0) @map("sort_order")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  movements QmMovement[]
+
+  @@unique([battalionId, name])
+  @@index([battalionId])
+  @@map("qm_items")
+}
+
+/// Append-only, like `movements`: a DB trigger refuses UPDATE and DELETE. No endpoint edits or removes a row.
+model QmMovement {
+  id                String         @id @default(uuid())
+  battalionId       String         @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion         Battalion      @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  itemId            String         @map("item_id")
+  /// Snapshotted: the history reads as it did, whatever the item is later renamed.
+  itemNameSnapshot  String         @map("item_name_snapshot")
+  kind              QmMovementKind
+  quantity          Int
+  reason            String?
+  actorUserId       String         @map("actor_user_id")
+  actorNameSnapshot String         @map("actor_name_snapshot")
+  at                DateTime       @default(now())
+
+  item  QmItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  actor User   @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, at])
+  @@index([battalionId, at])
+  @@map("qm_movements")
 }

@@ -15,6 +15,8 @@ import type {
   ItemKitChange,
   ItemKitDetail,
   ItemKitSummary,
+  QmItem,
+  QmMovement,
   ItemCategory,
   InstanceStatus,
   DbBackup,
@@ -117,6 +119,7 @@ export const api = createApi({
     'IssueForms',
     'Kits',
     'Companies',
+    'Qm',
   ],
   endpoints: (build) => ({
     // --- auth ---
@@ -521,6 +524,36 @@ export const api = createApi({
       query: ({ id, ...body }) => ({ url: `/companies/${id}`, method: 'PATCH', body }),
       invalidatesTags: ['Companies', 'Soldiers', 'Allocations', 'Reports'],
     }),
+    qmItems: build.query<QmItem[], { includeInactive?: boolean } | void>({
+      query: (args) => `/quartermaster/items${args && args.includeInactive ? '?includeInactive=true' : ''}`,
+      providesTags: ['Qm'],
+    }),
+    createQmItem: build.mutation<
+      QmItem,
+      { name: string; unitOfMeasure?: string; showInGrid?: boolean; openingQty?: number }
+    >({
+      query: (body) => ({ url: '/quartermaster/items', method: 'POST', body }),
+      invalidatesTags: ['Qm'],
+    }),
+    updateQmItem: build.mutation<
+      QmItem,
+      { id: string; name?: string; unitOfMeasure?: string; showInGrid?: boolean; isActive?: boolean }
+    >({
+      query: ({ id, ...body }) => ({ url: `/quartermaster/items/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Qm'],
+    }),
+    qmIntake: build.mutation<QmItem, { id: string; quantity: number; note?: string }>({
+      query: ({ id, ...body }) => ({ url: `/quartermaster/items/${id}/intake`, method: 'POST', body }),
+      invalidatesTags: ['Qm'],
+    }),
+    qmWriteOff: build.mutation<QmItem, { id: string; quantity: number; reason: string }>({
+      query: ({ id, ...body }) => ({ url: `/quartermaster/items/${id}/write-off`, method: 'POST', body }),
+      invalidatesTags: ['Qm'],
+    }),
+    qmMovements: build.query<QmMovement[], string>({
+      query: (itemId) => `/quartermaster/movements?itemId=${itemId}&take=100`,
+      providesTags: ['Qm'],
+    }),
     itemKits: build.query<ItemKitSummary[], void>({
       query: () => '/item-kits',
       providesTags: ['Kits'],
@@ -924,6 +957,12 @@ export const {
   useUpdateCompanyMutation,
   useItemKitsQuery,
   useItemKitHistoryQuery,
+  useQmItemsQuery,
+  useCreateQmItemMutation,
+  useUpdateQmItemMutation,
+  useQmIntakeMutation,
+  useQmWriteOffMutation,
+  useQmMovementsQuery,
   useSaveItemKitMutation,
   useDeleteItemMutation,
   useAddInstanceMutation,

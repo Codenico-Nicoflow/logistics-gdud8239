@@ -304,6 +304,30 @@ export type RecentCountSession = {
   recordedBy: { displayName: string } | null;
 };
 
+export type QmItem = {
+  id: string;
+  name: string;
+  unitOfMeasure: string;
+  /** Whether the item gets a column in the soldiers-by-equipment grid. */
+  showInGrid: boolean;
+  /** מצבה: derived from the movements on the server, never typed. */
+  stockQty: number;
+  isActive: boolean;
+};
+
+export type QmMovementKind = 'OPENING' | 'INTAKE' | 'WRITE_OFF';
+
+export type QmMovement = {
+  id: string;
+  itemId: string;
+  itemNameSnapshot: string;
+  kind: QmMovementKind;
+  quantity: number;
+  reason: string | null;
+  actorNameSnapshot: string;
+  at: string;
+};
+
 export type ItemKitSummary = {
   baseItem: { id: string; name: string; category: ItemCategory };
   lineCount: number;

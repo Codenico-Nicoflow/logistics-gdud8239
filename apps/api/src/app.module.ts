@@ -16,6 +16,7 @@ import { SignaturesModule } from './signatures/signatures.module';
 import { IssueFormsModule } from './issue-forms/issue-forms.module';
 import { AllocationsModule } from './allocations/allocations.module';
 import { ItemKitsModule } from './item-kits/item-kits.module';
+import { QuartermasterModule } from './quartermaster/quartermaster.module';
 import { SlackModule } from './slack/slack.module';
 import { ModulesModule } from './modules/modules.module';
 import { ModulesGuard } from './modules/modules.guard';
@@ -109,6 +110,7 @@ import { PlatformAdminGuard } from './auth/guards/platform-admin.guard';
     IssueFormsModule,
     AllocationsModule,
     ItemKitsModule,
+    QuartermasterModule,
     CompaniesModule,
     BattalionModule,
     PlatformModule,

@@ -15,10 +15,11 @@ const OLD_ROLES: readonly Role[] = ['admin', 'logistics', 'viewer'];
 const STAFF: readonly Role[] = ['admin', 'logistics'];
 const ADMIN: readonly Role[] = ['admin'];
 
-export type HubId = 'issue' | 'periods' | 'soldiers' | 'attendance' | 'reports' | 'equipment' | 'system' | 'help' | 'security';
+export type HubId = 'issue' | 'quartermaster' | 'periods' | 'soldiers' | 'attendance' | 'reports' | 'equipment' | 'system' | 'help' | 'security';
 export type TabId =
   | 'issue'
   | 'documents'
+  | 'qmCatalog'
   | 'ifsun'
   | 'servicePeriods'
   | 'companyAllocation'
@@ -87,6 +88,15 @@ export const HUBS: readonly HubDef[] = [
       { id: 'documents', path: 'documents', label: he.nav.documents, roles: OLD_ROLES, domain: 'armory' },
       { id: 'ifsun', path: 'ifsun', label: he.nav.ifsun, roles: STAFF },
     ],
+  },
+  {
+    // אפסנאות: its own world, kept apart from the armory (own catalog, stock and forms). Only the people given
+    // it on their account see it, and only while the battalion has the module on.
+    id: 'quartermaster',
+    path: '/quartermaster',
+    label: he.nav.hubs.quartermaster,
+    group: 'work',
+    tabs: [{ id: 'qmCatalog', path: '', label: he.nav.qmCatalog, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' }],
   },
   {
     id: 'periods',
