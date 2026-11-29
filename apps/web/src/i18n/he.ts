@@ -39,7 +39,7 @@ export const he = {
     // Rail entries that group several screens as tabs. Single-screen entries reuse the screen's own label above.
     qmCatalog: 'קטלוג ומלאי',
     hubs: {
-      issue: 'ניפוק וחתימות',
+      issue: 'נשקיה',
       quartermaster: 'אפסנאות',
       periods: 'תקופת שרות',
       reports: 'דוחות',
