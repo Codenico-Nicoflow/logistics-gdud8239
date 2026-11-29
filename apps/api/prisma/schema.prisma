@@ -134,6 +134,10 @@ model Battalion {
   companies                  Company[]
   qmItems                    QmItem[]
   qmMovements                QmMovement[]
+  qmForms                    QmForm[]
+  qmFormLines                QmFormLine[]
+  qmHoldings                 QmHolding[]
+  qmFormCounter              QmFormCounter?
   users                      User[]
   soldiers                   Soldier[]
   soldierEnlistments         SoldierEnlistment[]
@@ -209,50 +213,50 @@ model FormCounter {
 // ---------- auth ----------
 
 model User {
-  id                String    @id @default(uuid())
+  id                  String    @id @default(uuid())
   /// Tenant. Defaults to the current battalion in the DB (`current_battalion_id()`), so a create
   /// never has to pass it; see docs/feat-mt-foundation.md.
-  battalionId       String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
-  battalion         Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
-  username          String    @unique
+  battalionId         String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion           Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  username            String    @unique
   /// Null until a new user opens his invite link and chooses his own password: nobody else ever
   /// knows or sets it, and a user without one cannot log in.
-  passwordHash      String?   @map("password_hash")
-  displayName       String    @map("display_name")
-  role              Role
-  companyScope      String?   @map("company_scope")
+  passwordHash        String?   @map("password_hash")
+  displayName         String    @map("display_name")
+  role                Role
+  companyScope        String?   @map("company_scope")
   /// The company this user is limited to, if any.
-  companyScopeRef   Company?  @relation("userCompanyScope", fields: [battalionId, companyScope], references: [battalionId, code], onDelete: Restrict, onUpdate: Cascade)
-  isActive          Boolean   @default(true) @map("is_active")
-  createdAt         DateTime  @default(now()) @map("created_at")
+  companyScopeRef     Company?  @relation("userCompanyScope", fields: [battalionId, companyScope], references: [battalionId, code], onDelete: Restrict, onUpdate: Cascade)
+  isActive            Boolean   @default(true) @map("is_active")
+  createdAt           DateTime  @default(now()) @map("created_at")
   /// A single top-level admin above the regular `admin` role — can edit or
   /// deactivate any user including other admins. A regular admin cannot
   /// touch a super-admin's account or grant this flag to anyone; only
   /// a super-admin can. Role stays `admin` either way, so every existing
   /// `admin`-scoped guard and permission check keeps working unchanged —
   /// this only widens what a super-admin may additionally do in users.service.
-  isSuperAdmin      Boolean   @default(false) @map("is_super_admin")
+  isSuperAdmin        Boolean   @default(false) @map("is_super_admin")
   /// The platform operator (the product owner), above every battalion: the only one who may touch what spans
   /// battalions (full-database backups, the permission matrix) and, from step 4, create battalions and act
   /// as any of them. Distinct from `isSuperAdmin`, which is a power inside one battalion.
-  isPlatformAdmin   Boolean   @default(false) @map("is_platform_admin")
+  isPlatformAdmin     Boolean   @default(false) @map("is_platform_admin")
   /// Set on the hidden stand-in a platform admin gets inside a battalion they act as: the real person's id.
   /// Never on a person who can sign in. See docs/feat-mt-platform-admin.md.
-  actsForId         String?   @map("acts_for_id")
+  actsForId           String?   @map("acts_for_id")
   /// Consecutive wrong passwords. Past a threshold the account is locked for a growing
   /// time (`lockedUntil`), counted per ACCOUNT rather than per IP so an attack spread over
   /// many addresses is still stopped. Reset on a successful login.
-  failedLoginCount  Int       @default(0) @map("failed_login_count")
-  lockedUntil       DateTime? @map("locked_until")
+  failedLoginCount    Int       @default(0) @map("failed_login_count")
+  lockedUntil         DateTime? @map("locked_until")
   /// Access tokens issued before this instant are refused, so changing or resetting a
   /// password ends other sessions now, not when their 15-minute token runs out.
-  passwordChangedAt DateTime? @map("password_changed_at")
-  lastLoginAt       DateTime? @map("last_login_at")
+  passwordChangedAt   DateTime? @map("password_changed_at")
+  lastLoginAt         DateTime? @map("last_login_at")
   /// True from the moment an admin issues a setup link (new user, or a forgotten password / lost
   /// device) until it is used. While set, the account cannot log in.
-  mustSetup         Boolean   @default(false) @map("must_setup")
+  mustSetup           Boolean   @default(false) @map("must_setup")
   /// A super-admin has excused this person from the authenticator step (even while it is required for everyone else).
-  mfaExempt         Boolean   @default(false) @map("mfa_exempt")
+  mfaExempt           Boolean   @default(false) @map("mfa_exempt")
   /// Which of the two logistics worlds a `logistics` user may work in. Admin always has both, and other roles never
   /// reach either world through these. Existing users default to the armory only, so nobody gains or loses access
   /// by this column appearing. See docs/feat-quartermaster-flags-module.md.
@@ -260,6 +264,7 @@ model User {
   quartermasterAccess Boolean   @default(false) @map("quartermaster_access")
 
   qmMovements         QmMovement[]
+  qmFormsIssued       QmForm[]
   refreshTokens       RefreshToken[]
   invites             UserInvite[]         @relation("inviteFor")
   invitesCreated      UserInvite[]         @relation("inviteBy")
@@ -329,6 +334,9 @@ model Soldier {
   issueForms  IssueForm[]
   enlistments SoldierEnlistment[]
   allocations SoldierAllocation[]
+  qmForms     QmForm[]
+  qmHoldings  QmHolding[]
+  qmMovements QmMovement[]
 
   @@unique([battalionId, personalNumber])
   @@index([lastName, firstName])
@@ -1316,6 +1324,18 @@ enum QmMovementKind {
   INTAKE
   /// Equipment leaving stock for good (lost, worn out, handed on). Always has a reason.
   WRITE_OFF
+  /// Handed to a soldier on a signed form. Does not change מצבה: the unit still owns it.
+  ISSUE
+  /// Handed back by a soldier on a signed form. Does not change מצבה either.
+  RETURN
+}
+
+/// What a signed אפסנאות form did for the soldier: gave him equipment for the first time, changed what he holds,
+/// or took everything back (a form with no lines).
+enum QmFormKind {
+  ISSUE
+  UPDATE
+  RETURN
 }
 
 /// An equipment type. `stockQty` (מצבה) is derived from `qm_movements`, never typed: `syncStockQty` recalculates it
@@ -1336,6 +1356,8 @@ model QmItem {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   movements QmMovement[]
+  formLines QmFormLine[]
+  holdings  QmHolding[]
 
   @@unique([battalionId, name])
   @@index([battalionId])
@@ -1355,12 +1377,105 @@ model QmMovement {
   reason            String?
   actorUserId       String         @map("actor_user_id")
   actorNameSnapshot String         @map("actor_name_snapshot")
+  /// Set on ISSUE and RETURN: who held it and the form that moved it. Null for stock movements.
+  soldierId         String?        @map("soldier_id")
+  formId            String?        @map("form_id")
   at                DateTime       @default(now())
 
-  item  QmItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  actor User   @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  item    QmItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  actor   User     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  soldier Soldier? @relation(fields: [soldierId], references: [id], onDelete: Restrict)
+  form    QmForm?  @relation(fields: [formId], references: [id], onDelete: Restrict)
 
   @@index([itemId, at])
   @@index([battalionId, at])
   @@map("qm_movements")
+}
+
+/// Numbering of אפסנאות forms, one run per battalion and apart from the armory's 1008 numbers. Created on the first
+/// form, so a battalion does not need a row until it uses אפסנאות. Taken inside the transaction that saves the form.
+model QmFormCounter {
+  battalionId String    @id @map("battalion_id")
+  battalion   Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  lastFormNo  Int       @default(0) @map("last_form_no")
+
+  @@map("qm_form_counters")
+}
+
+/// A signed אפסנאות form: the soldier's whole list of equipment as he signed it. Like `issue_forms` it is append-only
+/// (DB trigger), every detail is a snapshot, and a change is a new form that supersedes the old one.
+model QmForm {
+  id                     String     @id @default(uuid())
+  battalionId            String     @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion              Battalion  @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  formNo                 Int        @map("form_no")
+  kind                   QmFormKind
+  soldierId              String     @map("soldier_id")
+  soldierNameSnapshot    String     @map("soldier_name_snapshot")
+  personalNumberSnapshot String?    @map("personal_number_snapshot")
+  /// The company's code as it was; no foreign key, like every history snapshot.
+  companySnapshot        String     @map("company_snapshot")
+  phoneSnapshot          String?    @map("phone_snapshot")
+  /// `מס קבלה`: typed at the counter, suggested from the soldier's armory number. Never written back to the soldier.
+  receiptNo              String?    @map("receipt_no")
+  /// PNG data URL of the soldier's drawn signature.
+  signatureImage         String     @map("signature_image")
+  signedAt               DateTime   @default(now()) @map("signed_at")
+  issuedByUserId         String     @map("issued_by_user_id")
+  issuedByNameSnapshot   String     @map("issued_by_name_snapshot")
+  notes                  String?
+  /// The form this one replaced. Unique: a form is replaced at most once, which also stops two clerks from
+  /// signing two successors of the same form at the same time.
+  supersedesFormId       String?    @unique @map("supersedes_form_id")
+
+  soldier      Soldier      @relation(fields: [soldierId], references: [id], onDelete: Restrict)
+  issuedBy     User         @relation(fields: [issuedByUserId], references: [id], onDelete: Restrict)
+  supersedes   QmForm?      @relation("qmSupersedes", fields: [supersedesFormId], references: [id], onDelete: Restrict)
+  supersededBy QmForm?      @relation("qmSupersedes")
+  lines        QmFormLine[]
+  movements    QmMovement[]
+
+  @@unique([battalionId, formNo])
+  @@index([soldierId, signedAt])
+  @@index([battalionId, signedAt])
+  @@map("qm_forms")
+}
+
+model QmFormLine {
+  id               String    @id @default(uuid())
+  battalionId      String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion        Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  formId           String    @map("form_id")
+  itemId           String    @map("item_id")
+  itemNameSnapshot String    @map("item_name_snapshot")
+  unitOfMeasure    String    @map("unit_of_measure")
+  quantity         Int
+  lineNotes        String?   @map("line_notes")
+
+  form QmForm @relation(fields: [formId], references: [id], onDelete: Restrict)
+  item QmItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([formId, itemId])
+  @@index([battalionId])
+  @@map("qm_form_lines")
+}
+
+/// What each soldier holds right now: the lines of his live form, kept as rows so the grid and the availability
+/// check do not have to unpack forms. Rewritten for the soldier inside the transaction that signs a form, and
+/// never edited by hand; a test confirms it equals the live form's lines.
+model QmHolding {
+  id          String    @id @default(uuid())
+  battalionId String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion   Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  soldierId   String    @map("soldier_id")
+  itemId      String    @map("item_id")
+  quantity    Int
+
+  soldier Soldier @relation(fields: [soldierId], references: [id], onDelete: Restrict)
+  item    QmItem  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([soldierId, itemId])
+  @@index([battalionId])
+  @@index([itemId])
+  @@map("qm_holdings")
 }

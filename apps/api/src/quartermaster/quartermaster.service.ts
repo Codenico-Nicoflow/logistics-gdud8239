@@ -13,11 +13,17 @@ const isUniqueViolation = (e: unknown): boolean => e instanceof Prisma.PrismaCli
 export class QuartermasterService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list(includeInactive: boolean): Promise<QmItem[]> {
-    return this.prisma.qmItem.findMany({
-      where: includeInactive ? {} : { isActive: true },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-    });
+  /** Each item with how much of it soldiers hold and how much is left on the shelf (`availableQty`). */
+  async list(includeInactive: boolean): Promise<(QmItem & { heldQty: number; availableQty: number })[]> {
+    const [items, held] = await Promise.all([
+      this.prisma.qmItem.findMany({
+        where: includeInactive ? {} : { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.qmHolding.groupBy({ by: ['itemId'], _sum: { quantity: true } }),
+    ]);
+    const heldBy = new Map(held.map((h) => [h.itemId, h._sum.quantity ?? 0]));
+    return items.map((i) => ({ ...i, heldQty: heldBy.get(i.id) ?? 0, availableQty: i.stockQty - (heldBy.get(i.id) ?? 0) }));
   }
 
   async create(dto: CreateQmItemDto, actor: AuthUser): Promise<QmItem> {
@@ -95,8 +101,18 @@ export class QuartermasterService {
       const item = await tx.qmItem.findUnique({ where: { id } });
       if (!item) throw new NotFoundException('הפריט אינו קיים');
       if (!item.isActive) throw new BadRequestException('הפריט מושבת');
-      if (kind === 'WRITE_OFF' && quantity > item.stockQty) {
-        throw new ConflictException(`אי אפשר לגרוע ${quantity}: במצבה יש רק ${item.stockQty}`);
+      if (kind === 'WRITE_OFF') {
+        // Only what is on the shelf can leave: equipment a soldier holds is returned first, then written off.
+        const { _sum } = await tx.qmHolding.aggregate({ where: { itemId: id }, _sum: { quantity: true } });
+        const held = _sum.quantity ?? 0;
+        const available = item.stockQty - held;
+        if (quantity > available) {
+          throw new ConflictException(
+            held > 0
+              ? `אי אפשר לגרוע ${quantity}: במצבה ${item.stockQty}, מתוכם ${held} אצל חיילים, ופנויים ${available}`
+              : `אי אפשר לגרוע ${quantity}: במצבה יש רק ${item.stockQty}`,
+          );
+        }
       }
       await this.record(tx, item, kind, quantity, reason, actor);
       await syncStockQty(tx, id);

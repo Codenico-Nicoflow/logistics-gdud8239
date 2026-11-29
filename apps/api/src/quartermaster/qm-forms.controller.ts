@@ -1,0 +1,89 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import type { AuthUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { BattalionService } from '../battalion/battalion.service';
+import { sendPrintPage } from '../common/print-page';
+import { BoundedIntPipe, OptionalUuidPipe } from '../common/pipes';
+import { Tier } from '../common/throttle-tiers';
+import { CompaniesService } from '../companies/companies.service';
+import { renderIssueForm, type SheetWording } from '../issue-forms/issue-form.html';
+import { RequireModule } from '../modules/require-module.decorator';
+import { CreateQmFormDto } from './dto/qm-form.dto';
+import { QmFormsService } from './qm-forms.service';
+
+const WORDING: Record<'ISSUE' | 'UPDATE' | 'RETURN', SheetWording> = {
+  ISSUE: {
+    title: 'שובר ציוד אפסנאות',
+    declaration: 'אני החתום מטה מאשר כי קיבלתי לידיי את הפריטים המפורטים לעיל, בדקתי אותם, וכי הם באחריותי עד להחזרתם לאפסנאות.',
+  },
+  UPDATE: {
+    title: 'שובר ציוד אפסנאות · עדכון',
+    declaration: 'אני החתום מטה מאשר כי הפריטים המפורטים לעיל הם מלוא הציוד שבאחריותי, וכי הם באחריותי עד להחזרתם לאפסנאות. טופס זה מחליף את הקודם.',
+  },
+  RETURN: {
+    title: 'שובר ציוד אפסנאות · החזרה',
+    declaration: 'אני החתום מטה מאשר כי החזרתי לאפסנאות את כל הציוד שהיה באחריותי, ואין לי עוד ציוד אפסנאות.',
+  },
+};
+
+/** The signed forms. Same three gates as the catalog; every role here may sign, since signing is the job. */
+@Controller('quartermaster')
+@RequireModule('quartermaster')
+@RequireDomain('quartermaster')
+@Roles('admin', 'logistics')
+export class QmFormsController {
+  constructor(
+    private readonly forms: QmFormsService,
+    private readonly companies: CompaniesService,
+    private readonly battalion: BattalionService,
+  ) {}
+
+  @Get('soldiers/:soldierId/state')
+  state(@Param('soldierId', ParseUUIDPipe) soldierId: string) {
+    return this.forms.stateOf(soldierId);
+  }
+
+  @Post('forms')
+  create(@Body() dto: CreateQmFormDto, @CurrentUser() actor: AuthUser) {
+    return this.forms.create(dto, actor);
+  }
+
+  @Get('forms')
+  list(
+    @Query('soldierId', new OptionalUuidPipe()) soldierId?: string,
+    @Query('take', new BoundedIntPipe(1, 200, 'take')) take?: number,
+    @Query('skip', new BoundedIntPipe(0, 100_000, 'skip')) skip?: number,
+  ) {
+    return this.forms.findAll({ ...(soldierId ? { soldierId } : {}), take: take ?? 50, skip: skip ?? 0 });
+  }
+
+  @Get('forms/:id')
+  one(@Param('id', ParseUUIDPipe) id: string) {
+    return this.forms.findOne(id);
+  }
+
+  /** The printable sheet: the same layout as the 1008, with the wording of what this form did. */
+  @Tier('print')
+  @Get('forms/:id/print')
+  async print(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response): Promise<void> {
+    const form = await this.forms.findOne(id);
+    const companyName = (await this.companies.nameByCode()).get(form.companySnapshot);
+    const unit = await this.battalion.unit();
+    sendPrintPage(res, (nonce) =>
+      renderIssueForm(
+        {
+          ...form,
+          issuerPersonalNumber: null,
+          lines: form.lines.map((l) => ({ ...l, serialSnapshot: null })),
+        },
+        unit,
+        nonce,
+        companyName,
+        WORDING[form.kind],
+      ),
+    );
+  }
+}
