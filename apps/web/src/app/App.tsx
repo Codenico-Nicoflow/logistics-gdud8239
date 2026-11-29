@@ -28,6 +28,7 @@ import { ModulesPage } from '../features/modules/ModulesPage';
 import { QuartermasterCatalogPage } from '../features/quartermaster/QuartermasterCatalogPage';
 import { QuartermasterGridPage } from '../features/quartermaster/QuartermasterGridPage';
 import { QuartermasterIssuePage } from '../features/quartermaster/QuartermasterIssuePage';
+import { QuartermasterSummaryPage } from '../features/quartermaster/QuartermasterSummaryPage';
 import { QuartermasterRasapsPage } from '../features/quartermaster/QuartermasterRasapsPage';
 import { useModules } from '../features/modules/useModules';
 import { useViewer } from './useViewer';
@@ -55,6 +56,8 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
       return <QuartermasterGridPage />;
     case 'qmRasaps':
       return <QuartermasterRasapsPage />;
+    case 'qmSummary':
+      return <QuartermasterSummaryPage />;
     case 'qmCatalog':
       return <QuartermasterCatalogPage isAdmin={user.role === 'admin'} />;
     case 'ifsun':
