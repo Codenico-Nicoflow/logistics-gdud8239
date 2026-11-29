@@ -1342,6 +1342,8 @@ enum QmFormKind {
   ISSUE
   UPDATE
   RETURN
+  /// What a soldier already held when the Excel sheet was imported. The only form nobody signed.
+  OPENING
 }
 
 /// An equipment type. `stockQty` (מצבה) is derived from `qm_movements`, never typed: `syncStockQty` recalculates it
@@ -1425,8 +1427,8 @@ model QmForm {
   phoneSnapshot          String?    @map("phone_snapshot")
   /// `מס קבלה`: typed at the counter, suggested from the soldier's armory number. Never written back to the soldier.
   receiptNo              String?    @map("receipt_no")
-  /// PNG data URL of the soldier's drawn signature.
-  signatureImage         String     @map("signature_image")
+  /// PNG data URL of the soldier's drawn signature. Null only on an OPENING form (the import), which nobody signed.
+  signatureImage         String?    @map("signature_image")
   signedAt               DateTime   @default(now()) @map("signed_at")
   issuedByUserId         String     @map("issued_by_user_id")
   issuedByNameSnapshot   String     @map("issued_by_name_snapshot")

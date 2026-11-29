@@ -318,7 +318,7 @@ export type QmItem = {
   availableQty: number;
 };
 
-export type QmFormKind = 'ISSUE' | 'UPDATE' | 'RETURN';
+export type QmFormKind = 'ISSUE' | 'UPDATE' | 'RETURN' | 'OPENING';
 
 /** One thing a soldier holds, as the live form states it. */
 export type QmHolding = { itemId: string; itemName: string; unitOfMeasure: string; quantity: number; lineNotes: string | null };
@@ -409,6 +409,16 @@ export type QmCountLine = {
 export type QmCount = { id: string; countedAt: string; countedByName: string; notes: string | null; lines: QmCountLine[] };
 
 export type QmCountListRow = Omit<QmCount, 'lines'> & { itemCount: number; gapCount: number; totalGap: number };
+
+export type QmImportPlan = {
+  items: { name: string; stock: number; isNew: boolean; showInGrid: boolean }[];
+  soldiers: { company: string; name: string; soldierId: string | null; status: 'import' | 'has-equipment' | 'unmatched'; lines: { item: string; quantity: number; note: string | null }[] }[];
+  rasaps: { company: string; name: string | null; soldierId: string | null; willSet: boolean }[];
+  problems: { level: 'blocking' | 'warning'; text: string }[];
+  totals: { itemsNew: number; itemsExisting: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
+};
+
+export type QmImportResult = { itemsCreated: number; forms: number; rasapsSet: number; units: number };
 
 export type QmFormSummary = Omit<QmForm, 'lines'> & { _count: { lines: number } };
 

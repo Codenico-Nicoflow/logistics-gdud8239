@@ -1,0 +1,67 @@
+# אפסנאות, step 7: import from the Excel workbook
+
+A one-time move of the battalion's existing logistics workbook into the app: the catalog, מצבה, what each soldier holds
+and the רס"פים. **Only the data is read.** The app never produces a workbook; after the import the work happens here.
+
+## How the file is read
+
+By what each sheet looks like, not what it is called (`import/parse-workbook.ts`, which knows nothing of the database):
+
+- a sheet with a `שם החייל` and `מ.א` header is a **company tab**: a row per soldier, the columns after `הערות` are items
+  (the `פריט חדש` placeholders are ignored), a quantity per cell;
+- a sheet with `פריט` and `מצבה` is the **summary**: the catalog with its stock (a blank stock is unknown);
+- a sheet with repeated `פריט | כמות | הערה` triples is the **רס"פים**: a block per company titled
+  `פלוגה א · רס״פ אלון חגי`; a title with no name has none;
+- anything else (the history, scratch sheets) is ignored.
+
+Names are normalised (straight quotes, single spaces), since the sheet writes `קסדה ב'` and `קסדה ב׳` in different tabs.
+A cell that is not a whole positive number is reported with its sheet and row, never guessed. The file must be an `.xlsx`
+(zip magic checked), at most 8 MB, and a sheet is read to at most 3000 rows by 200 columns. It is read with `exceljs`,
+admin only.
+
+It was checked against the real workbook: 85 catalog rows, five company tabs (459 soldiers), seven רס"פ blocks, no
+unreadable cells.
+
+## The plan (`import/plan-import.ts`, pure and tested)
+
+One plan feeds both the preview and the commit, and it only ever adds:
+
+- **Items**: every item the file names is created with the summary's מצבה (an opening movement). An item that **already
+  exists is never changed**. A new item whose stock is lower than what the file hands out is raised to cover it, with a warning.
+  An item gets a grid column when it is a column in a company tab; unit equipment (רס"פים only) does not.
+- **Soldiers**: matched by personal number, otherwise by exact full name within the company when only one has it. One who
+  is **not in the app is reported and not created** (שלישות adds soldiers); one who **already has any form is left alone**.
+- **רס"פים**: the name is matched to a soldier of that company (full name, or a first name only one soldier has). His unit
+  equipment joins his own list, and he is named the company's רס"פ unless one is already set. If he cannot be found, his
+  equipment is not imported and the import says so.
+- **Blocking**: a tab whose company the app does not have, or an existing item whose shelf cannot cover what the file hands
+  out. Nothing is saved while anything blocks.
+
+Because of those rules the import is **safe to run again** after fixing what it reported: items now exist, soldiers now have forms.
+
+## Opening balance
+
+What a soldier already held is recorded as a form of the new kind `OPENING`: **the one form nobody signed**. It has no
+signature (a database check allows that for `OPENING` only), says so in its notes and on the printed sheet ("לא נחתם",
+title "יתרת פתיחה"), and its movements are `ISSUE` with the reason `יתרת פתיחה`. The next real signed form supersedes it
+like any other. Forms are written by the same code as every signed form (`QmFormsService.apply`), so the locks, the
+shelf check and the holdings are identical.
+
+## Commit
+
+All in one transaction (180 s allowed, since it is hundreds of soldiers), or nothing. The workbook travels as the raw
+request body (`useBodyParsers` gives that one path its own parser and an 8 MB limit, apart from the logo's).
+
+`POST /quartermaster/import` previews; `POST /quartermaster/import?commit=true` imports. Admin only, behind the module and
+the domain.
+
+## Screen
+
+אפסנאות → ייבוא מאקסל (admin): choose or drop the file, **בדיקה** shows the figures (new and existing items, soldiers to
+import, skipped, not found, units), every note tagged *חוסם* or *שימו לב*, the רס"פים, the soldiers with what will happen to
+each, and the items. **ייבוא** is offered only when nothing blocks and there is something to import, and asks for a
+confirmation that says what will be created. Afterwards it links to the grid and the catalog.
+
+## Not here
+
+The armory hooks (next).
