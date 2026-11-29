@@ -15,4 +15,14 @@ describe('stockFrom', () => {
       ]),
     ).toBe(105);
   });
+
+  it('does not count equipment handed to or back from a soldier: the unit still owns it', () => {
+    expect(
+      stockFrom([
+        { kind: 'OPENING', quantity: 10 },
+        { kind: 'ISSUE', quantity: 4 },
+        { kind: 'RETURN', quantity: 1 },
+      ]),
+    ).toBe(10);
+  });
 });

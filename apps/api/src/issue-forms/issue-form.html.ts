@@ -121,12 +121,21 @@ export function paginate<T>(
   return pages;
 }
 
+/** What differs between the armory's 1008 and another sheet that shares its layout (אפסנאות). Defaults are the 1008. */
+export type SheetWording = { title: string; declaration: string };
+
+const WORDING_1008: SheetWording = {
+  title: 'שובר השאלה פנימית 1008',
+  declaration: 'אני החתום מטה מאשר כי קיבלתי לידיי את הפריטים המפורטים לעיל, בדקתי אותם, וכי הם באחריותי עד להחזרתם לנשקיה.',
+};
+
 /** `companyName` is the company's current name for the code the form stored; the code itself is shown if there is none. */
 export function renderIssueForm(
   form: FormForPrint,
   unit: Unit,
   nonce: string,
   companyName: string = form.companySnapshot,
+  wording: SheetWording = WORDING_1008,
 ): string {
   const soldierDate = `${formatDate(form.signedAt)} ${formatTime(form.signedAt)}`;
 
@@ -166,7 +175,7 @@ export function renderIssueForm(
     <div class="masthead">
       <div class="unit-no">${esc(unit.number)}<small>גדוד</small></div>
       <div class="titles">
-        <h1>שובר השאלה פנימית 1008</h1>
+        <h1>${esc(wording.title)}</h1>
       </div>
       <div class="spacer" aria-hidden="true"></div>
     </div>
@@ -195,10 +204,7 @@ export function renderIssueForm(
 
     ${form.notes ? `<p class="notes"><strong>הערות:</strong> ${esc(form.notes)}</p>` : ''}
 
-    <p class="declaration">
-      אני החתום מטה מאשר כי קיבלתי לידיי את הפריטים המפורטים לעיל, בדקתי אותם,
-      וכי הם באחריותי עד להחזרתם לנשקיה.
-    </p>
+    <p class="declaration">${esc(wording.declaration)}</p>
 
     <div class="parties">
       <section class="party">
@@ -245,7 +251,7 @@ export function renderIssueForm(
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>שובר השאלה פנימית 1008 — ${esc(form.soldierNameSnapshot)} — ${form.formNo}</title>
+<title>${esc(wording.title)} — ${esc(form.soldierNameSnapshot)} — ${form.formNo}</title>
 <style>
   /* margin: 0 leaves the browser no room for its own header/footer (URL,
      date, page number); the sheet's print padding is the real margin. */
