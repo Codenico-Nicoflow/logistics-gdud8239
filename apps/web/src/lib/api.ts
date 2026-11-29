@@ -308,7 +308,7 @@ export const api = createApi({
       query: ({ id, ...body }) => ({ url: `/ifsun/${id}/credit`, method: 'POST', body }),
       invalidatesTags: ['Ifsun', 'Signatures', 'Reports', 'Movements', 'Mesakem', 'Soldiers', 'Items'],
     }),
-    returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string }>({
+    returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string }>({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
       invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
     }),

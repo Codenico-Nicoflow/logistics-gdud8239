@@ -191,6 +191,8 @@ export type SignatureHolder = {
   phone: string | null;
   company: Company;
   itemCount: number;
+  /** How many kinds of אפסנאות equipment he still holds (0 while אפסנאות is off). Never says what. */
+  qmKinds: number;
   signatures: HolderSignature[];
   forms: { id: string; formNo: number; signedAt: string }[];
 };

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { store } from '../../app/store';
@@ -12,13 +12,19 @@ import { DocumentsPage } from './DocumentsPage';
 
 const admin: AuthUser = { id: 'u', username: 'x', displayName: 'x', role: 'admin', companyScope: null, battalionId: 'b1', homeBattalionId: 'b1', actorId: null, isPlatformAdmin: false, armoryAccess: true, quartermasterAccess: false };
 const HOLDER = {
-  id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1234567', phone: null, company: 'A', itemCount: 1,
+  id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1234567', phone: null, company: 'A', itemCount: 1, qmKinds: 0,
   signatures: [], forms: [],
 };
+const logistics: AuthUser = { ...admin, role: 'logistics' };
+const SIGNATURE = {
+  id: 'sig1', quantity: 1, signedAt: '2026-11-01T09:00:00.000Z', needsAttention: false, itemInstance: null, ifsunRecords: [],
+  item: { id: 'i1', name: 'רצועה', category: 'ACCESSORY', ifsunAllowed: false },
+};
 
-function show(entry: string | { pathname: string; state: unknown }): void {
+function show(entry: string | { pathname: string; state: unknown }, holder: object = HOLDER, user: AuthUser = admin, extra: Parameters<typeof respond>[0] = {}): void {
   respond({
-    '/api/signatures/holders': { status: 200, body: { rows: [HOLDER], total: 1 } },
+    '/api/signatures/holders': { status: 200, body: { rows: [holder], total: 1 } },
+    ...extra,
     '/api/items': { status: 200, body: [] },
     '/api/issue-forms': { status: 200, body: { rows: [], total: 0 } },
   });
@@ -26,7 +32,7 @@ function show(entry: string | { pathname: string; state: unknown }): void {
     <Provider store={store}>
       <ToastProvider>
         <MemoryRouter initialEntries={[entry]}>
-          <DocumentsPage user={admin} />
+          <DocumentsPage user={user} />
         </MemoryRouter>
       </ToastProvider>
     </Provider>,
@@ -56,5 +62,58 @@ describe('DocumentsPage', () => {
   it('ignores router state that is not what ניפוק sends', async () => {
     show({ pathname: '/documents', state: { soldierId: 5 } });
     expect(await screen.findByText(he.documents.pickSoldier)).toBeTruthy();
+  });
+});
+
+describe('a soldier who still holds אפסנאות equipment', () => {
+  const holder = { ...HOLDER, qmKinds: 2, signatures: [SIGNATURE] };
+  const open = async (user: AuthUser, extra: Parameters<typeof respond>[0] = {}): Promise<void> => {
+    show({ pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } }, holder, user, extra);
+    await screen.findByRole('button', { name: he.documents.tabItems });
+  };
+
+  it('is warned about the whole time, saying how many kinds and never what', async () => {
+    await open(admin);
+    expect(screen.getByText(he.documents.qmOpen(2))).toBeTruthy();
+  });
+
+  it('shows no warning for a soldier who holds nothing there', async () => {
+    show({ pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } }, { ...HOLDER, signatures: [SIGNATURE] });
+    await screen.findByRole('button', { name: he.documents.tabItems });
+    expect(screen.queryByText(he.documents.qmOpen(0))).toBeNull();
+    expect(screen.queryByText(/אפסנאות פתוח/)).toBeNull();
+  });
+
+  it('will not let a logistics user return everything, and says why before starting', async () => {
+    await open(logistics);
+    fireEvent.click(screen.getByRole('button', { name: he.documents.returnAllAction }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(he.documents.qmBlockedNonAdmin)).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: he.documents.returnAllAction }) as HTMLButtonElement).disabled).toBe(true);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('lets an admin do it only with a reason, which goes with every return', async () => {
+    await open(admin, { 'POST /api/signatures/sig1/return': { status: 201, body: {} } });
+    fireEvent.click(screen.getByRole('button', { name: he.documents.returnAllAction }));
+    const dialog = await screen.findByRole('dialog');
+    const go = within(dialog).getByRole('button', { name: he.documents.qmOverrideAction }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText(new RegExp(he.documents.qmOverrideReason)), { target: { value: 'שוחרר מהשירות' } });
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ qmOverrideReason: 'שוחרר מהשירות' });
+  });
+
+  it('is not asked for a reason by a soldier who holds nothing there', async () => {
+    show({ pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } }, { ...HOLDER, signatures: [SIGNATURE] }, admin, { 'POST /api/signatures/sig1/return': { status: 201, body: {} } });
+    await screen.findByRole('button', { name: he.documents.tabItems });
+    fireEvent.click(screen.getByRole('button', { name: he.documents.returnAllAction }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText(new RegExp(he.documents.qmOverrideReason))).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: he.documents.returnAllAction }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({});
   });
 });
