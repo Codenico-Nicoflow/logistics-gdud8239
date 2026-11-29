@@ -251,6 +251,11 @@ model User {
   mustSetup         Boolean   @default(false) @map("must_setup")
   /// A super-admin has excused this person from the authenticator step (even while it is required for everyone else).
   mfaExempt         Boolean   @default(false) @map("mfa_exempt")
+  /// Which of the two logistics worlds a `logistics` user may work in. Admin always has both, and other roles never
+  /// reach either world through these. Existing users default to the armory only, so nobody gains or loses access
+  /// by this column appearing. See docs/feat-quartermaster-flags-module.md.
+  armoryAccess        Boolean   @default(true) @map("armory_access")
+  quartermasterAccess Boolean   @default(false) @map("quartermaster_access")
 
   refreshTokens       RefreshToken[]
   invites             UserInvite[]         @relation("inviteFor")

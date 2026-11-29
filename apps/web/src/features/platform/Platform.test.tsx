@@ -23,6 +23,8 @@ const operator = (over: Partial<AuthUser> = {}): AuthUser => ({
   homeBattalionId: 'b8239',
   actorId: null,
   isPlatformAdmin: true,
+  armoryAccess: true,
+  quartermasterAccess: false,
   ...over,
 });
 

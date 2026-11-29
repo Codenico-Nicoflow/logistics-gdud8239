@@ -1,5 +1,5 @@
 /**
- * The optional parts of the product (חלוקה לפלוגות, ימי יציאה, ערכות). Each one switched off must be
+ * The optional parts of the product (חלוקה לפלוגות, ימי יציאה, ערכות, אפסנאות). Each one switched off must be
  * refused by the server, quiet in the places that ask on every request (ניפוק), and absent from the
  * Excel backup, while the core keeps working. A battalion's switches never reach another battalion.
  */
@@ -81,9 +81,9 @@ afterAll(async () => {
 });
 
 describe('modules', () => {
-  it('start ON for a battalion that has never set them, and every role can read the state', async () => {
+  it('the older three start ON and אפסנאות OFF for a battalion that never set them, and every role can read the state', async () => {
     const res = await http('get', '/modules', jars.staff as string).expect(200);
-    expect(res.body).toEqual({ enabled: { companySplit: true, attendance: true, kits: true }, canChange: false });
+    expect(res.body).toEqual({ enabled: { companySplit: true, attendance: true, kits: true, quartermaster: false }, canChange: false });
     expect((await http('get', '/modules', jars.super as string)).body.canChange).toBe(true);
   });
 
@@ -98,7 +98,7 @@ describe('modules', () => {
   it('ימי יציאה off: the server refuses it and the weekly job skips it; on again restores it', async () => {
     await http('get', '/attendance/week', jars.staff as string).expect(200);
     const off = await setModule('attendance', false).expect(200);
-    expect(off.body.enabled).toEqual({ companySplit: true, attendance: false, kits: true });
+    expect(off.body.enabled).toEqual({ companySplit: true, attendance: false, kits: true, quartermaster: false });
     await http('get', '/attendance/week', jars.staff as string).expect(403);
     await http('post', '/attendance/send-week', jars.super as string).send({}).expect(403);
     await setModule('attendance', true).expect(200);

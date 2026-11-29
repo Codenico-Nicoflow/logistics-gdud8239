@@ -5,7 +5,7 @@
  * A battalion's super admin switches these on and off. The manifest is the one place that says what
  * depends on what, so a switch can never leave a module running without something it needs.
  */
-export const MODULE_IDS = ['companySplit', 'attendance', 'kits'] as const;
+export const MODULE_IDS = ['companySplit', 'attendance', 'kits', 'quartermaster'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 export type ModuleManifest = Record<ModuleId, { requires: readonly ModuleId[] }>;
@@ -15,7 +15,27 @@ export const MODULE_MANIFEST: ModuleManifest = {
   companySplit: { requires: [] },
   attendance: { requires: [] },
   kits: { requires: [] },
+  quartermaster: { requires: [] },
 };
+
+/**
+ * What a battalion gets when it has no stored row for a module. Everything that predates the switches is ON, so
+ * a battalion that existed before them keeps what it had. אפסנאות is the exception on purpose: it changes how
+ * the armory behaves (a return can be blocked), so it stays OFF until the platform operator turns it on for a
+ * battalion that is ready for it.
+ */
+export const MODULE_DEFAULT_ON: Readonly<Record<ModuleId, boolean>> = {
+  companySplit: true,
+  attendance: true,
+  kits: true,
+  quartermaster: false,
+};
+
+/** The module's state given its stored value, or `undefined` when the battalion has never set it. */
+export function moduleIsOn(id: ModuleId, stored: string | undefined): boolean {
+  if (stored === undefined) return MODULE_DEFAULT_ON[id];
+  return stored === 'true';
+}
 
 export type ModuleState = Record<ModuleId, boolean>;
 

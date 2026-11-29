@@ -32,6 +32,9 @@ export type AuthUser = {
   /** The real person's id while acting as another battalion; null for an ordinary session. */
   actorId: string | null;
   isPlatformAdmin: boolean;
+  /** Read from the database on every request (never the token), so changing them applies at once. Use `canUseDomain`. */
+  armoryAccess: boolean;
+  quartermasterAccess: boolean;
 };
 
 /** Refresh tokens carry a token id so a single session can be revoked. */

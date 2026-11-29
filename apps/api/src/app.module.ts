@@ -19,6 +19,7 @@ import { ItemKitsModule } from './item-kits/item-kits.module';
 import { SlackModule } from './slack/slack.module';
 import { ModulesModule } from './modules/modules.module';
 import { ModulesGuard } from './modules/modules.guard';
+import { DomainGuard } from './auth/guards/domain.guard';
 import { PlatformModule } from './platform/platform.module';
 import { BattalionModule } from './battalion/battalion.module';
 import { CompaniesModule } from './companies/companies.module';
@@ -136,6 +137,7 @@ import { PlatformAdminGuard } from './auth/guards/platform-admin.guard';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: DomainGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_GUARD, useClass: PlatformAdminGuard },
     { provide: APP_GUARD, useClass: ModulesGuard },

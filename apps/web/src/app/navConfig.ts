@@ -1,4 +1,5 @@
 import { he } from '../i18n/he';
+import { canUseDomain, type Domain } from '../lib/domainAccess';
 import type { ModuleId, ModuleState, Role } from '../lib/types';
 
 /**
@@ -51,10 +52,19 @@ export type TabDef = {
   platformOnly?: boolean;
   /** An optional part of the product: absent while the battalion has that module switched off. */
   module?: ModuleId;
+  /** Which logistics world the screen belongs to: a logistics user only sees the worlds ticked on their account. */
+  domain?: Domain;
 };
 
 /** Who is looking: what decides which screens exist for them. */
-export type Viewer = { role: Role; isPlatformAdmin: boolean; modules: ModuleState; canChangeModules: boolean };
+export type Viewer = {
+  role: Role;
+  isPlatformAdmin: boolean;
+  modules: ModuleState;
+  canChangeModules: boolean;
+  armoryAccess: boolean;
+  quartermasterAccess: boolean;
+};
 
 export type HubGroup = 'work' | 'admin' | 'account';
 
@@ -73,8 +83,8 @@ export const HUBS: readonly HubDef[] = [
     label: he.nav.hubs.issue,
     group: 'work',
     tabs: [
-      { id: 'issue', path: '', label: he.nav.issue, roles: STAFF },
-      { id: 'documents', path: 'documents', label: he.nav.documents, roles: OLD_ROLES },
+      { id: 'issue', path: '', label: he.nav.issue, roles: STAFF, domain: 'armory' },
+      { id: 'documents', path: 'documents', label: he.nav.documents, roles: OLD_ROLES, domain: 'armory' },
       { id: 'ifsun', path: 'ifsun', label: he.nav.ifsun, roles: STAFF },
     ],
   },
@@ -103,7 +113,7 @@ export const HUBS: readonly HubDef[] = [
     tabs: [
       { id: 'summary', path: '', label: he.nav.summary, roles: STAFF },
       { id: 'companySplit', path: 'companies', label: he.nav.companySplit, roles: ['admin', 'logistics', 'SAMGAD'], module: 'companySplit' },
-      { id: 'counts', path: 'counts', label: he.nav.counts, roles: STAFF },
+      { id: 'counts', path: 'counts', label: he.nav.counts, roles: STAFF, domain: 'armory' },
       { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, roles: STAFF },
     ],
   },
@@ -177,7 +187,8 @@ export function visibleTabs(hub: HubDef, viewer: Viewer): TabDef[] {
     (t) =>
       t.roles.includes(viewer.role) &&
       (!t.platformOnly || viewer.isPlatformAdmin) &&
-      (!t.module || viewer.modules[t.module]),
+      (!t.module || viewer.modules[t.module]) &&
+      (!t.domain || canUseDomain(viewer, t.domain)),
   );
 }
 

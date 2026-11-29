@@ -8,7 +8,7 @@ export type Company = string;
 export type BattalionInfo = { id: string; name: string; number: string; hasLogo: boolean; logoVersion: number };
 
 /** The optional parts of the product a super admin can switch; mirrors the server's manifest. */
-export const MODULE_IDS = ['companySplit', 'attendance', 'kits'] as const;
+export const MODULE_IDS = ['companySplit', 'attendance', 'kits', 'quartermaster'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 export type ModuleState = Record<ModuleId, boolean>;
 export type ModulesInfo = { enabled: ModuleState; canChange: boolean };
@@ -48,6 +48,9 @@ export type AuthUser = {
   actorId: string | null;
   /** The platform operator: the only one who may use full-database backups and the permission matrix. */
   isPlatformAdmin: boolean;
+  /** Which logistics world a `logistics` user may work in; admin has both whatever these say. */
+  armoryAccess: boolean;
+  quartermasterAccess: boolean;
 };
 
 export type Paginated<T> = { rows: T[]; total: number };
@@ -336,6 +339,8 @@ export type PublicUser = {
   username: string;
   displayName: string;
   role: Role;
+  armoryAccess: boolean;
+  quartermasterAccess: boolean;
   companyScope: Company | null;
   isActive: boolean;
   createdAt: string;

@@ -1,4 +1,5 @@
 import { BattalionService } from '../battalion/battalion.service';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Tier } from '../common/throttle-tiers';
 import { Body, Controller, Delete, Get, Param, Post, Query, Res, ParseEnumPipe } from '@nestjs/common';
 import { CountShift } from '@prisma/client';
@@ -14,6 +15,7 @@ import { sendPrintPage } from '../common/print-page';
 import { IsoDatePipe } from '../common/pipes';
 import type { AuthUser } from '../auth/auth.types';
 
+@RequireDomain('armory')
 @Controller('counts')
 export class CountsController {
   constructor(

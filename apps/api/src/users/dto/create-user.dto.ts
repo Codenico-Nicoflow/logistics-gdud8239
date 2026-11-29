@@ -1,5 +1,5 @@
 import { Role } from '@prisma/client';
-import { IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import type { CompanyCode } from '../../companies/company-code';
 
 export class CreateUserDto {
@@ -20,6 +20,15 @@ export class CreateUserDto {
   @IsString({ message: 'פלוגה לא חוקית' })
   @MaxLength(40, { message: 'פלוגה לא חוקית' })
   companyScope?: CompanyCode;
+
+  /** Only read for `logistics`: which worlds they may work in. Omitted = the armory alone, as before. */
+  @IsOptional()
+  @IsBoolean()
+  armoryAccess?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  quartermasterAccess?: boolean;
 
   /** Optional: when omitted the API generates one and returns it once. */
 }

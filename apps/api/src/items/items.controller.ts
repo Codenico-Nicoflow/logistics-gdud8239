@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { InstanceStatus } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -10,6 +11,7 @@ import { SetInstanceStatusDto } from './dto/set-instance-status.dto';
 import { CreateInstanceDto } from './dto/create-instance.dto';
 import { ReplaceRepairedDto } from './dto/replace-repaired.dto';
 
+@RequireDomain('armory')
 @Controller('items')
 export class ItemsController {
   constructor(private readonly items: ItemsService) {}

@@ -10,12 +10,14 @@ import type { ModuleState, Role } from '../../lib/types';
 import { calls, resetApi, respond } from '../../test/mockApi';
 import { ModulesPage } from './ModulesPage';
 
-const ALL: ModuleState = { companySplit: true, attendance: true, kits: true };
+const ALL: ModuleState = { companySplit: true, attendance: true, kits: true, quartermaster: true };
 const viewer = (role: Role, modules: Partial<ModuleState> = {}, canChangeModules = false): Viewer => ({
   role,
   isPlatformAdmin: false,
   modules: { ...ALL, ...modules },
   canChangeModules,
+  armoryAccess: true,
+  quartermasterAccess: false,
 });
 const tabIds = (v: Viewer): string[] => HUBS.flatMap((h) => visibleTabs(h, v).map((t) => t.id));
 
