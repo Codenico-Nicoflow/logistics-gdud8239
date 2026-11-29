@@ -22,16 +22,18 @@ a table or a kettle does not get a column). The foot of the table totals each co
 
 ## רס"פים
 
-One block per active company: its רס"פ, everything he holds with the note beside each line, and a unit total. The רס"פ is
-an **ordinary soldier of the company**; naming him (`qm_company_rasaps`, one per company, keyed by company code like every
-company reference) only says whose list to show. He signs on the same forms as anyone, so there is no second mechanism.
+One block per active company: its רס"פים, each with everything he holds and the note beside each line, and a unit total.
+A company may have **several** (the מפקדה does). Each is an **ordinary soldier of the company**; naming him
+(`qm_company_rasaps`, unique per company and soldier, keyed by company code like every company reference) only says whose
+list to show. He signs on the same forms as anyone, so there is no second mechanism.
 
-- Set from a search of that company's soldiers; the server refuses a soldier of another company, an inactive or unknown
-  one. "החלפה" replaces, "הסרה" leaves the company without a רס"פ and does not touch his equipment.
+- Added from a search of that company's soldiers; the server refuses a soldier of another company, an inactive or unknown
+  one, and adding the same soldier twice changes nothing. "הסרה" takes one off the list without touching the others or his equipment.
 - A line's note ("נלקח על ידי …") is the one from his latest form.
+- In the מסכם, "מנופק" is the sum of what is held by soldiers **and** all רס"פים, since they are all in `qm_holdings`.
 
-`GET /quartermaster/rasaps`, `PUT /quartermaster/rasaps/:company` (`{ soldierId | null }`). Same three gates as the rest of
-אפסנאות (module, domain, admin or logistics).
+`GET /quartermaster/rasaps`, `POST /quartermaster/rasaps/:company` (`{ soldierId }`),
+`DELETE /quartermaster/rasaps/:company/:soldierId`. Same three gates as the rest of אפסנאות (module, domain, admin or logistics).
 
 ## Not here
 

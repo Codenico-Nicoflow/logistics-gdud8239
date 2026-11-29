@@ -13,7 +13,8 @@ export type ParsedSoldier = {
 
 export type ParsedCompanyTab = { sheet: string; columns: string[]; soldiers: ParsedSoldier[] };
 
-export type ParsedRasapBlock = { sheet: string; title: string; company: string; rasapName: string | null; lines: ParsedLine[] };
+/** `rasapNames` has one name for most companies, several where there are several, and none for a block like `רפואה`. */
+export type ParsedRasapBlock = { sheet: string; title: string; company: string; rasapNames: string[]; lines: ParsedLine[] };
 
 export type ParsedWorkbook = {
   /** Catalog rows of the summary: name and מצבה (null when the sheet leaves it blank). */
@@ -113,12 +114,23 @@ function parseSummary(ws: ExcelJS.Worksheet, headerRow: number, header: string[]
   return out;
 }
 
-/** `פלוגה א · רס״פ אלון חגי` into the company and the name; a title with no name (`רפואה`) has none. */
-export function parseBlockTitle(title: string): { company: string; rasapName: string | null } {
+/**
+ * `פלוגה א · רס״פ אלון חגי` into the company and the names. A title with no name (`רפואה`) has none; a company with
+ * several writes them after one `רס״פ` joined by a comma, slash, plus or ampersand (`מפקדה · רס״פ סלאח, יוסי`), or as
+ * a `רס״פ` after each `·`. A conjunction written into the name itself is left alone: it may be part of a name.
+ */
+export function parseBlockTitle(title: string): { company: string; rasapNames: string[] } {
   const [companyPart = '', ...rest] = title.split('·');
-  const tail = rest.join('·');
-  const m = /רס["״'׳]?פ\s+(.+)/.exec(tail);
-  return { company: normalizeName(companyPart), rasapName: m?.[1] ? normalizeName(m[1]) : null };
+  const names: string[] = [];
+  for (const segment of rest) {
+    const m = /רס["״'׳]?פ(?:ים)?\s+(.+)/.exec(segment);
+    if (!m?.[1]) continue;
+    for (const part of m[1].split(/[,،/+&]/)) {
+      const name = normalizeName(part).replace(/^רס["״'׳]?פ\s+/, '');
+      if (name && !names.includes(name)) names.push(name);
+    }
+  }
+  return { company: normalizeName(companyPart), rasapNames: names };
 }
 
 function parseRasaps(ws: ExcelJS.Worksheet, headerRow: number, starts: number[], problems: string[]): ParsedRasapBlock[] {
@@ -127,7 +139,7 @@ function parseRasaps(ws: ExcelJS.Worksheet, headerRow: number, starts: number[],
   for (const start of starts) {
     const titleCells = rowTexts(ws, headerRow - 1, cols);
     const title = titleCells[start] ?? '';
-    const { company, rasapName } = parseBlockTitle(title);
+    const { company, rasapNames } = parseBlockTitle(title);
     const lines: ParsedLine[] = [];
     for (let r = headerRow + 1; r <= rows; r++) {
       const cells = rowTexts(ws, r, Math.min(start + 2, cols));
@@ -136,7 +148,7 @@ function parseRasaps(ws: ExcelJS.Worksheet, headerRow: number, starts: number[],
       const q = quantity(cells[start + 1] ?? '', `${ws.name}, ${company || title}, שורה ${r}, ${item}`, problems);
       if (q !== null) lines.push({ item, quantity: q, note: cells[start + 2] ? cells[start + 2] ?? null : null });
     }
-    if (company) blocks.push({ sheet: ws.name, title, company, rasapName, lines });
+    if (company) blocks.push({ sheet: ws.name, title, company, rasapNames, lines });
   }
   return blocks;
 }

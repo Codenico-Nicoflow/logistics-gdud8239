@@ -615,8 +615,12 @@ export const api = createApi({
       query: () => '/quartermaster/rasaps',
       providesTags: ['Qm'],
     }),
-    setQmRasap: build.mutation<{ company: string; soldierId: string | null }, { company: string; soldierId: string | null }>({
-      query: ({ company, soldierId }) => ({ url: `/quartermaster/rasaps/${encodeURIComponent(company)}`, method: 'PUT', body: { soldierId } }),
+    addQmRasap: build.mutation<{ company: string; soldierId: string }, { company: string; soldierId: string }>({
+      query: ({ company, soldierId }) => ({ url: `/quartermaster/rasaps/${encodeURIComponent(company)}`, method: 'POST', body: { soldierId } }),
+      invalidatesTags: ['Qm'],
+    }),
+    removeQmRasap: build.mutation<{ company: string; soldierId: string }, { company: string; soldierId: string }>({
+      query: ({ company, soldierId }) => ({ url: `/quartermaster/rasaps/${encodeURIComponent(company)}/${soldierId}`, method: 'DELETE' }),
       invalidatesTags: ['Qm'],
     }),
     qmMovements: build.query<QmMovement[], string>({
@@ -1043,7 +1047,8 @@ export const {
   useQmCountsQuery,
   useQmCountQuery,
   useQmRasapsQuery,
-  useSetQmRasapMutation,
+  useAddQmRasapMutation,
+  useRemoveQmRasapMutation,
   useSaveItemKitMutation,
   useDeleteItemMutation,
   useAddInstanceMutation,

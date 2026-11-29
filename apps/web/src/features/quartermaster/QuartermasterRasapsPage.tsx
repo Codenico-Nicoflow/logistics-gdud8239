@@ -1,18 +1,19 @@
 import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { useQmRasapsQuery, useSetQmRasapMutation, useSoldiersQuery } from '../../lib/api';
+import { useAddQmRasapMutation, useQmRasapsQuery, useRemoveQmRasapMutation, useSoldiersQuery } from '../../lib/api';
 import { apiErrorMessage, Button, EmptyState, Modal, Panel, SearchField, Skeleton, Spinner, Tag } from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { addressOf } from '../../app/navConfig';
-import type { QmRasapCompany } from '../../lib/types';
+import type { QmRasap, QmRasapCompany } from '../../lib/types';
 import type { IssueLocationState } from './QuartermasterIssuePage';
 
 const t = he.quartermaster.rasaps;
 
 /**
- * The unit equipment of each company, on the name of its רס"פ. He is an ordinary soldier of the company and signs on
- * the same forms as anyone; naming him here only says whose list to show. Read-only otherwise: equipment moves on a form.
+ * The unit equipment of each company, on the names of its רס"פים. A company may have several (the מפקדה does); each
+ * is an ordinary soldier of it and signs on the same forms as anyone, so naming him here only says whose list to show.
+ * Read-only otherwise: equipment moves on a form.
  */
 export function QuartermasterRasapsPage() {
   const rasaps = useQmRasapsQuery();
@@ -34,7 +35,7 @@ export function QuartermasterRasapsPage() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           {(rasaps.data ?? []).map((c, i) => (
-            <CompanyBlock key={c.company} block={c} index={i} onChoose={() => setChoosing(c)} />
+            <CompanyBlock key={c.company} block={c} index={i} onAdd={() => setChoosing(c)} />
           ))}
         </div>
       )}
@@ -44,76 +45,79 @@ export function QuartermasterRasapsPage() {
   );
 }
 
-function CompanyBlock({ block, index, onChoose }: { block: QmRasapCompany; index: number; onChoose: () => void }) {
-  const toast = useToast();
-  const [setRasap, { isLoading }] = useSetQmRasapMutation();
-  const { rasap } = block;
-  const name = rasap ? `${rasap.firstName} ${rasap.lastName}` : null;
-
-  async function clear(): Promise<void> {
-    const result = await setRasap({ company: block.company, soldierId: null });
-    if ('data' in result) toast.success({ title: t.cleared, detail: block.companyName });
-    else toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
-  }
-
-  const state: IssueLocationState | undefined = rasap ? { qmSoldier: { id: rasap.id, firstName: rasap.firstName, lastName: rasap.lastName } } : undefined;
-
+function CompanyBlock({ block, index, onAdd }: { block: QmRasapCompany; index: number; onAdd: () => void }) {
   return (
     <section className="qm-row" style={{ '--i': index } as CSSProperties}>
       <Panel title={block.companyName} action={block.totalUnits > 0 ? <Tag tone="field">{t.units(block.totalUnits)}</Tag> : undefined}>
         <div className="space-y-4 px-4 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {name ? (
-              <div className="min-w-0">
-                <div className="text-body font-semibold">{name}</div>
-                {rasap?.personalNumber && <div className="text-micro text-graphite tabular-nums">{rasap.personalNumber}</div>}
-              </div>
-            ) : (
-              <div className="text-ink-soft">{t.noRasap}</div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant={name ? 'quiet' : 'primary'} onClick={onChoose}>
-                {name ? t.change : t.set}
-              </Button>
-              {name && (
-                <Button size="sm" variant="quiet" onClick={() => void clear()} disabled={isLoading}>
-                  {t.clear}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {rasap && (
-            <>
-              {block.holdings.length === 0 ? (
-                <p className="text-meta text-graphite">{t.holdsNothing}</p>
-              ) : (
-                <ul className="divide-y divide-rule rounded-ctl border border-rule">
-                  {block.holdings.map((h) => (
-                    <li key={h.itemId} className="flex items-start justify-between gap-3 px-3 py-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold">{h.itemName}</div>
-                        {h.lineNotes && <div className="text-micro text-graphite">{h.lineNotes}</div>}
-                      </div>
-                      <span className="shrink-0 font-bold tabular-nums text-field-dark">
-                        {h.quantity} <span className="text-micro font-normal text-graphite">{h.unitOfMeasure}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Link
-                to={addressOf('qmIssue')}
-                state={state}
-                className="inline-flex min-h-11 items-center rounded-ctl bg-field px-4 text-body font-semibold text-white transition-colors hover:bg-field-bright"
-              >
-                {t.update}
-              </Link>
-            </>
-          )}
+          {block.rasaps.length === 0 && <p className="text-ink-soft">{t.noRasap}</p>}
+          {block.rasaps.map((r) => (
+            <RasapCard key={r.soldier.id} company={block.company} rasap={r} />
+          ))}
+          <Button size="sm" variant={block.rasaps.length === 0 ? 'primary' : 'quiet'} onClick={onAdd}>
+            {t.add}
+          </Button>
         </div>
       </Panel>
     </section>
+  );
+}
+
+/** One רס"פ: who he is, what he holds with the notes, and the way to change it. */
+function RasapCard({ company, rasap }: { company: string; rasap: QmRasap }) {
+  const toast = useToast();
+  const [remove, { isLoading }] = useRemoveQmRasapMutation();
+  const { soldier } = rasap;
+  const name = `${soldier.firstName} ${soldier.lastName}`;
+  const state: IssueLocationState = { qmSoldier: { id: soldier.id, firstName: soldier.firstName, lastName: soldier.lastName } };
+
+  async function take(): Promise<void> {
+    const result = await remove({ company, soldierId: soldier.id });
+    if ('data' in result) toast.success({ title: t.cleared, detail: name });
+    else toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
+  }
+
+  return (
+    <div className="space-y-3 rounded-panel border border-rule bg-card px-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-body font-semibold">{name}</div>
+          {soldier.personalNumber && <div className="text-micro text-graphite tabular-nums">{soldier.personalNumber}</div>}
+        </div>
+        <div className="flex items-center gap-2">
+          {rasap.totalUnits > 0 && <Tag tone="field">{t.units(rasap.totalUnits)}</Tag>}
+          <Button size="sm" variant="quiet" onClick={() => void take()} disabled={isLoading}>
+            <span className="sr-only">{t.removeNamed(name)}</span>
+            <span aria-hidden="true">{t.remove}</span>
+          </Button>
+        </div>
+      </div>
+
+      {rasap.holdings.length === 0 ? (
+        <p className="text-meta text-graphite">{t.holdsNothing}</p>
+      ) : (
+        <ul className="divide-y divide-rule rounded-ctl border border-rule bg-card-raised">
+          {rasap.holdings.map((h) => (
+            <li key={h.itemId} className="flex items-start justify-between gap-3 px-3 py-2">
+              <div className="min-w-0">
+                <div className="font-semibold">{h.itemName}</div>
+                {h.lineNotes && <div className="text-micro text-graphite">{h.lineNotes}</div>}
+              </div>
+              <span className="shrink-0 font-bold tabular-nums text-field-dark">
+                {h.quantity} <span className="text-micro font-normal text-graphite">{h.unitOfMeasure}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link
+        to={addressOf('qmIssue')}
+        state={state}
+        className="inline-flex min-h-11 items-center rounded-ctl bg-field px-4 text-body font-semibold text-white transition-colors hover:bg-field-bright"
+      >
+        {t.update}
+      </Link>
+    </div>
   );
 }
 
@@ -122,10 +126,11 @@ function ChooseRasap({ block, onClose }: { block: QmRasapCompany; onClose: () =>
   const toast = useToast();
   const [query, setQuery] = useState('');
   const soldiers = useSoldiersQuery({ q: query, company: block.company, take: 8 }, { skip: query.length < 2 });
-  const [setRasap, { isLoading }] = useSetQmRasapMutation();
+  const [add, { isLoading }] = useAddQmRasapMutation();
+  const named = new Set(block.rasaps.map((r) => r.soldier.id));
 
   async function pick(soldierId: string): Promise<void> {
-    const result = await setRasap({ company: block.company, soldierId });
+    const result = await add({ company: block.company, soldierId });
     if ('data' in result) {
       toast.success({ title: t.saved, detail: block.companyName });
       onClose();
@@ -150,14 +155,14 @@ function ChooseRasap({ block, onClose }: { block: QmRasapCompany; onClose: () =>
               <li key={s.id}>
                 <button
                   type="button"
-                  disabled={isLoading}
+                  disabled={isLoading || named.has(s.id)}
                   onClick={() => void pick(s.id)}
                   className="flex min-h-12 w-full items-center justify-between gap-3 px-1 py-2 text-start transition-colors hover:bg-card disabled:opacity-60"
                 >
                   <span className="font-semibold">
                     {s.firstName} {s.lastName}
                   </span>
-                  {s.personalNumber && <span className="text-meta text-graphite tabular-nums">{s.personalNumber}</span>}
+                  {named.has(s.id) ? <Tag>{t.already}</Tag> : s.personalNumber && <span className="text-meta text-graphite tabular-nums">{s.personalNumber}</span>}
                 </button>
               </li>
             ))}

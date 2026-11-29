@@ -94,7 +94,13 @@ describe('the catalog', () => {
 });
 
 describe('the רס"פים', () => {
-  const block = (company: string, rasapName: string | null) => ({ sheet: 'רספים', title: `${company} · ${rasapName ?? ''}`, company, rasapName, lines: [{ item: 'שולחן', quantity: 3, note: 'נלקח על ידי הסמל' }] });
+  const block = (company: string, ...rasapNames: (string | null)[]) => ({
+    sheet: 'רספים',
+    title: `${company} · ${rasapNames.join(', ')}`,
+    company,
+    rasapNames: rasapNames.filter((n): n is string => n !== null),
+    lines: [{ item: 'שולחן', quantity: 3, note: 'נלקח על ידי הסמל' }],
+  });
 
   it('adds his unit equipment to his own list and names him the company’s רס"פ', () => {
     const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', 'אלון חגי')] }), state());
@@ -123,10 +129,27 @@ describe('the רס"פים', () => {
     expect(planImport(parsed({ rasapBlocks: [block('פלוגה א', 'אלון')] }), twins).rasaps[0]?.soldierId).toBeNull();
   });
 
-  it('keeps an existing רס"פ and still imports the equipment on the name in the file', () => {
-    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', 'אלון חגי')] }), state({ rasaps: new Map([['A', 's1']]) }));
+  it('names him in addition to a רס"פ the company already has, since a company may have several', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', 'אלון חגי')] }), state({ rasaps: new Map([['A', new Set(['s1'])]]) }));
+    expect(plan.rasaps[0]).toMatchObject({ soldierId: 's3', willSet: true });
+    expect(plan.soldiers.find((x) => x.soldierId === 's3')?.lines).toHaveLength(1);
+  });
+
+  it('does not name him again when he already is one', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', 'אלון חגי')] }), state({ rasaps: new Map([['A', new Set(['s3'])]]) }));
     expect(plan.rasaps[0]).toMatchObject({ soldierId: 's3', willSet: false });
-    expect(plan.problems.some((x) => x.text.includes('כבר מוגדר רס"פ אחר'))).toBe(true);
+  });
+
+  it('names every רס"פ the block lists, puts the equipment on the first one found, and says so', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', 'איתי', 'אלון חגי', 'רון לוי')] }), state());
+    expect(plan.rasaps.map((r) => [r.name, r.soldierId, r.willSet])).toEqual([
+      ['איתי', null, false],
+      ['אלון חגי', 's3', true],
+      ['רון לוי', 's2', true],
+    ]);
+    expect(plan.soldiers.find((x) => x.soldierId === 's3')?.lines).toHaveLength(1);
+    expect(plan.soldiers.find((x) => x.soldierId === 's2')).toBeUndefined();
+    expect(plan.problems.some((x) => x.text.includes('כמה רס"פים'))).toBe(true);
   });
 
   it('skips a block with equipment but no name, and a company the app does not have', () => {

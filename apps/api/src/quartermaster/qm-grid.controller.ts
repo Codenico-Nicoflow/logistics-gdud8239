@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Param, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireModule } from '../modules/require-module.decorator';
-import { SetRasapDto } from './dto/qm-rasap.dto';
+import { AddRasapDto } from './dto/qm-rasap.dto';
 import { QmGridService } from './qm-grid.service';
 
 /** The tables built from signed forms. Same three gates as the rest of אפסנאות. */
@@ -23,8 +23,13 @@ export class QmGridController {
     return this.grid.rasaps();
   }
 
-  @Put('rasaps/:company')
-  setRasap(@Param('company') company: string, @Body() dto: SetRasapDto) {
-    return this.grid.setRasap(company, dto.soldierId);
+  @Post('rasaps/:company')
+  addRasap(@Param('company') company: string, @Body() dto: AddRasapDto) {
+    return this.grid.addRasap(company, dto.soldierId);
+  }
+
+  @Delete('rasaps/:company/:soldierId')
+  removeRasap(@Param('company') company: string, @Param('soldierId', ParseUUIDPipe) soldierId: string) {
+    return this.grid.removeRasap(company, soldierId);
   }
 }

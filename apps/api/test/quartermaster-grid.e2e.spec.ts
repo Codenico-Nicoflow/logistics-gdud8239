@@ -164,39 +164,64 @@ describe('the grid', () => {
 });
 
 describe('the רס"פים', () => {
+  type Block = { company: string; rasaps: { soldier: { id: string }; holdings: { itemName: string; quantity: number; lineNotes: string | null }[]; totalUnits: number }[]; totalUnits: number };
+  const list = async (): Promise<Block[]> => (await api('get', '/rasaps', 'qm').expect(200)).body as Block[];
+  const add = (company: string, soldierId: string, who: Who = 'qm') => api('post', `/rasaps/${company}`, who).send({ soldierId });
+  const remove = (company: string, soldierId: string, who: Who = 'qm') => request(app.getHttpServer()).delete(`/api/quartermaster/rasaps/${company}/${soldierId}`).set('Cookie', jars[who] as string);
+
   it('start with no one named, listing every active company', async () => {
-    const list = (await api('get', '/rasaps', 'qm').expect(200)).body as { company: string; rasap: unknown; holdings: unknown[] }[];
-    expect(list.map((c) => c.company)).toEqual(['A', 'B']);
-    expect(list.every((c) => c.rasap === null && c.holdings.length === 0)).toBe(true);
+    const blocks = await list();
+    expect(blocks.map((c) => c.company)).toEqual(['A', 'B']);
+    expect(blocks.every((c) => c.rasaps.length === 0 && c.totalUnits === 0)).toBe(true);
   });
 
   it('names a soldier of the company and shows everything he holds, with each line’s note', async () => {
-    await api('put', '/rasaps/A', 'qm').send({ soldierId: s.ron }).expect(200);
-    const a = ((await api('get', '/rasaps', 'qm')).body as { company: string; rasap: { id: string } | null; holdings: { itemName: string; quantity: number; lineNotes: string | null }[]; totalUnits: number }[]).find((c) => c.company === 'A');
-    expect(a?.rasap?.id).toBe(s.ron);
-    expect(a?.holdings.find((h) => h.itemName === 'E2E שולחן')).toMatchObject({ quantity: 3, lineNotes: 'נלקח על ידי הסמל' });
-    expect(a?.totalUnits).toBe(5);
+    await add('A', s.ron).expect(201);
+    const a = (await list()).find((c) => c.company === 'A');
+    expect(a?.rasaps.map((r) => r.soldier.id)).toEqual([s.ron]);
+    expect(a?.rasaps[0]?.holdings.find((h) => h.itemName === 'E2E שולחן')).toMatchObject({ quantity: 3, lineNotes: 'נלקח על ידי הסמל' });
+    expect(a?.rasaps[0]?.totalUnits).toBe(5);
     expect((await gridOf('A')).soldiers.find((x) => x.id === s.ron)?.isRasap).toBe(true);
   });
 
-  it('replaces the רס"פ rather than adding a second, and can clear it', async () => {
-    await api('put', '/rasaps/A', 'qm').send({ soldierId: s.dana }).expect(200);
-    const rows = (await gridOf('A')).soldiers.filter((x) => x.isRasap);
-    expect(rows.map((x) => x.id)).toEqual([s.dana]);
-    await api('put', '/rasaps/A', 'qm').send({ soldierId: null }).expect(200);
+  it('allows several in one company, each with his own equipment, and marks them all in the grid', async () => {
+    await add('A', s.dana).expect(201);
+    const a = (await list()).find((c) => c.company === 'A');
+    expect(a?.rasaps.map((r) => r.soldier.id).sort()).toEqual([s.dana, s.ron].sort());
+    expect(a?.totalUnits).toBe(5 + 3);
+    expect((await gridOf('A')).soldiers.filter((x) => x.isRasap).map((x) => x.id).sort()).toEqual([s.dana, s.ron].sort());
+  });
+
+  it('naming the same soldier again changes nothing', async () => {
+    await add('A', s.dana).expect(201);
+    expect((await list()).find((c) => c.company === 'A')?.rasaps).toHaveLength(2);
+  });
+
+  it('takes one off without touching the other or his equipment', async () => {
+    await remove('A', s.dana).expect(200);
+    const a = (await list()).find((c) => c.company === 'A');
+    expect(a?.rasaps.map((r) => r.soldier.id)).toEqual([s.ron]);
+    await api('get', '/forms?soldierId=' + s.dana, 'qm').expect(200);
+    const held = await gridOf('A');
+    expect(held.soldiers.find((x) => x.id === s.dana)?.cells).toBeTruthy();
+    await remove('A', s.ron).expect(200);
     expect((await gridOf('A')).soldiers.some((x) => x.isRasap)).toBe(false);
   });
 
   it('refuses a soldier of another company, an inactive or unknown one, an invalid id and an unknown company', async () => {
-    await api('put', '/rasaps/A', 'qm').send({ soldierId: s.bravo }).expect(400);
-    await api('put', '/rasaps/A', 'qm').send({ soldierId: s.gone }).expect(400);
-    await api('put', '/rasaps/A', 'qm').send({ soldierId: '00000000-0000-4000-8000-000000000999' }).expect(404);
-    await api('put', '/rasaps/A', 'qm').send({ soldierId: 'nope' }).expect(400);
-    await api('put', '/rasaps/ZZ', 'qm').send({ soldierId: s.dana }).expect(404);
+    await add('A', s.bravo).expect(400);
+    await add('A', s.gone).expect(400);
+    await add('A', '00000000-0000-4000-8000-000000000999').expect(404);
+    await api('post', '/rasaps/A', 'qm').send({ soldierId: 'nope' }).expect(400);
+    await api('post', '/rasaps/A', 'qm').send({}).expect(400);
+    await add('ZZ', s.dana).expect(404);
+    await remove('ZZ', s.dana).expect(404);
+    await request(app.getHttpServer()).delete(`/api/quartermaster/rasaps/A/nope`).set('Cookie', jars.qm as string).expect(400);
   });
 
   it('is refused to an armory-only user, and another battalion cannot name a soldier of this one', async () => {
-    await api('put', '/rasaps/A', 'armory').send({ soldierId: s.dana }).expect(403);
-    await api('put', '/rasaps/A', 'other').send({ soldierId: s.dana }).expect(404);
+    await add('A', s.dana, 'armory').expect(403);
+    await remove('A', s.dana, 'armory').expect(403);
+    await add('A', s.dana, 'other').expect(404);
   });
 });

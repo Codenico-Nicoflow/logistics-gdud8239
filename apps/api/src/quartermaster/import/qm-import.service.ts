@@ -124,7 +124,7 @@ export class QmImportService {
       companies: new Map(companies.map((c) => [normalizeName(c.name), c.code])),
       items: new Map(items.map((i) => [normalizeName(i.name), { id: i.id, stockQty: i.stockQty, heldQty: heldBy.get(i.id) ?? 0 }])),
       soldiers: soldiers.map((s) => ({ ...s, personalNumber: s.personalNumber?.replace(/\D/g, '') || null, hasForm: formed.has(s.id) })),
-      rasaps: new Map(rasaps.map((r) => [r.company, r.soldierId])),
+      rasaps: rasaps.reduce((acc, r) => acc.set(r.company, new Set([...(acc.get(r.company) ?? []), r.soldierId])), new Map<string, Set<string>>()),
     };
   }
 }

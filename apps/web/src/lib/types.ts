@@ -371,13 +371,14 @@ export type QmGrid = {
   totals: Record<string, number>;
 };
 
-export type QmRasapCompany = {
-  company: string;
-  companyName: string;
-  rasap: { id: string; firstName: string; lastName: string; personalNumber: string | null } | null;
+export type QmRasap = {
+  soldier: { id: string; firstName: string; lastName: string; personalNumber: string | null };
   holdings: { itemId: string; itemName: string; unitOfMeasure: string; quantity: number; lineNotes: string | null }[];
   totalUnits: number;
 };
+
+/** A company with its רס"פים: one for most, several for some (the מפקדה), none until one is named. */
+export type QmRasapCompany = { company: string; companyName: string; rasaps: QmRasap[]; totalUnits: number };
 
 export type QmSummaryRow = {
   itemId: string;
