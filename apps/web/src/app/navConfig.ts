@@ -19,6 +19,7 @@ export type HubId = 'issue' | 'quartermaster' | 'periods' | 'soldiers' | 'attend
 export type TabId =
   | 'issue'
   | 'documents'
+  | 'qmIssue'
   | 'qmCatalog'
   | 'ifsun'
   | 'servicePeriods'
@@ -96,7 +97,10 @@ export const HUBS: readonly HubDef[] = [
     path: '/quartermaster',
     label: he.nav.hubs.quartermaster,
     group: 'work',
-    tabs: [{ id: 'qmCatalog', path: '', label: he.nav.qmCatalog, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' }],
+    tabs: [
+      { id: 'qmIssue', path: '', label: he.nav.qmIssue, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmCatalog', path: 'catalog', label: he.nav.qmCatalog, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+    ],
   },
   {
     id: 'periods',
