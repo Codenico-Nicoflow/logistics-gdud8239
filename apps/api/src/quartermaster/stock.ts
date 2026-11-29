@@ -10,3 +10,11 @@ const SIGN: Record<QmMovementKind, 1 | 0 | -1> = { OPENING: 1, INTAKE: 1, WRITE_
 export function stockFrom(movements: readonly { kind: QmMovementKind; quantity: number }[]): number {
   return movements.reduce((sum, m) => sum + SIGN[m.kind] * m.quantity, 0);
 }
+
+/**
+ * The gap a count shows: `counted + held − stock`. What should be on the shelf is stock less what soldiers hold, so
+ * this is counted minus that. Negative is missing, positive is a surplus.
+ */
+export function gapOf(counted: number, held: number, stock: number): number {
+  return counted + held - stock;
+}

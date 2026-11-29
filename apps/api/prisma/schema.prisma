@@ -139,6 +139,8 @@ model Battalion {
   qmHoldings                 QmHolding[]
   qmFormCounter              QmFormCounter?
   qmRasaps                   QmCompanyRasap[]
+  qmCounts                   QmCount[]
+  qmCountLines               QmCountLine[]
   users                      User[]
   soldiers                   Soldier[]
   soldierEnlistments         SoldierEnlistment[]
@@ -267,6 +269,7 @@ model User {
 
   qmMovements         QmMovement[]
   qmFormsIssued       QmForm[]
+  qmCounts            QmCount[]
   refreshTokens       RefreshToken[]
   invites             UserInvite[]         @relation("inviteFor")
   invitesCreated      UserInvite[]         @relation("inviteBy")
@@ -1358,9 +1361,10 @@ model QmItem {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  movements QmMovement[]
-  formLines QmFormLine[]
-  holdings  QmHolding[]
+  movements  QmMovement[]
+  formLines  QmFormLine[]
+  holdings   QmHolding[]
+  countLines QmCountLine[]
 
   @@unique([battalionId, name])
   @@index([battalionId])
@@ -1500,4 +1504,47 @@ model QmCompanyRasap {
   @@index([soldierId])
   @@index([battalionId])
   @@map("qm_company_rasaps")
+}
+
+/// A physical count of the equipment on the shelf. Append-only, like the movements: a count that was wrong is followed by
+/// another, never edited. Counting changes nothing by itself; a gap is put right with a קליטה or a גריעה.
+model QmCount {
+  id              String    @id @default(uuid())
+  battalionId     String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion       Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  countedAt       DateTime  @default(now()) @map("counted_at")
+  countedByUserId String    @map("counted_by_user_id")
+  countedByName   String    @map("counted_by_name")
+  notes           String?
+
+  countedBy User          @relation(fields: [countedByUserId], references: [id], onDelete: Restrict)
+  lines     QmCountLine[]
+
+  @@index([battalionId, countedAt])
+  @@map("qm_counts")
+}
+
+/// One counted item. מצבה and what soldiers held are snapshotted at the moment of the count, so the gap it records
+/// stays true to what was known then, whatever happens to the stock afterwards.
+/// `gap = counted + held − stock`: negative is missing, positive is a surplus.
+model QmCountLine {
+  id               String    @id @default(uuid())
+  battalionId      String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion        Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  countId          String    @map("count_id")
+  itemId           String    @map("item_id")
+  itemNameSnapshot String    @map("item_name_snapshot")
+  stockSnapshot    Int       @map("stock_snapshot")
+  heldSnapshot     Int       @map("held_snapshot")
+  counted          Int
+  gap              Int
+  note             String?
+
+  count QmCount @relation(fields: [countId], references: [id], onDelete: Restrict)
+  item  QmItem  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([countId, itemId])
+  @@index([battalionId])
+  @@index([itemId])
+  @@map("qm_count_lines")
 }

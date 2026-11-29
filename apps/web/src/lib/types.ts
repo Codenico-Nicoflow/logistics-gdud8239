@@ -379,6 +379,37 @@ export type QmRasapCompany = {
   totalUnits: number;
 };
 
+export type QmSummaryRow = {
+  itemId: string;
+  name: string;
+  unitOfMeasure: string;
+  isActive: boolean;
+  stockQty: number;
+  heldQty: number;
+  availableQty: number;
+  /** What each company holds (soldiers and its רס"פ), by company code. */
+  byCompany: Record<string, number>;
+  last: { countId: string; countedAt: string; counted: number; gap: number } | null;
+};
+
+export type QmSummary = { companies: { code: string; name: string }[]; rows: QmSummaryRow[] };
+
+export type QmCountLine = {
+  id: string;
+  itemId: string;
+  itemNameSnapshot: string;
+  stockSnapshot: number;
+  heldSnapshot: number;
+  counted: number;
+  /** counted + held − stock: negative is missing, positive a surplus. */
+  gap: number;
+  note: string | null;
+};
+
+export type QmCount = { id: string; countedAt: string; countedByName: string; notes: string | null; lines: QmCountLine[] };
+
+export type QmCountListRow = Omit<QmCount, 'lines'> & { itemCount: number; gapCount: number; totalGap: number };
+
 export type QmFormSummary = Omit<QmForm, 'lines'> & { _count: { lines: number } };
 
 export type QmMovementKind = 'OPENING' | 'INTAKE' | 'WRITE_OFF';

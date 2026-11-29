@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stockFrom } from './stock';
+import { gapOf, stockFrom } from './stock';
 
 describe('stockFrom', () => {
   it('is zero for no history', () => {
@@ -24,5 +24,20 @@ describe('stockFrom', () => {
         { kind: 'RETURN', quantity: 1 },
       ]),
     ).toBe(10);
+  });
+});
+
+describe('gapOf', () => {
+  it('is zero when the shelf holds exactly what is left after what soldiers hold', () => {
+    expect(gapOf(7, 3, 10)).toBe(0);
+  });
+
+  it('is negative when something is missing and positive for a surplus', () => {
+    expect(gapOf(5, 3, 10)).toBe(-2);
+    expect(gapOf(9, 3, 10)).toBe(2);
+  });
+
+  it('with nothing held is just counted minus stock', () => {
+    expect(gapOf(8, 0, 10)).toBe(-2);
   });
 });
