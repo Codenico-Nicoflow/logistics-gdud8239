@@ -20,6 +20,9 @@ export type TabId =
   | 'issue'
   | 'documents'
   | 'qmIssue'
+  | 'qmGrid'
+  | 'qmRasaps'
+  | 'qmSummary'
   | 'qmCatalog'
   | 'ifsun'
   | 'servicePeriods'
@@ -99,6 +102,9 @@ export const HUBS: readonly HubDef[] = [
     group: 'work',
     tabs: [
       { id: 'qmIssue', path: '', label: he.nav.qmIssue, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmGrid', path: 'soldiers', label: he.nav.qmGrid, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmRasaps', path: 'rasaps', label: he.nav.qmRasaps, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmSummary', path: 'summary', label: he.nav.qmSummary, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmCatalog', path: 'catalog', label: he.nav.qmCatalog, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
     ],
   },

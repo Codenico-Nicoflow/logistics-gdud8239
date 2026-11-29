@@ -26,7 +26,10 @@ import { BattalionsPage } from '../features/platform/BattalionsPage';
 import { SlackPage } from '../features/slack/SlackPage';
 import { ModulesPage } from '../features/modules/ModulesPage';
 import { QuartermasterCatalogPage } from '../features/quartermaster/QuartermasterCatalogPage';
+import { QuartermasterGridPage } from '../features/quartermaster/QuartermasterGridPage';
 import { QuartermasterIssuePage } from '../features/quartermaster/QuartermasterIssuePage';
+import { QuartermasterSummaryPage } from '../features/quartermaster/QuartermasterSummaryPage';
+import { QuartermasterRasapsPage } from '../features/quartermaster/QuartermasterRasapsPage';
 import { useModules } from '../features/modules/useModules';
 import { useViewer } from './useViewer';
 import { IdentityPage } from '../features/battalion/IdentityPage';
@@ -49,6 +52,12 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
       return <DocumentsPage user={user} />;
     case 'qmIssue':
       return <QuartermasterIssuePage />;
+    case 'qmGrid':
+      return <QuartermasterGridPage />;
+    case 'qmRasaps':
+      return <QuartermasterRasapsPage />;
+    case 'qmSummary':
+      return <QuartermasterSummaryPage />;
     case 'qmCatalog':
       return <QuartermasterCatalogPage isAdmin={user.role === 'admin'} />;
     case 'ifsun':

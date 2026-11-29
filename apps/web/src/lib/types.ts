@@ -350,6 +350,66 @@ export type QmForm = {
   lines: QmFormLine[];
 };
 
+export type QmGridRow = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  personalNumber: string | null;
+  phone: string | null;
+  isActive: boolean;
+  isRasap: boolean;
+  /** Quantity per item that has a column; an item he does not hold is absent. */
+  cells: Record<string, number>;
+  /** How many of the things he holds have no column (unit equipment). */
+  hiddenKinds: number;
+};
+
+export type QmGrid = {
+  company: string;
+  items: { id: string; name: string; unitOfMeasure: string }[];
+  soldiers: QmGridRow[];
+  totals: Record<string, number>;
+};
+
+export type QmRasapCompany = {
+  company: string;
+  companyName: string;
+  rasap: { id: string; firstName: string; lastName: string; personalNumber: string | null } | null;
+  holdings: { itemId: string; itemName: string; unitOfMeasure: string; quantity: number; lineNotes: string | null }[];
+  totalUnits: number;
+};
+
+export type QmSummaryRow = {
+  itemId: string;
+  name: string;
+  unitOfMeasure: string;
+  isActive: boolean;
+  stockQty: number;
+  heldQty: number;
+  availableQty: number;
+  /** What each company holds (soldiers and its רס"פ), by company code. */
+  byCompany: Record<string, number>;
+  last: { countId: string; countedAt: string; counted: number; gap: number } | null;
+};
+
+export type QmSummary = { companies: { code: string; name: string }[]; rows: QmSummaryRow[] };
+
+export type QmCountLine = {
+  id: string;
+  itemId: string;
+  itemNameSnapshot: string;
+  stockSnapshot: number;
+  heldSnapshot: number;
+  counted: number;
+  /** counted + held − stock: negative is missing, positive a surplus. */
+  gap: number;
+  note: string | null;
+};
+
+export type QmCount = { id: string; countedAt: string; countedByName: string; notes: string | null; lines: QmCountLine[] };
+
+export type QmCountListRow = Omit<QmCount, 'lines'> & { itemCount: number; gapCount: number; totalGap: number };
+
 export type QmFormSummary = Omit<QmForm, 'lines'> & { _count: { lines: number } };
 
 export type QmMovementKind = 'OPENING' | 'INTAKE' | 'WRITE_OFF';

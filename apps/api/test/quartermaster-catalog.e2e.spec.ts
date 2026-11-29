@@ -15,7 +15,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
-import { ownerExec, ownerQuery } from './owner';
+import { ownerExec, ownerExecUnguarded, ownerQuery } from './owner';
 
 const QM = '00000000-0000-4000-8000-0000000c0a01';
 const OTHER = '00000000-0000-4000-8000-0000000c0a02';
@@ -36,9 +36,7 @@ const call = (method: 'get' | 'post' | 'patch', url: string, who: keyof typeof N
   request(app.getHttpServer())[method](`/api/quartermaster${url}`).set('Cookie', jars[who] as string);
 
 async function cleanup(): Promise<void> {
-  await ownerExec('ALTER TABLE qm_movements DISABLE TRIGGER USER');
-  await ownerExec(`DELETE FROM qm_movements WHERE battalion_id IN ('${QM}','${OTHER}')`);
-  await ownerExec('ALTER TABLE qm_movements ENABLE TRIGGER USER');
+  await ownerExecUnguarded(`DELETE FROM qm_movements WHERE battalion_id IN ('${QM}','${OTHER}')`);
   await ownerExec(`DELETE FROM qm_items WHERE battalion_id IN ('${QM}','${OTHER}')`);
   await ownerExec(`DELETE FROM app_settings WHERE battalion_id IN ('${QM}','${OTHER}')`);
   await ownerExec(`DELETE FROM security_events WHERE battalion_id IN ('${QM}','${OTHER}')`);

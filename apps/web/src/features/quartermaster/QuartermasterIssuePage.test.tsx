@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
 import { store } from '../../app/store';
 import { ToastProvider } from '../../components/toast';
 import { he } from '../../i18n/he';
@@ -45,6 +46,15 @@ const signedForm: QmForm = {
   lines: [{ id: 'l1', itemId: 'helmet', itemNameSnapshot: 'קסדה ב׳', unitOfMeasure: "יח'", quantity: 1, lineNotes: null }],
 };
 
+const routes = (s: QmSoldierState, extra: Parameters<typeof respond>[0] = {}): Parameters<typeof respond>[0] => ({
+    '/api/soldiers': { status: 200, body: { rows: [soldier], total: 1 } },
+    '/api/companies': { status: 200, body: [] },
+    '/api/quartermaster/soldiers/s1/state': { status: 200, body: s },
+    '/api/quartermaster/items': { status: 200, body: ITEMS },
+    '/api/quartermaster/forms': { status: 200, body: { rows: [], total: 0 } },
+    ...extra,
+});
+
 async function openSoldier(s: QmSoldierState, extra: Parameters<typeof respond>[0] = {}): Promise<void> {
   respond({
     '/api/soldiers': { status: 200, body: { rows: [soldier], total: 1 } },
@@ -57,7 +67,9 @@ async function openSoldier(s: QmSoldierState, extra: Parameters<typeof respond>[
   render(
     <Provider store={store}>
       <ToastProvider>
-        <QuartermasterIssuePage />
+        <MemoryRouter>
+          <QuartermasterIssuePage />
+        </MemoryRouter>
       </ToastProvider>
     </Provider>,
   );
@@ -213,5 +225,37 @@ describe('another soldier', () => {
     await screen.findByText(t.issue.done.title(9));
     fireEvent.click(screen.getByRole('button', { name: t.issue.done.another }));
     await waitFor(() => expect(screen.getByPlaceholderText(he.issue.searchSoldier)).toBeTruthy());
+  });
+});
+
+describe('arriving with a soldier already chosen', () => {
+  it('skips the search and opens his list, as when the grid or the רס"פים send him here', async () => {
+    respond(routes(state({ holdings: [HOLDING_VEST] })));
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/quartermaster', state: { qmSoldier: { id: 's1', firstName: 'דנה', lastName: 'כהן' } } }]}>
+            <QuartermasterIssuePage />
+          </MemoryRouter>
+        </ToastProvider>
+      </Provider>,
+    );
+    expect(await screen.findByText(t.issue.listTitle)).toBeTruthy();
+    expect(screen.queryByPlaceholderText(he.issue.searchSoldier)).toBeNull();
+    expect(screen.getAllByText('דנה כהן').length).toBeGreaterThan(0);
+  });
+
+  it('ignores a state that is not a soldier and shows the search', () => {
+    respond(routes(state()));
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/quartermaster', state: { qmSoldier: { id: 5 } } }]}>
+            <QuartermasterIssuePage />
+          </MemoryRouter>
+        </ToastProvider>
+      </Provider>,
+    );
+    expect(screen.getByPlaceholderText(he.issue.searchSoldier)).toBeTruthy();
   });
 });
