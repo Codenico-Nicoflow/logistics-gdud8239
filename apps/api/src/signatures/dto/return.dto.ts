@@ -6,6 +6,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class ReturnDto {
@@ -21,4 +22,14 @@ export class ReturnDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+
+  /**
+   * Admin only: lets the last armory item go while the soldier still holds אפסנאות equipment, and says why. Never needed
+   * for anything else; ignored when nothing is holding the return back.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(3, { message: 'נדרשת סיבה לעקיפה' })
+  @MaxLength(300)
+  qmOverrideReason?: string;
 }

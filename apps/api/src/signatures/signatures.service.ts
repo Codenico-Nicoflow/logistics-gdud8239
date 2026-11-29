@@ -1,12 +1,16 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, type Item, type ItemInstance, type Signature, type Soldier } from '@prisma/client';
 import { storedQtyForSignature } from '../ifsun/stored-qty';
 import { PrismaService } from '../prisma/prisma.service';
+import { ModulesService } from '../modules/modules.service';
+import { qmKindsHeld, wouldClearArmory } from '../quartermaster/armory-link';
+import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
 import { syncAuthorizedQty } from '../items/sync-authorized-qty';
 import { findOperationalServicePeriod } from '../common/active-service-period';
 import type { AuthUser } from '../auth/auth.types';
@@ -89,7 +93,11 @@ function soldierClauses(raw: string): Prisma.SoldierWhereInput[] {
 
 @Injectable()
 export class SignaturesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly modules: ModulesService,
+    private readonly events: SecurityEventsService,
+  ) {}
 
   async findAll(query: QuerySignaturesDto): Promise<Paginated<unknown>> {
     const where: Prisma.SignatureWhereInput = {
@@ -159,9 +167,14 @@ export class SignaturesService {
       this.prisma.soldier.count({ where }),
     ]);
 
+    // How many kinds of אפסנאות equipment each still holds (0 while the module is off), so the screen can warn before a
+    // return. The armory is told that he is not clear, never what he holds.
+    const qm = await qmKindsHeld(this.prisma, this.modules, soldiers.map((s) => s.id));
+
     return {
       rows: soldiers.map((s) => ({
         id: s.id,
+        qmKinds: qm.get(s.id) ?? 0,
         firstName: s.firstName,
         lastName: s.lastName,
         personalNumber: s.personalNumber,
@@ -408,7 +421,9 @@ export class SignaturesService {
       );
     }
 
-    return this.prisma.$transaction((tx) => this.applyReturn(tx, signature, returnQty, dto.notes ?? null, actor));
+    const override = dto.qmOverrideReason?.trim();
+    if (override && actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לעקוף את החסימה');
+    return this.prisma.$transaction((tx) => this.applyReturn(tx, signature, returnQty, dto.notes ?? null, actor, override));
   }
 
   /** זיכוי from inside another transaction (the אפסון screen's credit) — same rules, same movement row. */
@@ -433,9 +448,34 @@ export class SignaturesService {
     returnQty: number,
     notes: string | null,
     actor: AuthUser,
+    qmOverrideReason?: string,
   ): Promise<Signature> {
     const isSerialized = signature.itemInstanceId !== null;
     const isPartial = !isSerialized && returnQty < signature.quantity;
+
+    // He may hand back a weapon or part of his equipment, but he may not leave the armory clear while אפסנאות still has
+    // equipment on his name: that is returned first. Only the last thing out is held back, and an admin may let it
+    // through with a reason, which is written into the movement and the security log.
+    let overrideNote: string | null = null;
+    if (wouldClearArmory(await tx.signature.count({ where: { soldierId: signature.soldierId, returnedAt: null, id: { not: signature.id } } }), isPartial)) {
+      const kinds = (await qmKindsHeld(tx, this.modules, [signature.soldierId])).get(signature.soldierId) ?? 0;
+      if (kinds > 0) {
+        if (!qmOverrideReason) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'QM_OPEN_EQUIPMENT',
+            kinds,
+            message: `לחייל יש ציוד אפסנאות פתוח (${kinds} סוגים), ולכן אי אפשר להשאיר אותו בלי ציוד בנשקייה. יש להחזיר קודם את ציוד האפסנאות`,
+          });
+        }
+        overrideNote = `עקיפת חסימת אפסנאות (${kinds} סוגים פתוחים): ${qmOverrideReason}`;
+        await this.events.record(SecurityEventType.QM_RETURN_OVERRIDE, {
+          actorUserId: actor.id,
+          detail: `soldier ${signature.soldierId}; ${kinds} kinds; ${qmOverrideReason}`.slice(0, 500),
+        });
+      }
+    }
+
     const updated = isPartial
       ? await tx.signature.update({
           where: { id: signature.id },
@@ -459,7 +499,7 @@ export class SignaturesService {
         receiptNo: signature.receiptNo,
         performedByUserId: actor.id,
         performedByNameSnapshot: actor.displayName,
-        notes,
+        notes: [notes, overrideNote].filter(Boolean).join(' · ') || null,
         signatureId: signature.id,
       },
     });

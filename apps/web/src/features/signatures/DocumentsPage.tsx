@@ -166,7 +166,7 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
             <Button variant="quiet" onClick={() => setSelectedId(null)} className="w-full lg:hidden">
               {he.documents.backToList}
             </Button>
-            <SoldierDetail key={selected.id} holder={selected} canEditForm={canEditForm} />
+            <SoldierDetail key={selected.id} holder={selected} canEditForm={canEditForm} isAdmin={user.role === 'admin'} />
           </div>
         ) : (
           <Panel className="hidden lg:block">
@@ -181,9 +181,11 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
 function SoldierDetail({
   holder,
   canEditForm,
+  isAdmin,
 }: {
   holder: SignatureHolder;
   canEditForm: boolean;
+  isAdmin: boolean;
 }) {
   const { nameOf } = useCompanies();
   const [tab, setTab] = useState<'items' | 'form'>('items');
@@ -210,6 +212,10 @@ function SoldierDetail({
         </span>
       }
     >
+      {/* Always shown, not only at the moment of a return: the person at the counter should know before anything is handed back. */}
+      {holder.qmKinds > 0 && (
+        <p className="border-b border-brass/30 bg-brass-wash px-4 py-2.5 text-meta text-brass">{he.documents.qmOpen(holder.qmKinds)}</p>
+      )}
       <div className="flex gap-1 border-b border-rule px-4 pt-2">
         <TabButton active={tab === 'items'} onClick={() => setTab('items')}>
           {he.documents.tabItems}
@@ -289,7 +295,7 @@ function SoldierDetail({
         />
       )}
       {confirmingReturnAll && (
-        <ReturnAllDialog holder={holder} onClose={() => setConfirmingReturnAll(false)} />
+        <ReturnAllDialog holder={holder} isAdmin={isAdmin} onClose={() => setConfirmingReturnAll(false)} />
       )}
     </Panel>
   );
@@ -301,15 +307,21 @@ function SoldierDetail({
  * return call: no bulk endpoint exists or is worth adding for this, since
  * it's the exact same action repeated, not a different one.
  */
-function ReturnAllDialog({ holder, onClose }: { holder: SignatureHolder; onClose: () => void }) {
+function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder; isAdmin: boolean; onClose: () => void }) {
   const [returnItem, { isLoading }] = useReturnItemMutation();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  // Returning everything would leave him clear in the armory while אפסנאות still holds equipment on his name: the
+  // server holds the last item back, so the dialog says so before it starts rather than stopping one item short.
+  const heldByQm = holder.qmKinds > 0;
+  const needsReason = heldByQm && isAdmin;
+  const blocked = heldByQm && !isAdmin;
 
   async function submit(): Promise<void> {
     setError(null);
     for (const s of holder.signatures) {
-      const result = await returnItem({ id: s.id });
+      const result = await returnItem({ id: s.id, ...(needsReason ? { qmOverrideReason: reason.trim() } : {}) });
       if ('error' in result) {
         setError(apiErrorMessage(result.error) ?? he.toast.failed);
         return;
@@ -337,14 +349,25 @@ function ReturnAllDialog({ holder, onClose }: { holder: SignatureHolder; onClose
             holder.signatures.length,
           )}
         </p>
+        {heldByQm && <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{he.documents.qmOpen(holder.qmKinds)}</p>}
+        {blocked && <p className="text-meta font-semibold text-oxide">{he.documents.qmBlockedNonAdmin}</p>}
+        {needsReason && (
+          <TextField
+            label={he.documents.qmOverrideReason}
+            value={reason}
+            onChange={setReason}
+            hint={he.documents.qmOverrideHint}
+            required
+          />
+        )}
         {error && (
           <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
             {error}
           </p>
         )}
         <div className="flex gap-2 pt-1">
-          <Button variant="danger" onClick={() => void submit()} disabled={isLoading}>
-            {isLoading ? he.returnItem.submitting : he.documents.returnAllAction}
+          <Button variant="danger" onClick={() => void submit()} disabled={isLoading || blocked || (needsReason && reason.trim().length < 3)}>
+            {isLoading ? he.returnItem.submitting : needsReason ? he.documents.qmOverrideAction : he.documents.returnAllAction}
           </Button>
           <Button variant="quiet" onClick={onClose} disabled={isLoading}>
             {he.common.cancel}
