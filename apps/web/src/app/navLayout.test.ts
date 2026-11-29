@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import type { ModuleState, Role } from '../lib/types';
+import { addressOf, defaultPathFor, HUBS, LEGACY_REDIRECTS, visibleHubs, visibleTabs, type TabId, type Viewer } from './navConfig';
+
+const MODULES: ModuleState = { companySplit: true, attendance: true, kits: true, quartermaster: true };
+const viewer = (role: Role, armoryAccess: boolean, quartermasterAccess: boolean, modules: Partial<ModuleState> = {}): Viewer => ({
+  role,
+  isPlatformAdmin: false,
+  modules: { ...MODULES, ...modules },
+  canChangeModules: false,
+  armoryAccess,
+  quartermasterAccess,
+});
+const tabsOf = (hubId: string, v: Viewer): TabId[] => {
+  const hub = HUBS.find((h) => h.id === hubId);
+  return hub ? visibleTabs(hub, v).map((t) => t.id) : [];
+};
+
+describe('where the אפסנאות sits beside the armory', () => {
+  const admin = viewer('admin', true, true);
+
+  it('puts the אפסנאות summary and movements in דוחות next to the armory’s, so each can be found where its twin is', () => {
+    expect(tabsOf('reports', admin)).toEqual(['summary', 'companySplit', 'counts', 'dailyMovements', 'qmSummary', 'qmMovements']);
+  });
+
+  it('puts the אפסנאות catalog and stock in ציוד next to the armory’s', () => {
+    expect(tabsOf('equipment', admin)).toEqual(['catalog', 'intake', 'kits', 'naming', 'qmCatalog']);
+  });
+
+  it('leaves the אפסנאות entry with the daily work only', () => {
+    expect(tabsOf('quartermaster', admin)).toEqual(['qmIssue', 'qmGrid', 'qmRasaps', 'qmImport']);
+  });
+
+  it('gives each pair labels that say which world they are about', () => {
+    const labels = new Map(HUBS.flatMap((h) => h.tabs.map((t) => [t.id, t.label] as const)));
+    for (const id of ['summary', 'counts', 'dailyMovements', 'catalog', 'intake'] as const) expect(labels.get(id), id).toContain('נשקיה');
+    for (const id of ['qmSummary', 'qmMovements', 'qmCatalog'] as const) expect(labels.get(id), id).toContain('אפסנאות');
+  });
+
+  it('shows a logistics user who has only אפסנאות its own tabs in דוחות and ציוד, and none of the armory’s', () => {
+    const qm = viewer('logistics', false, true);
+    expect(tabsOf('reports', qm)).toEqual(['companySplit', 'qmSummary', 'qmMovements']);
+    expect(tabsOf('equipment', qm)).toEqual(['qmCatalog']);
+    expect(visibleHubs(qm).map((h) => h.id)).toContain('equipment');
+  });
+
+  it('shows a logistics user who has only the armory none of the אפסנאות tabs, and an unchanged ציוד', () => {
+    const armory = viewer('logistics', true, false);
+    const ids = HUBS.flatMap((h) => visibleTabs(h, armory).map((t) => t.id));
+    for (const id of ['qmSummary', 'qmMovements', 'qmCatalog', 'qmIssue'] as const) expect(ids).not.toContain(id);
+    expect(tabsOf('equipment', armory)).toEqual([]);
+  });
+
+  it('hides the אפסנאות tabs everywhere while the module is off', () => {
+    const off = viewer('admin', true, true, { quartermaster: false });
+    const ids = HUBS.flatMap((h) => visibleTabs(h, off).map((t) => t.id));
+    for (const id of ['qmSummary', 'qmMovements', 'qmCatalog', 'qmIssue', 'qmGrid', 'qmRasaps', 'qmImport'] as const) expect(ids).not.toContain(id);
+    expect(tabsOf('reports', off)).toEqual(['summary', 'companySplit', 'counts', 'dailyMovements']);
+  });
+});
+
+describe('landing', () => {
+  it('sends logistics to ניפוק of the armory, and a user with only אפסנאות to its ניפוק', () => {
+    expect(defaultPathFor(viewer('logistics', true, false))).toBe(addressOf('issue'));
+    expect(defaultPathFor(viewer('logistics', false, true))).toBe(addressOf('qmIssue'));
+  });
+
+  it('still falls back to the screen every role has when nothing else is open', () => {
+    expect(defaultPathFor(viewer('logistics', false, false))).toBe(addressOf('security'));
+    expect(defaultPathFor(viewer('COMPANY_CMDR', true, false, { companySplit: false }))).toBe(addressOf('security'));
+  });
+});
+
+describe('old addresses', () => {
+  it('still lead to the אפסנאות catalog and summary after they moved', () => {
+    expect(LEGACY_REDIRECTS['/quartermaster/catalog']).toBe('qmCatalog');
+    expect(LEGACY_REDIRECTS['/quartermaster/summary']).toBe('qmSummary');
+    expect(addressOf('qmCatalog')).toBe('/equipment/qm-catalog');
+    expect(addressOf('qmSummary')).toBe('/reports/qm-summary');
+  });
+});

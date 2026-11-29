@@ -5,6 +5,7 @@ import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireModule } from '../modules/require-module.decorator';
 import { CreateQmItemDto, IntakeDto, UpdateQmItemDto, WriteOffDto } from './dto/qm-item.dto';
+import { QueryQmLogDto } from './dto/query-qm-log.dto';
 import { QuartermasterService } from './quartermaster.service';
 
 /**
@@ -44,6 +45,12 @@ export class QuartermasterController {
   @Post('items/:id/write-off')
   writeOff(@Param('id', ParseUUIDPipe) id: string, @Body() dto: WriteOffDto, @CurrentUser() actor: AuthUser) {
     return this.quartermaster.writeOff(id, dto, actor);
+  }
+
+  /** The report: every movement, filterable, paginated. `movements` below stays the per-item history. */
+  @Get('log')
+  log(@Query() query: QueryQmLogDto) {
+    return this.quartermaster.log(query);
   }
 
   @Get('movements')

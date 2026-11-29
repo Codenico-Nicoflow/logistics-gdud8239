@@ -1,11 +1,29 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, type QmItem, type QmMovementKind } from '@prisma/client';
+import { Prisma, type QmFormKind, type QmItem, type QmMovementKind } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateQmItemDto, IntakeDto, UpdateQmItemDto, WriteOffDto } from './dto/qm-item.dto';
+import type { QueryQmLogDto } from './dto/query-qm-log.dto';
 import { syncStockQty } from './sync-stock-qty';
 
 type Tx = Prisma.TransactionClient;
+
+/** One row of `תנועות אפסנאות`, flattened. Kinds are enum keys: the screen holds the Hebrew. */
+export type QmLogRow = {
+  id: string;
+  kind: QmMovementKind;
+  at: Date;
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  reason: string | null;
+  performedBy: string;
+  soldierName: string | null;
+  company: string | null;
+  formId: string | null;
+  formNo: number | null;
+  formKind: QmFormKind | null;
+};
 
 const isUniqueViolation = (e: unknown): boolean => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
@@ -84,6 +102,59 @@ export class QuartermasterService {
       orderBy: { at: 'desc' },
       take,
     });
+  }
+
+  /**
+   * `תנועות אפסנאות`: every stock and signing movement, newest first, with the soldier and form behind the ones that have
+   * one. The armory's own report never lists these, and this one never lists the armory's.
+   */
+  async log(query: QueryQmLogDto): Promise<{ rows: QmLogRow[]; total: number }> {
+    const where: Prisma.QmMovementWhereInput = {
+      ...(query.kind ? { kind: query.kind } : {}),
+      ...(query.itemId ? { itemId: query.itemId } : {}),
+      ...(query.soldierId ? { soldierId: query.soldierId } : {}),
+      ...(query.company ? { form: { companySnapshot: query.company } } : {}),
+      ...(query.from || query.to ? { at: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { itemNameSnapshot: { contains: query.q, mode: 'insensitive' } },
+              { actorNameSnapshot: { contains: query.q, mode: 'insensitive' } },
+              { reason: { contains: query.q, mode: 'insensitive' } },
+              { form: { soldierNameSnapshot: { contains: query.q, mode: 'insensitive' } } },
+              { form: { receiptNo: { contains: query.q } } },
+            ],
+          }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.qmMovement.findMany({
+        where,
+        orderBy: { at: 'desc' },
+        skip: query.skip ?? 0,
+        take: query.take ?? 100,
+        include: { form: { select: { id: true, formNo: true, kind: true, soldierNameSnapshot: true, companySnapshot: true, receiptNo: true } } },
+      }),
+      this.prisma.qmMovement.count({ where }),
+    ]);
+    return {
+      total,
+      rows: rows.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        at: m.at,
+        itemId: m.itemId,
+        itemName: m.itemNameSnapshot,
+        quantity: m.quantity,
+        reason: m.reason,
+        performedBy: m.actorNameSnapshot,
+        soldierName: m.form?.soldierNameSnapshot ?? null,
+        company: m.form?.companySnapshot ?? null,
+        formId: m.form?.id ?? null,
+        formNo: m.form?.formNo ?? null,
+        formKind: m.form?.kind ?? null,
+      })),
+    };
   }
 
   private async getOrThrow(id: string): Promise<QmItem> {

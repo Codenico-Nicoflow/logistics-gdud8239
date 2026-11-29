@@ -25,6 +25,8 @@ import type {
   QmRasapCompany,
   QmSummary,
   QmItem,
+  QmLogRow,
+  QmMovementKind,
   QmMovement,
   QmSoldierState,
   ItemCategory,
@@ -583,6 +585,13 @@ export const api = createApi({
       query: (soldierId) => `/quartermaster/forms?soldierId=${soldierId}&take=20`,
       providesTags: ['Qm'],
     }),
+    qmLog: build.query<
+      { rows: QmLogRow[]; total: number },
+      { q?: string; kind?: QmMovementKind; company?: Company; from?: string; to?: string; take?: number }
+    >({
+      query: (params) => ({ url: '/quartermaster/log', params }),
+      providesTags: ['Qm'],
+    }),
     qmSummary: build.query<QmSummary, void>({
       query: () => '/quartermaster/summary',
       providesTags: ['Qm'],
@@ -1043,6 +1052,7 @@ export const {
   useQmImportPreviewMutation,
   useQmImportCommitMutation,
   useQmSummaryQuery,
+  useQmLogQuery,
   useSaveQmCountMutation,
   useQmCountsQuery,
   useQmCountQuery,

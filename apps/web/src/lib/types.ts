@@ -423,9 +423,26 @@ export type QmImportPlan = {
 
 export type QmImportResult = { itemsCreated: number; forms: number; rasapsSet: number; units: number };
 
+/** One row of the אפסנאות movement report. */
+export type QmLogRow = {
+  id: string;
+  kind: QmMovementKind;
+  at: string;
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  reason: string | null;
+  performedBy: string;
+  soldierName: string | null;
+  company: string | null;
+  formId: string | null;
+  formNo: number | null;
+  formKind: QmFormKind | null;
+};
+
 export type QmFormSummary = Omit<QmForm, 'lines'> & { _count: { lines: number } };
 
-export type QmMovementKind = 'OPENING' | 'INTAKE' | 'WRITE_OFF';
+export type QmMovementKind = 'OPENING' | 'INTAKE' | 'WRITE_OFF' | 'ISSUE' | 'RETURN';
 
 export type QmMovement = {
   id: string;

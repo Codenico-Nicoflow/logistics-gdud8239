@@ -34,6 +34,7 @@ export type TabId =
   | 'companySplit'
   | 'counts'
   | 'dailyMovements'
+  | 'qmMovements'
   | 'catalog'
   | 'intake'
   | 'kits'
@@ -105,9 +106,7 @@ export const HUBS: readonly HubDef[] = [
       { id: 'qmIssue', path: '', label: he.nav.qmIssue, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmGrid', path: 'soldiers', label: he.nav.qmGrid, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmRasaps', path: 'rasaps', label: he.nav.qmRasaps, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
-      { id: 'qmSummary', path: 'summary', label: he.nav.qmSummary, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmImport', path: 'import', label: he.nav.qmImport, roles: ADMIN, module: 'quartermaster', domain: 'quartermaster' },
-      { id: 'qmCatalog', path: 'catalog', label: he.nav.qmCatalog, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
     ],
   },
   {
@@ -133,10 +132,14 @@ export const HUBS: readonly HubDef[] = [
     label: he.nav.hubs.reports,
     group: 'work',
     tabs: [
-      { id: 'summary', path: '', label: he.nav.summary, roles: STAFF },
+      { id: 'summary', path: '', label: he.nav.summary, roles: STAFF, domain: 'armory' },
       { id: 'companySplit', path: 'companies', label: he.nav.companySplit, roles: ['admin', 'logistics', 'SAMGAD'], module: 'companySplit' },
       { id: 'counts', path: 'counts', label: he.nav.counts, roles: STAFF, domain: 'armory' },
-      { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, roles: STAFF },
+      { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, roles: STAFF, domain: 'armory' },
+      // The אפסנאות keeps its own books apart from the armory's, so its reports sit beside the armory's, each named
+      // for what it covers: a person looking for "the summary" finds both and can tell which is which.
+      { id: 'qmSummary', path: 'qm-summary', label: he.nav.qmSummary, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmMovements', path: 'qm-movements', label: he.nav.qmMovements, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
     ],
   },
   {
@@ -149,6 +152,8 @@ export const HUBS: readonly HubDef[] = [
       { id: 'intake', path: 'intake', label: he.nav.intake, roles: ADMIN },
       { id: 'kits', path: 'kits', label: he.nav.kits, roles: ADMIN, module: 'kits' },
       { id: 'naming', path: 'naming', label: he.nav.naming, roles: ADMIN },
+      // The אפסנאות's catalog and stock, beside the armory's. Logistics with אפסנאות receives and writes off here; only admin edits items.
+      { id: 'qmCatalog', path: 'qm-catalog', label: he.nav.qmCatalog, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
     ],
   },
   {
@@ -226,8 +231,10 @@ export function hubEntryAddress(hub: HubDef, viewer: Viewer): string {
 }
 
 export function defaultPathFor(viewer: Viewer): string {
-  const wanted = landingTab(viewer.role);
-  const open = HUBS.some((h) => visibleTabs(h, viewer).some((t) => t.id === wanted));
+  const isOpen = (id: TabId): boolean => HUBS.some((h) => visibleTabs(h, viewer).some((t) => t.id === id));
+  // A logistics user who works only in אפסנאות has no ניפוק of the armory to land on: his own ניפוק is the one.
+  const wanted = isOpen(landingTab(viewer.role)) ? landingTab(viewer.role) : 'qmIssue';
+  const open = isOpen(wanted);
   // A company commander lands on a screen that belongs to a module; with it off, the one screen every
   // role always has is the only place that cannot bounce them forever.
   return open ? addressOf(wanted) : addressOf('security');
@@ -261,4 +268,7 @@ export const LEGACY_REDIRECTS: Record<string, TabId> = {
   '/naming': 'naming',
   '/users': 'users',
   '/backups': 'backups',
+  // The אפסנאות catalog and summary lived under the אפסנאות entry for a day, before they moved next to the armory's.
+  '/quartermaster/catalog': 'qmCatalog',
+  '/quartermaster/summary': 'qmSummary',
 };
