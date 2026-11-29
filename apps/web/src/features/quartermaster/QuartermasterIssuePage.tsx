@@ -1,0 +1,364 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import {
+  useCreateQmFormMutation,
+  useQmFormsQuery,
+  useQmItemsQuery,
+  useQmSoldierStateQuery,
+} from '../../lib/api';
+import { apiErrorMessage, Button, formatDateTime, Panel, Spinner, Tag, TextField } from '../../components/ui';
+import { SignaturePad } from '../../components/SignaturePad';
+import { useToast } from '../../components/toast';
+import { he } from '../../i18n/he';
+import type { QmForm, QmFormKind, QmSoldierState, SoldierSummary } from '../../lib/types';
+import { SoldierSearch } from '../issue/SoldierSearch';
+import { useCompanies } from '../companies/useCompanies';
+import { ChangeSummary, QmBasketEditor } from './QmBasketEditor';
+import { basketFrom, changesOf, kindOf, notesChanged, type QmBasketLine } from './qmBasket';
+
+const t = he.quartermaster;
+
+type Step = 'soldier' | 'items' | 'sign' | 'done';
+
+/**
+ * אפסנאות's ניפוק and החזרה, which are one screen because they are one action: the soldier signs the whole list of
+ * what he holds. Pick him, edit the list (it starts as what he holds today), sign. Taking every line off the list
+ * is a return. Each signed form replaces the one before it.
+ */
+export function QuartermasterIssuePage() {
+  const [step, setStep] = useState<Step>('soldier');
+  const [soldier, setSoldier] = useState<SoldierSummary | null>(null);
+  const [form, setForm] = useState<QmForm | null>(null);
+
+  const reset = (): void => {
+    setStep('soldier');
+    setSoldier(null);
+    setForm(null);
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <div>
+        <h1 className="text-display font-bold">{t.issue.title}</h1>
+        <p className="mt-1 text-ink-soft">{t.issue.subtitle}</p>
+      </div>
+
+      {step !== 'done' && <Trail step={step} soldier={soldier} />}
+
+      {step === 'soldier' && (
+        <SoldierSearch
+          onPick={(s) => {
+            setSoldier(s);
+            setStep('items');
+          }}
+        />
+      )}
+
+      {step !== 'soldier' && soldier && step !== 'done' && (
+        // Re-keyed on the soldier: his list is read afresh, and the previous soldier's never carries over.
+        <Editing key={soldier.id} soldierId={soldier.id} step={step} onStep={setStep} onChangeSoldier={reset} onSigned={(f) => { setForm(f); setStep('done'); }} />
+      )}
+
+      {step === 'done' && form && <Signed form={form} onNew={reset} />}
+    </div>
+  );
+}
+
+function Trail({ step, soldier }: { step: Step; soldier: SoldierSummary | null }) {
+  const steps: { key: Step; label: string; value: string | null }[] = [
+    { key: 'soldier', label: t.issue.stepSoldier, value: soldier ? `${soldier.firstName} ${soldier.lastName}` : null },
+    { key: 'items', label: t.issue.stepItems, value: null },
+    { key: 'sign', label: t.issue.stepSign, value: null },
+  ];
+  const active = steps.findIndex((s) => s.key === step);
+  return (
+    <ol className="flex gap-2">
+      {steps.map((s, i) => (
+        <li key={s.key} className="min-w-0 flex-1">
+          <div className={`border-t-2 pt-2 transition-colors duration-300 ${i <= active ? 'border-field' : 'border-rule'}`}>
+            <div className={`text-meta ${i <= active ? 'text-field-dark' : 'text-graphite'}`}>
+              {i + 1}. {s.label}
+            </div>
+            {s.value && <div className="truncate text-meta font-semibold">{s.value}</div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Everything after the soldier is chosen. Loads his state and the catalog once and keeps the edited list here. */
+function Editing({
+  soldierId,
+  step,
+  onStep,
+  onChangeSoldier,
+  onSigned,
+}: {
+  soldierId: string;
+  step: 'items' | 'sign';
+  onStep: (step: Step) => void;
+  onChangeSoldier: () => void;
+  onSigned: (form: QmForm) => void;
+}) {
+  const state = useQmSoldierStateQuery(soldierId);
+  // Inactive items are needed to show what he still holds of one; the picker filters them out itself.
+  const items = useQmItemsQuery({ includeInactive: true });
+  if (state.isLoading || items.isLoading) return <Spinner />;
+  if (!state.data || !items.data) return null;
+  return (
+    <Basket
+      state={state.data}
+      items={items.data}
+      step={step}
+      onStep={onStep}
+      onChangeSoldier={onChangeSoldier}
+      onSigned={onSigned}
+    />
+  );
+}
+
+function Basket({
+  state,
+  items,
+  step,
+  onStep,
+  onChangeSoldier,
+  onSigned,
+}: {
+  state: QmSoldierState;
+  items: Parameters<typeof basketFrom>[1];
+  step: 'items' | 'sign';
+  onStep: (step: Step) => void;
+  onChangeSoldier: () => void;
+  onSigned: (form: QmForm) => void;
+}) {
+  const { holdings } = state;
+  const [lines, setLines] = useState<QmBasketLine[]>(() => basketFrom(holdings, items));
+  const [receiptNo, setReceiptNo] = useState(state.suggestedReceiptNo ?? '');
+  const [notes, setNotes] = useState('');
+  const [signature, setSignature] = useState<string | null>(null);
+  const [create, { isLoading, error }] = useCreateQmFormMutation();
+  const toast = useToast();
+
+  const changes = useMemo(() => changesOf(holdings, lines), [holdings, lines]);
+  const edited = changes.length > 0 || notesChanged(holdings, lines);
+  const kind = kindOf(holdings, lines);
+  // A first form with nothing on it has nothing to sign.
+  const nothingToSign = lines.length === 0 && holdings.length === 0;
+  const readOnly = !state.soldier.isActive && changes.some((c) => c.after > c.before);
+
+  async function submit(): Promise<void> {
+    if (!signature) return;
+    const result = await create({
+      soldierId: state.soldier.id,
+      signatureImage: signature,
+      ...(receiptNo.trim() ? { receiptNo: receiptNo.trim() } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      lines: lines.map((l) => ({ itemId: l.item.id, quantity: l.quantity, ...(l.lineNotes.trim() ? { lineNotes: l.lineNotes.trim() } : {}) })),
+    });
+    if (result.data) {
+      toast.success({ title: t.issue.done.signed, detail: `${t.issue.done.title(result.data.formNo)} · ${state.soldier.firstName} ${state.soldier.lastName}` });
+      onSigned(result.data);
+    } else {
+      toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <SoldierCard state={state} onChangeSoldier={onChangeSoldier} />
+
+      {step === 'items' && (
+        <>
+          <QmBasketEditor holdings={holdings} items={items} lines={lines} onChange={setLines} />
+          {!state.soldier.isActive && <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{t.issue.inactiveSoldier}</p>}
+          <ActionBar>
+            <ChangeSummary holdings={holdings} lines={lines} />
+            <div className="flex flex-wrap gap-2">
+              {holdings.length > 0 && lines.length > 0 && (
+                <Button variant="quiet" onClick={() => setLines([])}>
+                  {t.issue.returnAll}
+                </Button>
+              )}
+              <Button disabled={!edited || nothingToSign || readOnly} onClick={() => onStep('sign')}>
+                {kind === 'RETURN' ? t.issue.continueReturn : t.issue.continueSign}
+              </Button>
+            </div>
+          </ActionBar>
+          <FormHistory soldierId={state.soldier.id} />
+        </>
+      )}
+
+      {step === 'sign' && (
+        <Panel title={t.issue.sign.title}>
+          <div className="space-y-4 px-4 py-4">
+            <Tag tone={kind === 'RETURN' ? 'brass' : 'field'}>{t.issue.done.kind[kind]}</Tag>
+            <div>
+              <p className="mb-1.5 text-meta font-semibold text-ink-soft">{t.issue.sign.review}</p>
+              <ul className="divide-y divide-rule rounded-ctl border border-rule">
+                {changes.map((c) => (
+                  <li key={c.itemId} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="min-w-0 truncate font-semibold">{c.name}</span>
+                    <span className="flex shrink-0 items-center gap-2 text-meta tabular-nums">
+                      <span className="text-graphite">{c.before === 0 ? t.issue.sign.none : c.before}</span>
+                      <span aria-hidden="true">←</span>
+                      <span className={`font-bold ${c.after === 0 ? 'text-oxide' : 'text-field-dark'}`}>{c.after === 0 ? t.issue.sign.none : c.after}</span>
+                    </span>
+                  </li>
+                ))}
+                {changes.length === 0 && <li className="px-3 py-2 text-meta text-graphite">{t.issue.noChange}</li>}
+              </ul>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField
+                label={t.issue.sign.receiptNo}
+                value={receiptNo}
+                onChange={setReceiptNo}
+                dir="ltr"
+                hint={state.suggestedReceiptNo ? t.issue.sign.receiptHint : t.issue.sign.receiptHintNone}
+              />
+              <TextField label={t.issue.sign.notes} value={notes} onChange={setNotes} />
+            </div>
+
+            <div className="rounded-ctl border border-rule bg-card px-3 py-3">
+              <p className="text-meta text-ink-soft">{t.issue.sign.declaration[kind]}</p>
+            </div>
+
+            <SignaturePad onChange={setSignature} disabled={isLoading} />
+
+            {apiErrorMessage(error) && (
+              <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
+                {apiErrorMessage(error)}
+              </p>
+            )}
+
+            <div className="flex gap-2">
+              <Button onClick={() => void submit()} disabled={isLoading || !signature}>
+                {isLoading ? t.issue.sign.submitting : t.issue.sign.submit}
+              </Button>
+              <Button variant="quiet" onClick={() => onStep('items')} disabled={isLoading}>
+                {t.issue.back}
+              </Button>
+            </div>
+            {!signature && <p className="text-meta text-graphite">{t.issue.sign.signatureRequired}</p>}
+          </div>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+/** Who he is and where he stands, so a wrong soldier is caught before anything is signed to him. */
+function SoldierCard({ state, onChangeSoldier }: { state: QmSoldierState; onChangeSoldier: () => void }) {
+  const { nameOf } = useCompanies();
+  const { soldier, latestForm } = state;
+  return (
+    <Panel
+      title={`${soldier.firstName} ${soldier.lastName}`}
+      action={
+        <button type="button" onClick={onChangeSoldier} className="inline-flex min-h-10 items-center text-meta font-semibold text-field hover:underline">
+          {t.issue.changeSoldier}
+        </button>
+      }
+    >
+      <div className="space-y-2 px-4 py-3">
+        <div className="text-meta text-graphite">
+          {nameOf(soldier.company)}
+          {soldier.personalNumber ? ` · ${he.issue.personalNumber} ${soldier.personalNumber}` : ''}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Tag tone={state.holdings.length > 0 ? 'field' : 'neutral'}>{t.issue.holds(state.holdings.length)}</Tag>
+          {state.armoryOpenCount > 0 && <Tag tone="brass">{t.issue.holdsArmory}</Tag>}
+          {!soldier.isActive && <Tag tone="oxide">{he.soldiers.inactive}</Tag>}
+          {latestForm && <Tag>{t.issue.lastForm(latestForm.formNo, formatDateTime(latestForm.signedAt))}</Tag>}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+/** Stays in view while the list is long, so the way forward is never scrolled off a phone. */
+function ActionBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-rule bg-card-raised/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lift backdrop-blur">
+      {children}
+    </div>
+  );
+}
+
+function FormHistory({ soldierId }: { soldierId: string }) {
+  const forms = useQmFormsQuery(soldierId);
+  const rows = forms.data?.rows ?? [];
+  return (
+    <Panel title={t.issue.history}>
+      {forms.isLoading ? (
+        <Spinner />
+      ) : rows.length === 0 ? (
+        <p className="px-4 py-4 text-ink-soft">{t.issue.historyEmpty}</p>
+      ) : (
+        <ul className="divide-y divide-rule px-4">
+          {rows.map((f) => (
+            <li key={f.id} className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold">{t.issue.done.title(f.formNo)}</span>
+                  <Tag tone={f.kind === 'RETURN' ? 'brass' : 'field'}>{t.issue.done.kind[f.kind]}</Tag>
+                </div>
+                <div className="text-micro text-graphite">
+                  {formatDateTime(f.signedAt)} · {f.issuedByNameSnapshot} · {t.issue.done.lines(f._count.lines)}
+                </div>
+              </div>
+              <a href={`/api/quartermaster/forms/${f.id}/print`} target="_blank" rel="noreferrer" className="inline-flex min-h-10 shrink-0 items-center text-meta font-semibold text-field hover:underline">
+                {t.issue.open}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function Signed({ form, onNew }: { form: QmForm; onNew: () => void }) {
+  const { nameOf } = useCompanies();
+  const kind: QmFormKind = form.kind;
+  return (
+    <Panel title={t.issue.done.title(form.formNo)}>
+      <div className="stock-pop space-y-4 px-4 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{form.soldierNameSnapshot}</span>
+          <span className="text-meta text-graphite">
+            {nameOf(form.companySnapshot)} · {t.issue.done.lines(form.lines.length)}
+          </span>
+          <Tag tone={kind === 'RETURN' ? 'brass' : 'field'}>{t.issue.done.kind[kind]}</Tag>
+        </div>
+        <ul className="space-y-1">
+          {form.lines.map((l) => (
+            <li key={l.id} className="text-meta">
+              <span className="font-semibold">{l.itemNameSnapshot}</span>
+              <span className="text-graphite">
+                {' · '}
+                {l.quantity} {l.unitOfMeasure}
+                {l.lineNotes ? ` · ${l.lineNotes}` : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/api/quartermaster/forms/${form.id}/print`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center rounded-ctl bg-field px-4 text-body font-semibold text-white transition-colors hover:bg-field-bright"
+          >
+            {t.issue.done.open}
+          </a>
+          <Button variant="quiet" onClick={onNew}>
+            {t.issue.done.another}
+          </Button>
+        </div>
+      </div>
+    </Panel>
+  );
+}

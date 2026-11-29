@@ -12,7 +12,7 @@ import { QuartermasterCatalogPage } from './QuartermasterCatalogPage';
 const t = he.quartermaster;
 
 const item = (over: Partial<QmItem> = {}): QmItem => ({
-  id: 'i1', name: 'ווסט לוחם', unitOfMeasure: "יח'", showInGrid: true, stockQty: 40, isActive: true, ...over,
+  id: 'i1', name: 'ווסט לוחם', unitOfMeasure: "יח'", showInGrid: true, stockQty: 40, isActive: true, heldQty: 0, availableQty: over.stockQty ?? 40, ...over,
 });
 
 function show(isAdmin: boolean, items: QmItem[] = [item(), item({ id: 'i2', name: 'שולחן', showInGrid: false, stockQty: 0 })], extra: Parameters<typeof respond>[0] = {}): void {

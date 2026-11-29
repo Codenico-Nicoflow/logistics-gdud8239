@@ -313,7 +313,44 @@ export type QmItem = {
   /** מצבה: derived from the movements on the server, never typed. */
   stockQty: number;
   isActive: boolean;
+  /** How many soldiers hold right now, and how many are left on the shelf (מצבה less what is held). */
+  heldQty: number;
+  availableQty: number;
 };
+
+export type QmFormKind = 'ISSUE' | 'UPDATE' | 'RETURN';
+
+/** One thing a soldier holds, as the live form states it. */
+export type QmHolding = { itemId: string; itemName: string; unitOfMeasure: string; quantity: number; lineNotes: string | null };
+
+/** What the issue screen needs about a soldier before it changes what he holds. */
+export type QmSoldierState = {
+  soldier: { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; isActive: boolean };
+  /** His armory note number, which the form's receipt number is suggested from. */
+  suggestedReceiptNo: string | null;
+  /** Open armory signatures: he also holds equipment from the armory. */
+  armoryOpenCount: number;
+  latestForm: { id: string; formNo: number; kind: QmFormKind; signedAt: string; receiptNo: string | null } | null;
+  holdings: QmHolding[];
+};
+
+export type QmFormLine = { id: string; itemId: string; itemNameSnapshot: string; unitOfMeasure: string; quantity: number; lineNotes: string | null };
+
+export type QmForm = {
+  id: string;
+  formNo: number;
+  kind: QmFormKind;
+  soldierId: string;
+  soldierNameSnapshot: string;
+  companySnapshot: string;
+  receiptNo: string | null;
+  signedAt: string;
+  issuedByNameSnapshot: string;
+  notes: string | null;
+  lines: QmFormLine[];
+};
+
+export type QmFormSummary = Omit<QmForm, 'lines'> & { _count: { lines: number } };
 
 export type QmMovementKind = 'OPENING' | 'INTAKE' | 'WRITE_OFF';
 

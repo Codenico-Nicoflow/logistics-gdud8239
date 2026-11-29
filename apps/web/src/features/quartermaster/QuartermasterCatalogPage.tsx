@@ -164,6 +164,11 @@ function ItemTags({ item }: { item: QmItem }) {
   return (
     <>
       {!item.isActive && <Tag tone="brass">{t.inactive}</Tag>}
+      {item.heldQty > 0 && (
+        <Tag tone="brass">
+          {t.held} {item.heldQty}
+        </Tag>
+      )}
       {item.showInGrid && <Tag>{t.inGrid}</Tag>}
     </>
   );
@@ -178,7 +183,7 @@ function ItemActions({ item, isAdmin, onOpen }: { item: QmItem; isAdmin: boolean
           <Button size="sm" onClick={() => onOpen('intake')}>
             {t.intake}
           </Button>
-          <Button size="sm" variant="quiet" onClick={() => onOpen('writeOff')} disabled={item.stockQty === 0}>
+          <Button size="sm" variant="quiet" onClick={() => onOpen('writeOff')} disabled={item.availableQty <= 0}>
             {t.writeOff}
           </Button>
         </>
@@ -277,7 +282,7 @@ function QuantityDialog({ mode, item, onClose }: { mode: 'intake' | 'writeOff'; 
   const isWriteOff = mode === 'writeOff';
 
   const n = wholeNumber(quantity, 1);
-  const tooMany = isWriteOff && n !== null && n > item.stockQty;
+  const tooMany = isWriteOff && n !== null && n > item.availableQty;
   const valid = n !== null && !tooMany && (!isWriteOff || text.trim().length >= 2);
   const message = apiErrorMessage(intaking.error ?? writingOff.error);
 
@@ -300,7 +305,7 @@ function QuantityDialog({ mode, item, onClose }: { mode: 'intake' | 'writeOff'; 
         <h2 className="text-lead font-semibold">
           {isWriteOff ? t.quantityDialog.writeOffTitle(item.name) : t.quantityDialog.intakeTitle(item.name)}
         </h2>
-        <p className="text-meta text-graphite">{t.quantityDialog.current(item.stockQty)}</p>
+        <p className="text-meta text-graphite">{t.quantityDialog.current(item.stockQty)}{item.heldQty > 0 ? ` · ${t.held} ${item.heldQty} · ${t.available} ${item.availableQty}` : ''}</p>
       </header>
       <div className="space-y-3 px-4 py-4">
         <TextField
@@ -310,7 +315,7 @@ function QuantityDialog({ mode, item, onClose }: { mode: 'intake' | 'writeOff'; 
           inputMode="numeric"
           autoFocus
           required
-          error={tooMany ? t.quantityDialog.tooMany(item.stockQty) : quantity.trim() !== '' && n === null ? ' ' : undefined}
+          error={tooMany ? t.quantityDialog.tooMany(item.availableQty) : quantity.trim() !== '' && n === null ? ' ' : undefined}
         />
         <TextField
           label={isWriteOff ? t.quantityDialog.reason : t.quantityDialog.note}

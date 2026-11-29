@@ -15,8 +15,11 @@ import type {
   ItemKitChange,
   ItemKitDetail,
   ItemKitSummary,
+  QmForm,
+  QmFormSummary,
   QmItem,
   QmMovement,
+  QmSoldierState,
   ItemCategory,
   InstanceStatus,
   DbBackup,
@@ -550,6 +553,27 @@ export const api = createApi({
       query: ({ id, ...body }) => ({ url: `/quartermaster/items/${id}/write-off`, method: 'POST', body }),
       invalidatesTags: ['Qm'],
     }),
+    qmSoldierState: build.query<QmSoldierState, string>({
+      query: (soldierId) => `/quartermaster/soldiers/${soldierId}/state`,
+      providesTags: ['Qm'],
+    }),
+    createQmForm: build.mutation<
+      QmForm,
+      {
+        soldierId: string;
+        lines: { itemId: string; quantity: number; lineNotes?: string }[];
+        signatureImage: string;
+        receiptNo?: string;
+        notes?: string;
+      }
+    >({
+      query: (body) => ({ url: '/quartermaster/forms', method: 'POST', body }),
+      invalidatesTags: ['Qm'],
+    }),
+    qmForms: build.query<{ rows: QmFormSummary[]; total: number }, string>({
+      query: (soldierId) => `/quartermaster/forms?soldierId=${soldierId}&take=20`,
+      providesTags: ['Qm'],
+    }),
     qmMovements: build.query<QmMovement[], string>({
       query: (itemId) => `/quartermaster/movements?itemId=${itemId}&take=100`,
       providesTags: ['Qm'],
@@ -963,6 +987,9 @@ export const {
   useQmIntakeMutation,
   useQmWriteOffMutation,
   useQmMovementsQuery,
+  useQmSoldierStateQuery,
+  useCreateQmFormMutation,
+  useQmFormsQuery,
   useSaveItemKitMutation,
   useDeleteItemMutation,
   useAddInstanceMutation,

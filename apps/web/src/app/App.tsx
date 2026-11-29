@@ -26,6 +26,7 @@ import { BattalionsPage } from '../features/platform/BattalionsPage';
 import { SlackPage } from '../features/slack/SlackPage';
 import { ModulesPage } from '../features/modules/ModulesPage';
 import { QuartermasterCatalogPage } from '../features/quartermaster/QuartermasterCatalogPage';
+import { QuartermasterIssuePage } from '../features/quartermaster/QuartermasterIssuePage';
 import { useModules } from '../features/modules/useModules';
 import { useViewer } from './useViewer';
 import { IdentityPage } from '../features/battalion/IdentityPage';
@@ -46,6 +47,8 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
       return <IssuePage />;
     case 'documents':
       return <DocumentsPage user={user} />;
+    case 'qmIssue':
+      return <QuartermasterIssuePage />;
     case 'qmCatalog':
       return <QuartermasterCatalogPage isAdmin={user.role === 'admin'} />;
     case 'ifsun':
