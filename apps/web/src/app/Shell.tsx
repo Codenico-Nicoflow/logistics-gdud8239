@@ -63,6 +63,14 @@ function CatalogIcon() {
     </svg>
   );
 }
+function QuartermasterIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5">
+      <path d="M3 7.5 10 3.5l7 4v8L10 19.5l-7-4v-8Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M3 7.5 10 11.5l7-4M10 11.5v8" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
 function HelpIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5">
@@ -93,6 +101,7 @@ function SystemIcon() {
 /** Visual only: each hub gets its own hue so the rail reads as colour-coded at a glance. */
 const HUB_HUES: Record<HubId, string> = {
   issue: '#34d399',
+  quartermaster: '#22c1c3',
   periods: '#60a5fa',
   soldiers: '#a78bfa',
   attendance: '#fbbf24',
@@ -105,6 +114,7 @@ const HUB_HUES: Record<HubId, string> = {
 
 const HUB_ICONS: Record<HubId, ReactNode> = {
   issue: <IssueIcon />,
+  quartermaster: <QuartermasterIcon />,
   periods: <PeriodsIcon />,
   soldiers: <SoldiersIcon />,
   attendance: <AttendanceIcon />,

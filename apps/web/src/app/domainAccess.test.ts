@@ -46,3 +46,18 @@ describe('navigation by domain', () => {
     expect(tabIds(viewer('viewer', false, false))).toContain('documents');
   });
 });
+
+describe('the אפסנאות hub', () => {
+  const hubIds = (v: Viewer): string[] => HUBS.filter((h) => visibleTabs(h, v).length > 0).map((h) => h.id);
+
+  it('shows to admin and to a logistics user who has it, while the module is on', () => {
+    expect(hubIds(viewer('admin', true, false))).toContain('quartermaster');
+    expect(hubIds(viewer('logistics', false, true))).toContain('quartermaster');
+  });
+
+  it('is absent for a logistics user without it, for other roles, and while the module is off', () => {
+    expect(hubIds(viewer('logistics', true, false))).not.toContain('quartermaster');
+    expect(hubIds(viewer('viewer', true, true))).not.toContain('quartermaster');
+    expect(hubIds({ ...viewer('admin', true, true), modules: { ...MODULES, quartermaster: false } })).not.toContain('quartermaster');
+  });
+});
