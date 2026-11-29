@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   useCreateQmFormMutation,
   useQmFormsQuery,
@@ -19,14 +20,31 @@ const t = he.quartermaster;
 
 type Step = 'soldier' | 'items' | 'sign' | 'done';
 
+/** Who is being worked on: all the screen itself needs, so another screen can hand a soldier over by id and name. */
+export type PickedSoldier = Pick<SoldierSummary, 'id' | 'firstName' | 'lastName'>;
+/** What a link from the grid or the רס"פים carries, so the soldier is already chosen when this screen opens. */
+export type IssueLocationState = { qmSoldier: PickedSoldier };
+
+function handedOver(state: unknown): PickedSoldier | null {
+  if (typeof state !== 'object' || state === null || !('qmSoldier' in state)) return null;
+  const s = state.qmSoldier;
+  if (typeof s !== 'object' || s === null) return null;
+  return 'id' in s && 'firstName' in s && 'lastName' in s && typeof s.id === 'string' && typeof s.firstName === 'string' && typeof s.lastName === 'string'
+    ? { id: s.id, firstName: s.firstName, lastName: s.lastName }
+    : null;
+}
+
 /**
  * אפסנאות's ניפוק and החזרה, which are one screen because they are one action: the soldier signs the whole list of
  * what he holds. Pick him, edit the list (it starts as what he holds today), sign. Taking every line off the list
  * is a return. Each signed form replaces the one before it.
  */
 export function QuartermasterIssuePage() {
-  const [step, setStep] = useState<Step>('soldier');
-  const [soldier, setSoldier] = useState<SoldierSummary | null>(null);
+  // A soldier handed over by the grid or the רס"פים skips the search; read once, so later navigation inside the page is its own.
+  const location = useLocation();
+  const [handover] = useState(() => handedOver(location.state));
+  const [step, setStep] = useState<Step>(handover ? 'items' : 'soldier');
+  const [soldier, setSoldier] = useState<PickedSoldier | null>(handover);
   const [form, setForm] = useState<QmForm | null>(null);
 
   const reset = (): void => {
@@ -63,7 +81,7 @@ export function QuartermasterIssuePage() {
   );
 }
 
-function Trail({ step, soldier }: { step: Step; soldier: SoldierSummary | null }) {
+function Trail({ step, soldier }: { step: Step; soldier: PickedSoldier | null }) {
   const steps: { key: Step; label: string; value: string | null }[] = [
     { key: 'soldier', label: t.issue.stepSoldier, value: soldier ? `${soldier.firstName} ${soldier.lastName}` : null },
     { key: 'items', label: t.issue.stepItems, value: null },

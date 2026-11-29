@@ -17,6 +17,8 @@ import type {
   ItemKitSummary,
   QmForm,
   QmFormSummary,
+  QmGrid,
+  QmRasapCompany,
   QmItem,
   QmMovement,
   QmSoldierState,
@@ -574,6 +576,18 @@ export const api = createApi({
       query: (soldierId) => `/quartermaster/forms?soldierId=${soldierId}&take=20`,
       providesTags: ['Qm'],
     }),
+    qmGrid: build.query<QmGrid, string>({
+      query: (company) => `/quartermaster/grid?company=${encodeURIComponent(company)}`,
+      providesTags: ['Qm'],
+    }),
+    qmRasaps: build.query<QmRasapCompany[], void>({
+      query: () => '/quartermaster/rasaps',
+      providesTags: ['Qm'],
+    }),
+    setQmRasap: build.mutation<{ company: string; soldierId: string | null }, { company: string; soldierId: string | null }>({
+      query: ({ company, soldierId }) => ({ url: `/quartermaster/rasaps/${encodeURIComponent(company)}`, method: 'PUT', body: { soldierId } }),
+      invalidatesTags: ['Qm'],
+    }),
     qmMovements: build.query<QmMovement[], string>({
       query: (itemId) => `/quartermaster/movements?itemId=${itemId}&take=100`,
       providesTags: ['Qm'],
@@ -990,6 +1004,9 @@ export const {
   useQmSoldierStateQuery,
   useCreateQmFormMutation,
   useQmFormsQuery,
+  useQmGridQuery,
+  useQmRasapsQuery,
+  useSetQmRasapMutation,
   useSaveItemKitMutation,
   useDeleteItemMutation,
   useAddInstanceMutation,
