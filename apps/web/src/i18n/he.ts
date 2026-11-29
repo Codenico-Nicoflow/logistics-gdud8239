@@ -40,7 +40,7 @@ export const he = {
     qmIssue: 'ניפוק והחזרה',
     qmCatalog: 'קטלוג ומלאי',
     hubs: {
-      issue: 'ניפוק וחתימות',
+      issue: 'נשקיה',
       quartermaster: 'אפסנאות',
       periods: 'תקופת שרות',
       reports: 'דוחות',

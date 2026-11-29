@@ -4,7 +4,7 @@ The side rail had ~21 flat links. It is now one entry per **hub**; related scree
 
 | Rail entry | Tabs |
 |---|---|
-| ניפוק וחתימות `/issue` | ניפוק · חתימות `/issue/documents` · אפסון `/issue/ifsun` |
+| נשקיה `/issue` (was ניפוק וחתימות; renamed once אפסנאות got its own rail entry) | ניפוק · חתימות `/issue/documents` · אפסון `/issue/ifsun` |
 | תקופת שרות `/periods` | הקצאה לתקופת שרות · חלוקה לפי חייל `/periods/by-soldier` |
 | חיילים `/soldiers` | — |
 | דוחות `/reports` | מסכם · חלוקה לפלוגות `/reports/companies` · ספירת נשקיה `/reports/counts` · דוח תנועות `/reports/movements` |
