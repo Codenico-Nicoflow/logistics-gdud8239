@@ -13,7 +13,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
-import { ownerExec } from './owner';
+import { ownerExec, ownerExecUnguarded } from './owner';
 
 const B = '00000000-0000-4000-8000-0000000c0c01';
 const OTHER = '00000000-0000-4000-8000-0000000c0c02';
@@ -34,12 +34,11 @@ const sign = (soldierId: string, lines: { itemId: string; quantity: number; line
 
 async function cleanup(): Promise<void> {
   const ids = `'${B}','${OTHER}'`;
-  for (const t of ['qm_movements', 'qm_form_lines', 'qm_forms']) await ownerExec(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
-  await ownerExec(`UPDATE qm_forms SET supersedes_form_id = NULL WHERE battalion_id IN (${ids})`);
-  await ownerExec(`DELETE FROM qm_movements WHERE battalion_id IN (${ids})`);
-  await ownerExec(`DELETE FROM qm_form_lines WHERE battalion_id IN (${ids})`);
-  await ownerExec(`DELETE FROM qm_forms WHERE battalion_id IN (${ids})`);
-  for (const t of ['qm_movements', 'qm_form_lines', 'qm_forms']) await ownerExec(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
+  await ownerExecUnguarded(
+    `DELETE FROM qm_movements WHERE battalion_id IN (${ids});
+     DELETE FROM qm_form_lines WHERE battalion_id IN (${ids});
+     DELETE FROM qm_forms WHERE battalion_id IN (${ids})`,
+  );
   for (const t of ['qm_company_rasaps', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldiers', 'app_settings', 'security_events']) {
     await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
   }
