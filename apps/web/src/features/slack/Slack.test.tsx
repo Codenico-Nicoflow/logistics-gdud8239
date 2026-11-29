@@ -92,8 +92,10 @@ describe('navigation', () => {
   const viewer = (isPlatformAdmin: boolean): Viewer => ({
     role: 'admin',
     isPlatformAdmin,
-    modules: { companySplit: true, attendance: true, kits: true },
+    modules: { companySplit: true, attendance: true, kits: true, quartermaster: false },
     canChangeModules: isPlatformAdmin,
+    armoryAccess: true,
+    quartermasterAccess: false,
   });
   const ids = (v: Viewer): string[] => HUBS.flatMap((h) => visibleTabs(h, v).map((t) => t.id));
 

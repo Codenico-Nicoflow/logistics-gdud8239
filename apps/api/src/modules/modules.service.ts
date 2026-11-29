@@ -6,6 +6,7 @@ import {
   isModuleId,
   MODULE_IDS,
   MODULE_MANIFEST,
+  moduleIsOn,
   toggleRefusal,
   type ModuleId,
   type ModuleState,
@@ -18,6 +19,7 @@ const NAMES: Record<ModuleId, string> = {
   companySplit: 'חלוקה לפלוגות',
   attendance: 'ימי יציאה',
   kits: 'ערכות',
+  quartermaster: 'אפסנאות',
 };
 
 @Injectable()
@@ -28,14 +30,15 @@ export class ModulesService {
   ) {}
 
   /**
-   * A module with no stored row is ON. That is deliberate: a battalion that existed before the switches
-   * did keeps everything it had, and only a battalion created afterwards starts with them off.
+   * A module with no stored row takes its default (`MODULE_DEFAULT_ON`): ON for everything that predates the
+   * switches, so an existing battalion keeps what it had, OFF for אפסנאות. A battalion created afterwards starts
+   * with the older three off by an explicit row.
    */
   async state(): Promise<ModuleState> {
     const rows = await this.prisma.appSetting.findMany({ where: { key: { in: MODULE_IDS.map(keyOf) } } });
     const stored = new Map(rows.map((r) => [r.key, r.value]));
     const out = {} as ModuleState;
-    for (const id of MODULE_IDS) out[id] = stored.get(keyOf(id)) !== 'false';
+    for (const id of MODULE_IDS) out[id] = moduleIsOn(id, stored.get(keyOf(id)));
     return out;
   }
 
@@ -46,7 +49,7 @@ export class ModulesService {
 
   async isOn(id: ModuleId): Promise<boolean> {
     const row = await this.prisma.appSetting.findFirst({ where: { key: keyOf(id) } });
-    return row?.value !== 'false';
+    return moduleIsOn(id, row?.value);
   }
 
   async set(rawId: string, on: boolean, actor: AuthUser): Promise<{ enabled: ModuleState; canChange: boolean }> {

@@ -1,4 +1,5 @@
 import { Tier } from '../common/throttle-tiers';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -8,6 +9,7 @@ import { ReturnDto } from './dto/return.dto';
 import { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { AuthUser } from '../auth/auth.types';
 
+@RequireDomain('armory')
 @Controller('signatures')
 export class SignaturesController {
   constructor(private readonly signatures: SignaturesService) {}

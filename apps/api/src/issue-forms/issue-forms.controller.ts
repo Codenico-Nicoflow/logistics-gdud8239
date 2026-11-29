@@ -1,4 +1,5 @@
 import { BattalionService } from '../battalion/battalion.service';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Tier } from '../common/throttle-tiers';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
@@ -13,6 +14,7 @@ import { sendPrintPage } from '../common/print-page';
 import type { AuthUser } from '../auth/auth.types';
 import { BoundedIntPipe, OptionalUuidPipe } from '../common/pipes';
 
+@RequireDomain('armory')
 @Controller('issue-forms')
 export class IssueFormsController {
   constructor(

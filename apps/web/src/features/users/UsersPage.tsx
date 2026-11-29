@@ -14,6 +14,7 @@ import {
 import {
   apiErrorMessage,
   Button,
+  Checkbox,
   Modal,
   Panel,
   Select,
@@ -29,12 +30,52 @@ import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { type Company, type PublicUser, type Role } from '../../lib/types';
 import { useCompanies } from '../companies/useCompanies';
+import { useModules } from '../modules/useModules';
 import { SetupLinkPanel } from './SetupLinkPanel';
 
 const ROLES: Role[] = ['admin', 'logistics', 'viewer', 'SHLISHUT', 'SAMGAD', 'COMPANY_CMDR'];
 
 /** Roles whose access is scoped to one company, same as `logistics` today. */
 const COMPANY_SCOPED_ROLES: Role[] = ['logistics', 'COMPANY_CMDR'];
+
+type Access = { armoryAccess: boolean; quartermasterAccess: boolean };
+
+/**
+ * Which logistics worlds a logistics user works in. אפסנאות is offered only while the battalion has that module on,
+ * and at least one world must stay ticked, since an account with neither would sign in to nothing.
+ */
+function AccessPicker({ value, onChange }: { value: Access; onChange: (next: Access) => void }) {
+  const { isOn } = useModules();
+  const showQuartermaster = isOn('quartermaster');
+  return (
+    <fieldset className="space-y-0.5 rounded-ctl border border-rule bg-card px-3 py-2">
+      <legend className="px-1 text-meta font-semibold text-ink-soft">{he.users.access.title}</legend>
+      <p className="text-micro text-graphite">{he.users.access.hint}</p>
+      <Checkbox
+        checked={value.armoryAccess}
+        onChange={(armoryAccess) => onChange({ ...value, armoryAccess })}
+        label={he.users.access.armory}
+      />
+      {showQuartermaster && (
+        <Checkbox
+          checked={value.quartermasterAccess}
+          onChange={(quartermasterAccess) => onChange({ ...value, quartermasterAccess })}
+          label={he.users.access.quartermaster}
+        />
+      )}
+      {!hasAWorld(value, showQuartermaster) && (
+        <p role="alert" className="text-micro text-oxide">
+          {he.users.access.atLeastOne}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** Mirrors the server's refusal of a logistics account with neither world; a hidden אפסנאות box does not count. */
+function hasAWorld(access: Access, quartermasterOffered: boolean): boolean {
+  return access.armoryAccess || (quartermasterOffered && access.quartermasterAccess);
+}
 
 /**
  * The accounts that appear in דוח תנועות. The display name is what the log
@@ -53,6 +94,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
   const [resettingMfa, setResettingMfa] = useState<PublicUser | null>(null);
   const [deleteUser, { isLoading: isDeleting }] = useDeleteUserMutation();
   const toast = useToast();
+  const modules = useModules();
   // The one-time setup link, shown until it is copied: the server never returns it again.
   const [shownLink, setShownLink] = useState<{ name: string; url: string; reset: boolean } | null>(null);
 
@@ -101,6 +143,15 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     ) : (
       <Tag tone={user.role === 'admin' ? 'field' : 'neutral'}>{he.roles[user.role]}</Tag>
     );
+
+  // Only a logistics account is narrowed by these; admin has both and the other roles have neither to choose.
+  const accessTags = (user: PublicUser): ReactNode =>
+    user.role === 'logistics' ? (
+      <>
+        {user.armoryAccess && <Tag>{he.users.access.armory}</Tag>}
+        {modules.isOn('quartermaster') && user.quartermasterAccess && <Tag tone="field">{he.users.access.quartermaster}</Tag>}
+      </>
+    ) : null;
 
   const isLocked = (user: PublicUser): boolean => !!user.lockedUntil && new Date(user.lockedUntil) > new Date();
 
@@ -230,7 +281,10 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
                 </div>
                 {roleTag(user)}
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">{statusTags(user)}</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {accessTags(user)}
+                {statusTags(user)}
+              </div>
               <div className="text-micro text-graphite">
                 {he.users.created} {formatDateTime(user.createdAt)}
               </div>
@@ -256,7 +310,10 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
                   <tr key={user.id} className={`${user.isActive ? '' : 'opacity-50'} ${user.isSuperAdmin ? 'relative' : ''}`}>
                     <Td className="font-semibold">
                       {nameOf(user)}
-                      <span className="ms-2 inline-flex flex-wrap items-center gap-1.5 align-middle">{statusTags(user)}</span>
+                      <span className="ms-2 inline-flex flex-wrap items-center gap-1.5 align-middle">
+                        {accessTags(user)}
+                        {statusTags(user)}
+                      </span>
                     </Td>
                     <Td className="text-meta text-graphite">{user.username}</Td>
                     <Td>{roleTag(user)}</Td>
@@ -326,10 +383,17 @@ function EditUserDialog({
   const [companyScope, setCompanyScope] = useState<Company | ''>(
     (user.companyScope as Company | null) ?? '',
   );
+  const [access, setAccess] = useState<Access>({
+    armoryAccess: user.armoryAccess,
+    quartermasterAccess: user.quartermasterAccess,
+  });
   const [update, { isLoading, error }] = useUpdateUserMutation();
   const toast = useToast();
+  const { isOn } = useModules();
 
   const needsCompanyScope = COMPANY_SCOPED_ROLES.includes(role);
+  const needsAccess = role === 'logistics';
+  const accessInvalid = needsAccess && !hasAWorld(access, isOn('quartermaster'));
 
   async function submit(): Promise<void> {
     const result = await update({
@@ -337,6 +401,7 @@ function EditUserDialog({
       ...(canRename ? { displayName: displayName.trim() } : {}),
       role,
       companyScope: needsCompanyScope && companyScope ? companyScope : null,
+      ...(needsAccess ? access : {}),
     });
     if ('data' in result && result.data) {
       toast.success({ title: he.toast.userUpdated, detail: displayName.trim() });
@@ -386,13 +451,14 @@ function EditUserDialog({
               ]}
             />
           )}
+          {needsAccess && <AccessPicker value={access} onChange={setAccess} />}
           {message && (
             <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
               {message}
             </p>
           )}
           <div className="flex gap-2">
-            <Button onClick={() => void submit()} disabled={isLoading || !displayName.trim()}>
+            <Button onClick={() => void submit()} disabled={isLoading || !displayName.trim() || accessInvalid}>
               {he.common.save}
             </Button>
             <Button variant="quiet" onClick={onClose}>
@@ -458,10 +524,15 @@ function AddUserDialog({
   const [displayName, setDisplayName] = useState('');
   const [role, setRole] = useState<Role>('logistics');
   const [companyScope, setCompanyScope] = useState<Company | ''>('');
+  // A new logistics user starts in the armory alone, as before; אפסנאות is a deliberate extra.
+  const [access, setAccess] = useState<Access>({ armoryAccess: true, quartermasterAccess: false });
   const [create, { isLoading, error }] = useCreateUserMutation();
   const toast = useToast();
+  const { isOn } = useModules();
 
   const needsCompanyScope = COMPANY_SCOPED_ROLES.includes(role);
+  const needsAccess = role === 'logistics';
+  const accessInvalid = needsAccess && !hasAWorld(access, isOn('quartermaster'));
 
   async function submit(): Promise<void> {
     const result = await create({
@@ -469,6 +540,7 @@ function AddUserDialog({
       displayName: displayName.trim(),
       role,
       ...(needsCompanyScope && companyScope ? { companyScope } : {}),
+      ...(needsAccess ? access : {}),
     });
     if (result.data) {
       // Deliberately no success toast: the setup link is shown in a panel that must stay until it
@@ -520,6 +592,7 @@ function AddUserDialog({
               ]}
             />
           )}
+          {needsAccess && <AccessPicker value={access} onChange={setAccess} />}
           <p className="text-meta text-graphite">{he.users.createHint}</p>
           {apiErrorMessage(error) && (
             <p className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
@@ -533,6 +606,7 @@ function AddUserDialog({
                 isLoading ||
                 !username.trim() ||
                 !displayName.trim() ||
+                accessInvalid ||
                 (viewerIsShunem && role === 'admin')
               }
             >

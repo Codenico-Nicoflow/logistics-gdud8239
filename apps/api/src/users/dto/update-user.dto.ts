@@ -22,6 +22,14 @@ export class UpdateUserDto {
   @IsBoolean()
   isActive?: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  armoryAccess?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  quartermasterAccess?: boolean;
+
   /** Only a super-admin may set this — enforced in UsersService, not here. */
   @IsOptional()
   @IsBoolean()

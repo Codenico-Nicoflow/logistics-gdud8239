@@ -671,7 +671,14 @@ export const api = createApi({
     }),
     createUser: build.mutation<
       PublicUser & { setup: SetupLink },
-      { username: string; displayName: string; role: string; companyScope?: Company }
+      {
+        username: string;
+        displayName: string;
+        role: string;
+        companyScope?: Company;
+        armoryAccess?: boolean;
+        quartermasterAccess?: boolean;
+      }
     >({
       query: (body) => ({ url: '/users', method: 'POST', body }),
       invalidatesTags: ['Users'],
@@ -686,6 +693,8 @@ export const api = createApi({
         isActive?: boolean;
         isSuperAdmin?: boolean;
         mfaExempt?: boolean;
+        armoryAccess?: boolean;
+        quartermasterAccess?: boolean;
       }
     >({
       query: ({ id, ...body }) => ({ url: `/users/${id}`, method: 'PATCH', body }),

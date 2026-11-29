@@ -33,6 +33,8 @@ export type PublicUser = {
   mfaEnabled?: boolean;
   /** A super-admin excused them from the authenticator step. */
   mfaExempt: boolean;
+  armoryAccess: boolean;
+  quartermasterAccess: boolean;
 };
 
 export type { SetupLink };
@@ -50,6 +52,8 @@ const PUBLIC_FIELDS = {
   lastLoginAt: true,
   mustSetup: true,
   mfaExempt: true,
+  armoryAccess: true,
+  quartermasterAccess: true,
 } as const;
 
 @Injectable()
@@ -100,12 +104,18 @@ export class UsersService {
     }
     if (dto.companyScope) await this.companies.assertActive(dto.companyScope);
 
+    const armoryAccess = dto.armoryAccess ?? true;
+    const quartermasterAccess = dto.quartermasterAccess ?? false;
+    this.assertHasAWorld(dto.role, armoryAccess, quartermasterAccess);
+
     const user = await this.prisma.user.create({
       data: {
         username: dto.username,
         displayName: dto.displayName,
         role: dto.role,
         companyScope: dto.companyScope ?? null,
+        armoryAccess,
+        quartermasterAccess,
         passwordHash: null,
         mustSetup: true,
       },
@@ -176,6 +186,12 @@ export class UsersService {
 
     if (dto.companyScope && dto.companyScope !== user.companyScope) await this.companies.assertActive(dto.companyScope);
 
+    this.assertHasAWorld(
+      dto.role ?? user.role,
+      dto.armoryAccess ?? user.armoryAccess,
+      dto.quartermasterAccess ?? user.quartermasterAccess,
+    );
+
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
@@ -184,6 +200,8 @@ export class UsersService {
         ...(dto.companyScope !== undefined ? { companyScope: dto.companyScope } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         ...(dto.isSuperAdmin !== undefined ? { isSuperAdmin: dto.isSuperAdmin } : {}),
+        ...(dto.armoryAccess !== undefined ? { armoryAccess: dto.armoryAccess } : {}),
+        ...(dto.quartermasterAccess !== undefined ? { quartermasterAccess: dto.quartermasterAccess } : {}),
       },
       select: PUBLIC_FIELDS,
     });
@@ -193,11 +211,18 @@ export class UsersService {
       updated.mfaExempt = dto.mfaExempt;
     }
 
-    // Deactivating or demoting takes effect at once.
+    // Deactivating or demoting takes effect at once. Flags are read from the database per request, so they need no revoke.
     if (dto.isActive === false || dto.role !== undefined) {
       await this.auth.revokeAllForUser(id);
     }
     return updated;
+  }
+
+  /** A logistics user with neither world ticked would sign in to nothing; refuse it rather than create a dead account. */
+  private assertHasAWorld(role: Role, armory: boolean, quartermaster: boolean): void {
+    if (role === 'logistics' && !armory && !quartermaster) {
+      throw new BadRequestException('משתמש לוגיסטיקה חייב לפחות גישה אחת: נשקיה או אפסנאות');
+    }
   }
 
   /** Recent account events for the admin's security log. */
