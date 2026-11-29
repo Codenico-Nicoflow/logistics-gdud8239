@@ -23,6 +23,7 @@ export type TabId =
   | 'qmGrid'
   | 'qmRasaps'
   | 'qmSummary'
+  | 'qmImport'
   | 'qmCatalog'
   | 'ifsun'
   | 'servicePeriods'
@@ -105,6 +106,7 @@ export const HUBS: readonly HubDef[] = [
       { id: 'qmGrid', path: 'soldiers', label: he.nav.qmGrid, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmRasaps', path: 'rasaps', label: he.nav.qmRasaps, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmSummary', path: 'summary', label: he.nav.qmSummary, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmImport', path: 'import', label: he.nav.qmImport, roles: ADMIN, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmCatalog', path: 'catalog', label: he.nav.qmCatalog, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
     ],
   },

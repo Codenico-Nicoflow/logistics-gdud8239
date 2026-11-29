@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import type { QmFormKind } from '@prisma/client';
 import type { Response } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -14,7 +15,7 @@ import { RequireModule } from '../modules/require-module.decorator';
 import { CreateQmFormDto } from './dto/qm-form.dto';
 import { QmFormsService } from './qm-forms.service';
 
-const WORDING: Record<'ISSUE' | 'UPDATE' | 'RETURN', SheetWording> = {
+const WORDING: Record<QmFormKind, SheetWording> = {
   ISSUE: {
     title: 'שובר ציוד אפסנאות',
     declaration: 'אני החתום מטה מאשר כי קיבלתי לידיי את הפריטים המפורטים לעיל, בדקתי אותם, וכי הם באחריותי עד להחזרתם לאפסנאות.',
@@ -22,6 +23,10 @@ const WORDING: Record<'ISSUE' | 'UPDATE' | 'RETURN', SheetWording> = {
   UPDATE: {
     title: 'שובר ציוד אפסנאות · עדכון',
     declaration: 'אני החתום מטה מאשר כי הפריטים המפורטים לעיל הם מלוא הציוד שבאחריותי, וכי הם באחריותי עד להחזרתם לאפסנאות. טופס זה מחליף את הקודם.',
+  },
+  OPENING: {
+    title: 'שובר ציוד אפסנאות · יתרת פתיחה',
+    declaration: 'יתרת פתיחה: הציוד שהיה על שם החייל לפי הרישום הקודם, כפי שיובא למערכת. הטופס לא נחתם.',
   },
   RETURN: {
     title: 'שובר ציוד אפסנאות · החזרה',

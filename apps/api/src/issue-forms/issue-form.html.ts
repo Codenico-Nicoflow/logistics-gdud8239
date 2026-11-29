@@ -9,7 +9,8 @@ export type FormForPrint = {
   companySnapshot: CompanyCode;
   phoneSnapshot: string | null;
   receiptNo: string | null;
-  signatureImage: string;
+  /** Null for a form nobody signed (אפסנאות's opening balance from the import): the slot says so instead of showing a drawing. */
+  signatureImage: string | null;
   signedAt: Date;
   issuedByNameSnapshot: string;
   issuerPersonalNumber: string | null;
@@ -224,7 +225,7 @@ export function renderIssueForm(
           <div class="field"><span>תאריך</span><span class="mono">${soldierDate}</span></div>
         </div>
         <div class="sign-slot">
-          <img src="${esc(form.signatureImage)}" alt="חתימת השואל">
+          ${form.signatureImage ? `<img src="${esc(form.signatureImage)}" alt="חתימת השואל">` : '<span class="cap">לא נחתם</span>'}
         </div>
       </section>
     </div>

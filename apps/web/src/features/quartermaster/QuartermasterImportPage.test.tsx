@@ -1,0 +1,167 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import { store } from '../../app/store';
+import { ToastProvider } from '../../components/toast';
+import { he } from '../../i18n/he';
+import type { QmImportPlan } from '../../lib/types';
+import { calls, resetApi, respond } from '../../test/mockApi';
+import { QuartermasterImportPage } from './QuartermasterImportPage';
+
+const t = he.quartermaster.import;
+
+const PLAN: QmImportPlan = {
+  items: [
+    { name: 'ווסט לוחם', stock: 30, isNew: true, showInGrid: true },
+    { name: 'שולחן', stock: 3, isNew: false, showInGrid: false },
+  ],
+  soldiers: [
+    { company: 'A', name: 'דנה כהן', soldierId: 's1', status: 'import', lines: [{ item: 'ווסט לוחם', quantity: 2, note: null }] },
+    { company: 'A', name: 'זר זר', soldierId: null, status: 'unmatched', lines: [{ item: 'ווסט לוחם', quantity: 1, note: null }] },
+    { company: 'A', name: 'חתום חתום', soldierId: 's3', status: 'has-equipment', lines: [{ item: 'ווסט לוחם', quantity: 1, note: null }] },
+  ],
+  rasaps: [{ company: 'A', name: 'אלון חגי', soldierId: 's9', willSet: true }],
+  problems: [{ level: 'warning', text: '1 חיילים עם ציוד בקובץ לא נמצאו באפליקציה' }],
+  totals: { itemsNew: 1, itemsExisting: 1, soldiersImport: 1, soldiersSkipped: 1, soldiersUnmatched: 1, units: 2 },
+};
+const BLOCKED: QmImportPlan = { ...PLAN, problems: [{ level: 'blocking', text: 'הטאב "פלוגה ד": אין פלוגה בשם הזה באפליקציה' }] };
+const EMPTY: QmImportPlan = { ...PLAN, items: [], soldiers: [], rasaps: [], problems: [], totals: { itemsNew: 0, itemsExisting: 0, soldiersImport: 0, soldiersSkipped: 0, soldiersUnmatched: 0, units: 0 } };
+
+function show(extra: Parameters<typeof respond>[0] = {}): void {
+  respond({
+    '/api/companies': { status: 200, body: [{ id: 'c1', code: 'A', name: 'פלוגה א', sortOrder: 1, isActive: true }] },
+    'POST /api/quartermaster/import': { status: 201, body: { plan: PLAN } },
+    ...extra,
+  });
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <MemoryRouter>
+          <QuartermasterImportPage />
+        </MemoryRouter>
+      </ToastProvider>
+    </Provider>,
+  );
+}
+
+// The mock reads the request body as JSON, so the stand-in "workbook" is a tiny JSON text under an .xlsx name.
+const xlsx = (name = 'לוגיסטיקה.xlsx', size?: number): File => {
+  const f = new File(['{}'], name);
+  if (size !== undefined) Object.defineProperty(f, 'size', { value: size });
+  return f;
+};
+const pick = (file: File): void => {
+  fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+};
+const check = (): HTMLButtonElement => screen.getByRole('button', { name: t.check }) as HTMLButtonElement;
+
+beforeEach(resetApi);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('choosing the file', () => {
+  it('explains what the import does and offers nothing until a file is chosen', () => {
+    show();
+    expect(screen.getByText(t.how[0] ?? '')).toBeTruthy();
+    expect(check().disabled).toBe(true);
+    pick(xlsx());
+    expect(screen.getByText(t.chosen('לוגיסטיקה.xlsx'))).toBeTruthy();
+    expect(check().disabled).toBe(false);
+  });
+
+  it('refuses a file that is not an xlsx, and one that is too large', () => {
+    show();
+    pick(xlsx('notes.txt'));
+    expect(screen.getByText(t.onlyXlsx)).toBeTruthy();
+    expect(check().disabled).toBe(true);
+    pick(xlsx('big.xlsx', 9 * 1024 * 1024));
+    expect(screen.getByText(t.tooBig)).toBeTruthy();
+    expect(check().disabled).toBe(true);
+  });
+});
+
+describe('the preview', () => {
+  it('shows the figures, the notes, the רס"פים and the soldiers with what will happen to each', async () => {
+    show();
+    pick(xlsx());
+    fireEvent.click(check());
+    expect(await screen.findByText(PLAN.problems[0]?.text ?? '')).toBeTruthy();
+    expect(screen.getByText(t.figures.itemsNew)).toBeTruthy();
+    expect(screen.getByText('אלון חגי', { exact: false })).toBeTruthy();
+    expect(screen.getByText(t.rasapSet)).toBeTruthy();
+    expect(screen.getByText(t.status.unmatched)).toBeTruthy();
+    expect(screen.getAllByText(t.status['has-equipment']).length).toBeGreaterThan(0);
+    expect(screen.getByText(t.item.existing)).toBeTruthy();
+    expect(calls.find((c) => c.method === 'POST')?.path).toBe('/api/quartermaster/import');
+  });
+
+  it('saves nothing by itself: it asks the server only for a preview', async () => {
+    show();
+    pick(xlsx());
+    fireEvent.click(check());
+    await screen.findByText(t.problemsTitle);
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('will not offer the import while something blocks it, and says so', async () => {
+    show({ 'POST /api/quartermaster/import': { status: 201, body: { plan: BLOCKED } } });
+    pick(xlsx());
+    fireEvent.click(check());
+    expect(await screen.findByText(t.blockedNote)).toBeTruthy();
+    expect((screen.getByRole('button', { name: t.import }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('will not offer the import when there is nothing to import', async () => {
+    show({ 'POST /api/quartermaster/import': { status: 201, body: { plan: EMPTY } } });
+    pick(xlsx());
+    fireEvent.click(check());
+    expect(await screen.findByText(t.nothingNote)).toBeTruthy();
+    expect((screen.getByRole('button', { name: t.import }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('says what the server refused', async () => {
+    show({ 'POST /api/quartermaster/import': { status: 400, body: { message: 'הקובץ אינו קובץ אקסל (xlsx)' } } });
+    pick(xlsx());
+    fireEvent.click(check());
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(screen.queryByText(t.problemsTitle)).toBeNull();
+  });
+});
+
+describe('confirming', () => {
+  async function toConfirm(): Promise<HTMLElement> {
+    // The same path answers a preview and a commit; only the query tells them apart.
+    show({
+      'POST /api/quartermaster/import': ({ search }) => ({
+        status: 201,
+        body: search.get('commit') ? { plan: PLAN, result: { itemsCreated: 1, forms: 1, rasapsSet: 1, units: 5 } } : { plan: PLAN },
+      }),
+    });
+    pick(xlsx());
+    fireEvent.click(check());
+    await screen.findByText(t.problemsTitle);
+    fireEvent.click(screen.getByRole('button', { name: t.import }));
+    return screen.findByRole('alertdialog');
+  }
+
+  it('states what will be created before anything is saved, and can be called off', async () => {
+    const dialog = await toConfirm();
+    expect(within(dialog).getByText(t.confirmBody(1, 1, 2))).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: he.common.cancel }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('imports once confirmed and shows what was created, with a way on', async () => {
+    const dialog = await toConfirm();
+    fireEvent.click(within(dialog).getByRole('button', { name: t.import }));
+    expect(await screen.findByText(t.done, { selector: 'h2' })).toBeTruthy();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: t.toGrid })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t.check })).toBeNull();
+  });
+});

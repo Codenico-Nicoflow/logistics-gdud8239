@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type QmItem, type Soldier } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeReceiptNo } from '../soldiers/receipt-no';
@@ -66,111 +66,163 @@ export class QmFormsService {
     const ids = dto.lines.map((l) => l.itemId);
     if (new Set(ids).size !== ids.length) throw new BadRequestException('אותו פריט מופיע בטופס יותר מפעם אחת');
     const items = await this.prisma.qmItem.findMany({ where: { id: { in: ids } } });
-    const itemById = new Map(items.map((i) => [i.id, i]));
     if (items.length !== ids.length) throw new NotFoundException('אחד הפריטים אינו קיים');
 
-    const target = new Map(dto.lines.map((l) => [l.itemId, l.quantity]));
-    const receiptNo = normalizeReceiptNo(dto.receiptNo) ?? normalizeReceiptNo(soldier.receiptNo);
-
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        // One signer at a time per soldier, and one at a time per item: a no-op write takes the row lock (and holds
-        // it to commit) without raw SQL, which this codebase bans. Items are locked in id order so two forms with
-        // the same items cannot wait on each other.
-        const locked = await tx.soldier.updateMany({ where: { id: soldier.id }, data: { updatedAt: new Date() } });
-        if (locked.count === 0) throw new NotFoundException('החייל אינו קיים');
-        for (const id of [...ids].sort()) await tx.qmItem.updateMany({ where: { id }, data: { updatedAt: new Date() } });
-
-        const held = await tx.qmHolding.findMany({ where: { soldierId: soldier.id } });
-        const current = new Map(held.map((h) => [h.itemId, h.quantity]));
-        const plan = planForm(current, target);
-        if (!plan) throw new BadRequestException(current.size === 0 ? 'יש לבחור לפחות פריט אחד' : 'לא בוצע שינוי בציוד של החייל');
-
-        const gains = plan.changes.filter((c) => c.delta > 0);
-        if (gains.length > 0 && !soldier.isActive) throw new BadRequestException('החייל אינו פעיל');
-        for (const { itemId, delta } of gains) {
-          const item = itemById.get(itemId);
-          if (!item) throw new NotFoundException('אחד הפריטים אינו קיים');
-          if (!item.isActive) throw new BadRequestException(`הפריט "${item.name}" אינו פעיל`);
-          const { _sum } = await tx.qmHolding.aggregate({ where: { itemId }, _sum: { quantity: true } });
-          const available = item.stockQty - (_sum.quantity ?? 0);
-          if (delta > available) {
-            throw new ConflictException(`אין מספיק "${item.name}" פנוי: נדרשים ${delta}, פנויים ${Math.max(available, 0)}`);
-          }
-        }
-
-        const previous = await tx.qmForm.findFirst({ where: { soldierId: soldier.id }, orderBy: { formNo: 'desc' } });
-        const counter = await tx.qmFormCounter.upsert({
-          where: { battalionId: actor.battalionId },
-          create: { battalionId: actor.battalionId, lastFormNo: 1 },
-          update: { lastFormNo: { increment: 1 } },
-        });
-
-        const form = await tx.qmForm.create({
-          data: {
-            formNo: counter.lastFormNo,
-            kind: plan.kind,
-            soldierId: soldier.id,
-            soldierNameSnapshot: `${soldier.firstName} ${soldier.lastName}`,
-            personalNumberSnapshot: soldier.personalNumber,
-            companySnapshot: soldier.company,
-            phoneSnapshot: soldier.phone,
-            receiptNo,
-            signatureImage: dto.signatureImage,
-            issuedByUserId: actor.id,
-            issuedByNameSnapshot: actor.displayName,
-            notes: dto.notes?.trim() || null,
-            supersedesFormId: previous?.id ?? null,
-          },
-        });
-
-        for (const line of dto.lines) {
-          const item = itemById.get(line.itemId);
-          if (!item) continue;
-          await tx.qmFormLine.create({
-            data: {
-              formId: form.id,
-              itemId: item.id,
-              itemNameSnapshot: item.name,
-              // Snapshotted so the printed form keeps the unit it was signed with.
-              unitOfMeasure: item.unitOfMeasure,
-              quantity: line.quantity,
-              lineNotes: line.lineNotes?.trim() || null,
-            },
-          });
-        }
-
-        for (const { itemId, delta } of plan.changes) {
-          const name = itemById.get(itemId)?.name ?? (await tx.qmItem.findUniqueOrThrow({ where: { id: itemId } })).name;
-          await tx.qmMovement.create({
-            data: {
-              itemId,
-              itemNameSnapshot: name,
-              kind: delta > 0 ? 'ISSUE' : 'RETURN',
-              quantity: Math.abs(delta),
-              actorUserId: actor.id,
-              actorNameSnapshot: actor.displayName,
-              soldierId: soldier.id,
-              formId: form.id,
-            },
-          });
-        }
-
-        await tx.qmHolding.deleteMany({ where: { soldierId: soldier.id } });
-        if (dto.lines.length > 0) {
-          await tx.qmHolding.createMany({
-            data: dto.lines.map((l) => ({ soldierId: soldier.id, itemId: l.itemId, quantity: l.quantity })),
-          });
-        }
-
-        return tx.qmForm.findUniqueOrThrow({ where: { id: form.id }, include: { lines: { orderBy: { itemNameSnapshot: 'asc' } } } });
-      });
+      return await this.prisma.$transaction((tx) =>
+        this.apply(tx, {
+          soldier,
+          lines: dto.lines,
+          itemById: new Map(items.map((i) => [i.id, i])),
+          actor,
+          receiptNo: normalizeReceiptNo(dto.receiptNo) ?? normalizeReceiptNo(soldier.receiptNo),
+          signatureImage: dto.signatureImage,
+          notes: dto.notes?.trim() || null,
+        }),
+      );
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === UNIQUE_VIOLATION) {
         throw new ConflictException('הטופס של החייל עודכן בו זמנית. רעננו ונסו שוב.');
       }
       throw e;
     }
+  }
+
+  /**
+   * What a soldier already held when the Excel sheet was imported, recorded as his first form. It is the one form
+   * nobody signed (the next real one supersedes it), so it carries no signature and says so on the sheet. Only for a
+   * soldier who has no form yet: an import never overwrites anything that was signed.
+   */
+  async openingBalance(
+    tx: Prisma.TransactionClient,
+    params: { soldierId: string; lines: { itemId: string; quantity: number; lineNotes?: string }[]; actor: AuthUser },
+  ) {
+    const soldier = await tx.soldier.findUnique({ where: { id: params.soldierId } });
+    if (!soldier) throw new NotFoundException('החייל אינו קיים');
+    if ((await tx.qmForm.count({ where: { soldierId: soldier.id } })) > 0) {
+      throw new ConflictException('לחייל כבר יש טופס אפסנאות: יתרת פתיחה אפשרית רק לפני הטופס הראשון');
+    }
+    const items = await tx.qmItem.findMany({ where: { id: { in: params.lines.map((l) => l.itemId) } } });
+    return this.apply(tx, {
+      soldier,
+      lines: params.lines,
+      itemById: new Map(items.map((i) => [i.id, i])),
+      actor: params.actor,
+      receiptNo: null,
+      signatureImage: null,
+      notes: 'יתרת פתיחה: מיובא מקובץ אקסל, לא נחתם',
+      opening: true,
+    });
+  }
+
+  /** The one place a form is written: locks, checks the shelf, then the form, its lines, the movements and the holdings. */
+  private async apply(
+    tx: Prisma.TransactionClient,
+    p: {
+      soldier: Soldier;
+      lines: { itemId: string; quantity: number; lineNotes?: string }[];
+      itemById: Map<string, QmItem>;
+      actor: AuthUser;
+      receiptNo: string | null;
+      signatureImage: string | null;
+      notes: string | null;
+      opening?: boolean;
+    },
+  ) {
+    const { soldier, lines, itemById, actor } = p;
+    const ids = lines.map((l) => l.itemId);
+    const target = new Map(lines.map((l) => [l.itemId, l.quantity]));
+
+    // One signer at a time per soldier, and one at a time per item: a no-op write takes the row lock (and holds it to
+    // commit) without raw SQL, which this codebase bans. Items are locked in id order so two forms with the same
+    // items cannot wait on each other.
+    const locked = await tx.soldier.updateMany({ where: { id: soldier.id }, data: { updatedAt: new Date() } });
+    if (locked.count === 0) throw new NotFoundException('החייל אינו קיים');
+    for (const id of [...ids].sort()) await tx.qmItem.updateMany({ where: { id }, data: { updatedAt: new Date() } });
+
+    const held = await tx.qmHolding.findMany({ where: { soldierId: soldier.id } });
+    const current = new Map(held.map((h) => [h.itemId, h.quantity]));
+    const plan = planForm(current, target);
+    if (!plan) throw new BadRequestException(current.size === 0 ? 'יש לבחור לפחות פריט אחד' : 'לא בוצע שינוי בציוד של החייל');
+
+    const gains = plan.changes.filter((c) => c.delta > 0);
+    // An opening balance records what he already has, so it does not need him to be active.
+    if (gains.length > 0 && !soldier.isActive && !p.opening) throw new BadRequestException('החייל אינו פעיל');
+    for (const { itemId, delta } of gains) {
+      const item = itemById.get(itemId);
+      if (!item) throw new NotFoundException('אחד הפריטים אינו קיים');
+      if (!item.isActive) throw new BadRequestException(`הפריט "${item.name}" אינו פעיל`);
+      const { _sum } = await tx.qmHolding.aggregate({ where: { itemId }, _sum: { quantity: true } });
+      const available = item.stockQty - (_sum.quantity ?? 0);
+      if (delta > available) {
+        throw new ConflictException(`אין מספיק "${item.name}" פנוי: נדרשים ${delta}, פנויים ${Math.max(available, 0)}`);
+      }
+    }
+
+    const previous = await tx.qmForm.findFirst({ where: { soldierId: soldier.id }, orderBy: { formNo: 'desc' } });
+    const counter = await tx.qmFormCounter.upsert({
+      where: { battalionId: actor.battalionId },
+      create: { battalionId: actor.battalionId, lastFormNo: 1 },
+      update: { lastFormNo: { increment: 1 } },
+    });
+
+    const form = await tx.qmForm.create({
+      data: {
+        formNo: counter.lastFormNo,
+        kind: p.opening ? 'OPENING' : plan.kind,
+        soldierId: soldier.id,
+        soldierNameSnapshot: `${soldier.firstName} ${soldier.lastName}`,
+        personalNumberSnapshot: soldier.personalNumber,
+        companySnapshot: soldier.company,
+        phoneSnapshot: soldier.phone,
+        receiptNo: p.receiptNo,
+        signatureImage: p.signatureImage,
+        issuedByUserId: actor.id,
+        issuedByNameSnapshot: actor.displayName,
+        notes: p.notes,
+        supersedesFormId: previous?.id ?? null,
+      },
+    });
+
+    for (const line of lines) {
+      const item = itemById.get(line.itemId);
+      if (!item) continue;
+      await tx.qmFormLine.create({
+        data: {
+          formId: form.id,
+          itemId: item.id,
+          itemNameSnapshot: item.name,
+          // Snapshotted so the printed form keeps the unit it was signed with.
+          unitOfMeasure: item.unitOfMeasure,
+          quantity: line.quantity,
+          lineNotes: line.lineNotes?.trim() || null,
+        },
+      });
+    }
+
+    for (const { itemId, delta } of plan.changes) {
+      const name = itemById.get(itemId)?.name ?? (await tx.qmItem.findUniqueOrThrow({ where: { id: itemId } })).name;
+      await tx.qmMovement.create({
+        data: {
+          itemId,
+          itemNameSnapshot: name,
+          kind: delta > 0 ? 'ISSUE' : 'RETURN',
+          quantity: Math.abs(delta),
+          reason: p.opening ? 'יתרת פתיחה' : null,
+          actorUserId: actor.id,
+          actorNameSnapshot: actor.displayName,
+          soldierId: soldier.id,
+          formId: form.id,
+        },
+      });
+    }
+
+    await tx.qmHolding.deleteMany({ where: { soldierId: soldier.id } });
+    if (lines.length > 0) {
+      await tx.qmHolding.createMany({ data: lines.map((l) => ({ soldierId: soldier.id, itemId: l.itemId, quantity: l.quantity })) });
+    }
+
+    return tx.qmForm.findUniqueOrThrow({ where: { id: form.id }, include: { lines: { orderBy: { itemNameSnapshot: 'asc' } } } });
   }
 
   async findAll(query: { soldierId?: string; take: number; skip: number }) {

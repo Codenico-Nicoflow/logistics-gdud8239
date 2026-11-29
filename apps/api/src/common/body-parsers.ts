@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { raw } from 'express';
 
 /**
  * Shared by main.ts and the e2e harness so a test exercises the limits production runs with.
@@ -11,4 +12,10 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 export function useBodyParsers(app: NestExpressApplication): void {
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('raw', { type: ['image/png', 'image/jpeg'], limit: '600kb' });
+  // The אפסנאות import posts the workbook itself. Its own parser on its own path, because Nest keeps one raw parser and
+  // the logo's small limit must not become the workbook's, nor the workbook's large one the logo's.
+  app.use(
+    '/api/quartermaster/import',
+    raw({ type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', limit: '8mb' }),
+  );
 }

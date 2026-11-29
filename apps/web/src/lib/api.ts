@@ -20,6 +20,8 @@ import type {
   QmForm,
   QmFormSummary,
   QmGrid,
+  QmImportPlan,
+  QmImportResult,
   QmRasapCompany,
   QmSummary,
   QmItem,
@@ -99,6 +101,8 @@ const baseQueryWithRefresh: BaseQueryFn = async (args, api, extraOptions) => {
   }
   return result;
 };
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export const api = createApi({
   reducerPath: 'api',
@@ -595,6 +599,14 @@ export const api = createApi({
       query: (id) => `/quartermaster/counts/${id}`,
       providesTags: ['Qm'],
     }),
+    // The workbook goes as the raw body, not as a form: the server reads it with its own parser (see `useBodyParsers`).
+    qmImportPreview: build.mutation<{ plan: QmImportPlan }, File>({
+      query: (file) => ({ url: '/quartermaster/import', method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
+    }),
+    qmImportCommit: build.mutation<{ plan: QmImportPlan; result: QmImportResult }, File>({
+      query: (file) => ({ url: '/quartermaster/import?commit=true', method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
+      invalidatesTags: ['Qm'],
+    }),
     qmGrid: build.query<QmGrid, string>({
       query: (company) => `/quartermaster/grid?company=${encodeURIComponent(company)}`,
       providesTags: ['Qm'],
@@ -1024,6 +1036,8 @@ export const {
   useCreateQmFormMutation,
   useQmFormsQuery,
   useQmGridQuery,
+  useQmImportPreviewMutation,
+  useQmImportCommitMutation,
   useQmSummaryQuery,
   useSaveQmCountMutation,
   useQmCountsQuery,
