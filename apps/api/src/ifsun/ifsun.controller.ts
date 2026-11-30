@@ -1,4 +1,5 @@
 import { BattalionService } from '../battalion/battalion.service';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Tier } from '../common/throttle-tiers';
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
@@ -12,6 +13,7 @@ import { CloseIfsunDto, CollectDto, StoreDto } from './dto/store.dto';
 import { QueryIfsunDto } from './dto/query-ifsun.dto';
 
 // Admin + logistics only, reads included: אפסון is the armory's own bookkeeping.
+@RequireDomain('armory')
 @Controller('ifsun')
 @Roles('admin', 'logistics')
 export class IfsunController {

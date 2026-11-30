@@ -1,4 +1,5 @@
 import { OptionalIsoDatePipe } from '../common/pipes';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Controller, Get, Query } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator';
 import {
@@ -16,6 +17,7 @@ import {
  * `summary` (מסכם) is the exception: it's now an editable daily entry screen,
  * not a pure report, so it's admin/logistics only — same gate as `counts`.
  */
+@RequireDomain('armory')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}

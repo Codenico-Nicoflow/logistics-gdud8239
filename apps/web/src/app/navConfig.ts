@@ -92,7 +92,7 @@ export const HUBS: readonly HubDef[] = [
     tabs: [
       { id: 'issue', path: '', label: he.nav.issue, roles: STAFF, domain: 'armory' },
       { id: 'documents', path: 'documents', label: he.nav.documents, roles: OLD_ROLES, domain: 'armory' },
-      { id: 'ifsun', path: 'ifsun', label: he.nav.ifsun, roles: STAFF },
+      { id: 'ifsun', path: 'ifsun', label: he.nav.ifsun, roles: STAFF, domain: 'armory' },
     ],
   },
   {
@@ -133,7 +133,7 @@ export const HUBS: readonly HubDef[] = [
     group: 'work',
     tabs: [
       { id: 'summary', path: '', label: he.nav.summary, roles: STAFF, domain: 'armory' },
-      { id: 'companySplit', path: 'companies', label: he.nav.companySplit, roles: ['admin', 'logistics', 'SAMGAD'], module: 'companySplit' },
+      { id: 'companySplit', path: 'companies', label: he.nav.companySplit, roles: ['admin', 'logistics', 'SAMGAD'], module: 'companySplit', domain: 'armory' },
       { id: 'counts', path: 'counts', label: he.nav.counts, roles: STAFF, domain: 'armory' },
       { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, roles: STAFF, domain: 'armory' },
       // The אפסנאות keeps its own books apart from the armory's, so its reports sit beside the armory's, each named

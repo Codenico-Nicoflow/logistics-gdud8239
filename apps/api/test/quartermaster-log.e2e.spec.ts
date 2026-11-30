@@ -154,9 +154,20 @@ describe('the report', () => {
   });
 });
 
-describe('the armory’s own report', () => {
-  it('is closed to a user who works only in אפסנאות, and open to one who has the armory', async () => {
-    await request(app.getHttpServer()).get('/api/movements').set('Cookie', jars.qm as string).expect(403);
-    await request(app.getHttpServer()).get('/api/movements').set('Cookie', jars.armory as string).expect(200);
+describe('the armory’s own screens', () => {
+  const armoryGets = ['/api/movements', '/api/reports/summary', '/api/reports/companies', '/api/ifsun', '/api/mesakem/sheet'];
+
+  it('are closed to a user who works only in אפסנאות, route by route', async () => {
+    for (const url of armoryGets) {
+      const res = await request(app.getHttpServer()).get(url).set('Cookie', jars.qm as string);
+      expect(res.status, url).toBe(403);
+    }
+  });
+
+  it('stay open to a user who has the armory', async () => {
+    for (const url of ['/api/movements', '/api/reports/companies', '/api/ifsun']) {
+      const res = await request(app.getHttpServer()).get(url).set('Cookie', jars.armory as string);
+      expect(res.status, url).toBe(200);
+    }
   });
 });

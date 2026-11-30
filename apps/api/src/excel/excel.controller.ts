@@ -1,4 +1,5 @@
 import { Tier } from '../common/throttle-tiers';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Controller, Get, Res } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { Response } from 'express';
@@ -9,6 +10,7 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 
 // The workbook holds every signature, movement, אפסון record and allocation: the whole armory.
 // It was open to any logged-in user, including company-scoped ones.
+@RequireDomain('armory')
 @Controller('excel')
 @Roles('admin', 'logistics')
 export class ExcelController {

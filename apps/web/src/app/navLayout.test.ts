@@ -39,9 +39,22 @@ describe('where the אפסנאות sits beside the armory', () => {
 
   it('shows a logistics user who has only אפסנאות its own tabs in דוחות and ציוד, and none of the armory’s', () => {
     const qm = viewer('logistics', false, true);
-    expect(tabsOf('reports', qm)).toEqual(['companySplit', 'qmSummary', 'qmMovements']);
+    expect(tabsOf('reports', qm)).toEqual(['qmSummary', 'qmMovements']);
     expect(tabsOf('equipment', qm)).toEqual(['qmCatalog']);
     expect(visibleHubs(qm).map((h) => h.id)).toContain('equipment');
+  });
+
+  it('does not show a user who works only in אפסנאות the נשקיה entry at all, nor anything else that is only the armory’s', () => {
+    const qm = viewer('logistics', false, true);
+    expect(tabsOf('issue', qm)).toEqual([]);
+    expect(visibleHubs(qm).map((h) => h.id)).not.toContain('issue');
+    const ids = HUBS.flatMap((h) => visibleTabs(h, qm).map((t) => t.id));
+    for (const id of ['issue', 'documents', 'ifsun', 'summary', 'companySplit', 'counts', 'dailyMovements', 'catalog', 'intake'] as const) expect(ids).not.toContain(id);
+  });
+
+  it('shows a user who has both worlds, and an admin, the נשקיה entry with all its tabs', () => {
+    expect(tabsOf('issue', viewer('logistics', true, true))).toEqual(['issue', 'documents', 'ifsun']);
+    expect(tabsOf('issue', viewer('admin', false, false))).toEqual(['issue', 'documents', 'ifsun']);
   });
 
   it('shows a logistics user who has only the armory none of the אפסנאות tabs, and an unchanged ציוד', () => {
