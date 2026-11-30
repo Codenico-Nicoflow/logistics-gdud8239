@@ -58,8 +58,19 @@ describe('normalizePersonalNumber', () => {
 
 describe('parseBlockTitle', () => {
   it('splits company and רס"פ, and a title with no name has none', () => {
-    expect(parseBlockTitle('פלוגה א · רס״פ אלון חגי')).toEqual({ company: 'פלוגה א', rasapName: 'אלון חגי' });
-    expect(parseBlockTitle('רפואה')).toEqual({ company: 'רפואה', rasapName: null });
+    expect(parseBlockTitle('פלוגה א · רס״פ אלון חגי')).toEqual({ company: 'פלוגה א', rasapNames: ['אלון חגי'] });
+    expect(parseBlockTitle('רפואה')).toEqual({ company: 'רפואה', rasapNames: [] });
+  });
+
+  it('reads several names after one רס״פ, joined by a comma, slash, plus or ampersand, and a רס״פ after each dot', () => {
+    expect(parseBlockTitle('מפקדה · רס״פ סלאח, יוסי / דני')).toEqual({ company: 'מפקדה', rasapNames: ['סלאח', 'יוסי', 'דני'] });
+    expect(parseBlockTitle('מפקדה · רס״פ סלאח · רס״פ יוסי')).toEqual({ company: 'מפקדה', rasapNames: ['סלאח', 'יוסי'] });
+    expect(parseBlockTitle('מפקדה · רס״פ סלאח + רס״פ יוסי')).toEqual({ company: 'מפקדה', rasapNames: ['סלאח', 'יוסי'] });
+  });
+
+  it('keeps a name that starts with a conjunction letter whole, and a name given twice once', () => {
+    expect(parseBlockTitle('פלוגה ב · רס״פ ויקטור')).toEqual({ company: 'פלוגה ב', rasapNames: ['ויקטור'] });
+    expect(parseBlockTitle('פלוגה ב · רס״פ דני, דני')).toEqual({ company: 'פלוגה ב', rasapNames: ['דני'] });
   });
 });
 
@@ -95,8 +106,8 @@ describe('parseWorkbook', () => {
 
   it('reads each רס"פ block with its items, quantities and notes, skipping a zero', () => {
     const [a, rf] = parsed.rasapBlocks;
-    expect(a).toMatchObject({ rasapName: 'אלון חגי', lines: [{ item: 'שולחן', quantity: 3, note: 'נלקח על ידי הסמל' }] });
-    expect(rf).toMatchObject({ rasapName: null, lines: [{ item: 'חוסם עורקים', quantity: 40 }, { item: 'תחבושת', quantity: 5 }] });
+    expect(a).toMatchObject({ rasapNames: ['אלון חגי'], lines: [{ item: 'שולחן', quantity: 3, note: 'נלקח על ידי הסמל' }] });
+    expect(rf).toMatchObject({ rasapNames: [], lines: [{ item: 'חוסם עורקים', quantity: 40 }, { item: 'תחבושת', quantity: 5 }] });
   });
 
   it('reads a workbook with nothing recognisable as empty', () => {

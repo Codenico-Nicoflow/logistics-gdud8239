@@ -26,7 +26,7 @@ export class QmGridService {
     const exists = await this.prisma.company.findFirst({ where: { code: company }, select: { code: true } });
     if (!exists) throw new NotFoundException('הפלוגה אינה קיימת');
 
-    const [soldiers, holdings, rasap, catalog] = await Promise.all([
+    const [soldiers, holdings, rasapRows, catalog] = await Promise.all([
       this.prisma.soldier.findMany({
         // A soldier no longer active stays while he still holds something: his equipment is still out.
         where: { company, OR: [{ isActive: true }, { qmHoldings: { some: {} } }] },
@@ -34,7 +34,7 @@ export class QmGridService {
         select: { id: true, firstName: true, lastName: true, personalNumber: true, phone: true, isActive: true },
       }),
       this.prisma.qmHolding.findMany({ where: { soldier: { company } }, select: { soldierId: true, itemId: true, quantity: true } }),
-      this.prisma.qmCompanyRasap.findFirst({ where: { company }, select: { soldierId: true } }),
+      this.prisma.qmCompanyRasap.findMany({ where: { company }, select: { soldierId: true } }),
       this.prisma.qmItem.findMany({
         where: { showInGrid: true },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -42,6 +42,7 @@ export class QmGridService {
       }),
     ]);
 
+    const rasapIds = new Set(rasapRows.map((r) => r.soldierId));
     const heldItemIds = new Set(holdings.map((h) => h.itemId));
     // A deactivated item keeps its column while someone in the company still holds it.
     const items: GridItem[] = catalog
@@ -64,21 +65,21 @@ export class QmGridService {
           hiddenKinds += 1;
         }
       }
-      return { ...s, isRasap: rasap?.soldierId === s.id, cells, hiddenKinds };
+      return { ...s, isRasap: rasapIds.has(s.id), cells, hiddenKinds };
     });
 
     return { company, items, soldiers: rows, totals };
   }
 
-  /** Every active company with its רס"פ, if one is named, and everything that רס"פ holds. */
+  /** Every active company with its רס"פים (a company may have several) and everything each of them holds. */
   async rasaps() {
     const [companies, rows] = await Promise.all([
       this.prisma.company.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { code: true, name: true } }),
       this.prisma.qmCompanyRasap.findMany({
+        orderBy: [{ soldier: { firstName: 'asc' } }, { soldier: { lastName: 'asc' } }],
         include: { soldier: { select: { id: true, firstName: true, lastName: true, personalNumber: true } } },
       }),
     ]);
-    const byCompany = new Map(rows.map((r) => [r.company, r.soldier]));
     const soldierIds = rows.map((r) => r.soldierId);
 
     const [holdings, forms] = await Promise.all([
@@ -94,45 +95,45 @@ export class QmGridService {
     for (const f of forms) for (const l of f?.lines ?? []) notes.set(`${f?.soldierId}|${l.itemId}`, l.lineNotes);
 
     return companies.map((c) => {
-      const soldier = byCompany.get(c.code) ?? null;
-      const held = soldier
-        ? holdings
-            .filter((h) => h.soldierId === soldier.id)
+      const rasaps = rows
+        .filter((r) => r.company === c.code)
+        .map((r) => {
+          const held = holdings
+            .filter((h) => h.soldierId === r.soldierId)
             .map((h) => ({
               itemId: h.itemId,
               itemName: h.item.name,
               unitOfMeasure: h.item.unitOfMeasure,
               quantity: h.quantity,
-              lineNotes: notes.get(`${soldier.id}|${h.itemId}`) ?? null,
+              lineNotes: notes.get(`${r.soldierId}|${h.itemId}`) ?? null,
             }))
-            .sort((a, b) => a.itemName.localeCompare(b.itemName, 'he'))
-        : [];
-      return {
-        company: c.code,
-        companyName: c.name,
-        rasap: soldier,
-        holdings: held,
-        totalUnits: held.reduce((sum, h) => sum + h.quantity, 0),
-      };
+            .sort((a, b) => a.itemName.localeCompare(b.itemName, 'he'));
+          return { soldier: r.soldier, holdings: held, totalUnits: held.reduce((sum, h) => sum + h.quantity, 0) };
+        });
+      return { company: c.code, companyName: c.name, rasaps, totalUnits: rasaps.reduce((sum, r) => sum + r.totalUnits, 0) };
     });
   }
 
-  async setRasap(company: string, soldierId: string | null) {
+  /** Names one more רס"פ for the company. Already one: nothing changes. */
+  async addRasap(company: string, soldierId: string) {
     const exists = await this.prisma.company.findFirst({ where: { code: company }, select: { isActive: true } });
     if (!exists) throw new NotFoundException('הפלוגה אינה קיימת');
-
-    if (soldierId === null) {
-      await this.prisma.qmCompanyRasap.deleteMany({ where: { company } });
-      return { company, soldierId: null };
-    }
     if (!exists.isActive) throw new BadRequestException('פלוגה לא חוקית');
     const soldier = await this.prisma.soldier.findUnique({ where: { id: soldierId }, select: { company: true, isActive: true } });
     if (!soldier) throw new NotFoundException('החייל אינו קיים');
     if (soldier.company !== company) throw new BadRequestException('הרס"פ חייב להיות חייל של אותה פלוגה');
     if (!soldier.isActive) throw new BadRequestException('החייל אינו פעיל');
 
-    const { count } = await this.prisma.qmCompanyRasap.updateMany({ where: { company }, data: { soldierId } });
-    if (count === 0) await this.prisma.qmCompanyRasap.create({ data: { company, soldierId } });
+    const already = await this.prisma.qmCompanyRasap.findFirst({ where: { company, soldierId }, select: { id: true } });
+    if (!already) await this.prisma.qmCompanyRasap.create({ data: { company, soldierId } });
+    return { company, soldierId };
+  }
+
+  /** Takes him off the company's list. His equipment stays on his name until it is returned on a form. */
+  async removeRasap(company: string, soldierId: string) {
+    const exists = await this.prisma.company.findFirst({ where: { code: company }, select: { code: true } });
+    if (!exists) throw new NotFoundException('הפלוגה אינה קיימת');
+    await this.prisma.qmCompanyRasap.deleteMany({ where: { company, soldierId } });
     return { company, soldierId };
   }
 }

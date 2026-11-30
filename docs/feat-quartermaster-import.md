@@ -31,9 +31,11 @@ One plan feeds both the preview and the commit, and it only ever adds:
   An item gets a grid column when it is a column in a company tab; unit equipment (רס"פים only) does not.
 - **Soldiers**: matched by personal number, otherwise by exact full name within the company when only one has it. One who
   is **not in the app is reported and not created** (שלישות adds soldiers); one who **already has any form is left alone**.
-- **רס"פים**: the name is matched to a soldier of that company (full name, or a first name only one soldier has). His unit
-  equipment joins his own list, and he is named the company's רס"פ unless one is already set. If he cannot be found, his
-  equipment is not imported and the import says so.
+- **רס"פים**: each name in a block's title is matched to a soldier of that company (full name, or a first name only one
+  soldier has) and named a רס"פ unless he already is one. A company with several writes them after one `רס״פ` joined by a
+  comma, slash, plus or ampersand, or a `רס״פ` after each `·`. The block is one ledger for the company, so its equipment
+  joins the list of the **first one found** (with a warning that it can be divided on a form). A name that cannot be found is
+  reported; if none can, the block's equipment is not imported.
 - **Blocking**: a tab whose company the app does not have, or an existing item whose shelf cannot cover what the file hands
   out. Nothing is saved while anything blocks.
 

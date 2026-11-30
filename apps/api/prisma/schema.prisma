@@ -1489,9 +1489,10 @@ model QmHolding {
   @@map("qm_holdings")
 }
 
-/// The soldier who holds a company's unit equipment (its רס"פ). An ordinary soldier of that company, named here: his
-/// equipment is signed for on the same forms as anyone's, and this row only says which soldier the רס"פים screen shows.
-/// One per company. Keyed to the company's code like every company reference, so renaming a company changes nothing here.
+/// A soldier who holds a company's unit equipment (a רס"פ). An ordinary soldier of that company, named here: his
+/// equipment is signed for on the same forms as anyone's, and this row only says which soldiers the רס"פים screen shows.
+/// A company may have several (the מפקדה does). Keyed to the company's code like every company reference, so renaming a
+/// company changes nothing here.
 model QmCompanyRasap {
   id          String    @id @default(uuid())
   battalionId String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
@@ -1502,7 +1503,7 @@ model QmCompanyRasap {
   soldier     Soldier   @relation(fields: [soldierId], references: [id], onDelete: Restrict)
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
-  @@unique([battalionId, company])
+  @@unique([battalionId, company, soldierId])
   @@index([soldierId])
   @@index([battalionId])
   @@map("qm_company_rasaps")

@@ -12,16 +12,18 @@ import { QuartermasterRasapsPage } from './QuartermasterRasapsPage';
 
 const t = he.quartermaster.rasaps;
 
-const withRasap: QmRasapCompany = {
-  company: 'A', companyName: 'פלוגה א',
-  rasap: { id: 's1', firstName: 'אלון', lastName: 'חגי', personalNumber: '1111' },
+const alon = {
+  soldier: { id: 's1', firstName: 'אלון', lastName: 'חגי', personalNumber: '1111' },
   holdings: [
     { itemId: 'table', itemName: 'שולחן', unitOfMeasure: "יח'", quantity: 3, lineNotes: 'נלקח על ידי הסמל' },
     { itemId: 'kettle', itemName: 'מייחם', unitOfMeasure: "יח'", quantity: 2, lineNotes: null },
   ],
   totalUnits: 5,
 };
-const without: QmRasapCompany = { company: 'B', companyName: 'פלוגה ב', rasap: null, holdings: [], totalUnits: 0 };
+const yossi = { soldier: { id: 's2', firstName: 'יוסי', lastName: 'לוי', personalNumber: '2222' }, holdings: [], totalUnits: 0 };
+const withRasap: QmRasapCompany = { company: 'A', companyName: 'פלוגה א', rasaps: [alon], totalUnits: 5 };
+const several: QmRasapCompany = { company: 'HQ', companyName: 'מפקדה', rasaps: [alon, yossi], totalUnits: 5 };
+const without: QmRasapCompany = { company: 'B', companyName: 'פלוגה ב', rasaps: [], totalUnits: 0 };
 
 function show(data: QmRasapCompany[] = [withRasap, without], extra: Parameters<typeof respond>[0] = {}): void {
   respond({
@@ -52,47 +54,68 @@ describe('the רס"פים', () => {
     expect(await screen.findByText('אלון חגי')).toBeTruthy();
     expect(screen.getByText('שולחן')).toBeTruthy();
     expect(screen.getByText('נלקח על ידי הסמל')).toBeTruthy();
-    expect(screen.getByText(t.units(5))).toBeTruthy();
+    expect(screen.getAllByText(t.units(5)).length).toBeGreaterThan(0);
   });
 
-  it('says so when a company has no רס"פ, and offers to set one', async () => {
+  it('shows every רס"פ of a company that has several, each with his own equipment', async () => {
+    show([several]);
+    expect(await screen.findByText('אלון חגי')).toBeTruthy();
+    expect(screen.getByText('יוסי לוי')).toBeTruthy();
+    expect(screen.getByText('שולחן')).toBeTruthy();
+    expect(screen.getByText(t.holdsNothing)).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: t.update })).toHaveLength(2);
+  });
+
+  it('says so when a company has no רס"פ, and offers to add one', async () => {
     show();
     expect(await screen.findByText(t.noRasap)).toBeTruthy();
-    expect(screen.getByRole('button', { name: t.set })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: t.add }).length).toBeGreaterThan(0);
   });
 
-  it('says so when the רס"פ holds nothing yet', async () => {
-    show([{ ...withRasap, holdings: [], totalUnits: 0 }]);
-    expect(await screen.findByText(t.holdsNothing)).toBeTruthy();
+  it('offers to add another to a company that already has one', async () => {
+    show([withRasap]);
+    expect(await screen.findByRole('button', { name: t.add })).toBeTruthy();
   });
 
-  it('links to the issue screen for his equipment', async () => {
-    show();
+  it('links each to the issue screen for his equipment', async () => {
+    show([withRasap]);
     const link = (await screen.findByRole('link', { name: t.update })) as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/quartermaster');
   });
 
-  it('sets a רס"פ from the soldiers of that company only', async () => {
+  it('adds a רס"פ from the soldiers of that company only', async () => {
     show([without], {
       '/api/soldiers': ({ search }) => ({
         status: 200,
         body: { rows: [{ id: 's9', firstName: 'יונתן', lastName: 'דדוש', personalNumber: '9999', phone: null, receiptNo: null, company: search.get('company'), isActive: true, isAttached: false, openSignatureCount: 0, isEnlisted: true }], total: 1 },
       }),
-      'PUT /api/quartermaster/rasaps/B': { status: 200, body: { company: 'B', soldierId: 's9' } },
+      'POST /api/quartermaster/rasaps/B': { status: 201, body: { company: 'B', soldierId: 's9' } },
     });
-    fireEvent.click(await screen.findByRole('button', { name: t.set }));
+    fireEvent.click(await screen.findByRole('button', { name: t.add }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByPlaceholderText(he.issue.searchSoldier), { target: { value: 'יונתן' } });
     fireEvent.click(await within(dialog).findByRole('button', { name: /יונתן דדוש/ }));
-    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
-    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ soldierId: 's9' });
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ soldierId: 's9' });
     expect(calls.find((c) => c.path === '/api/soldiers')).toBeTruthy();
   });
 
-  it('removes a רס"פ without touching his equipment', async () => {
-    show([withRasap], { 'PUT /api/quartermaster/rasaps/A': { status: 200, body: { company: 'A', soldierId: null } } });
-    fireEvent.click(await screen.findByRole('button', { name: t.clear }));
-    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
-    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ soldierId: null });
+  it('will not offer a soldier who already is one of the company’s רס"פים', async () => {
+    show([withRasap], {
+      '/api/soldiers': { status: 200, body: { rows: [{ id: 's1', firstName: 'אלון', lastName: 'חגי', personalNumber: '1111', phone: null, receiptNo: null, company: 'A', isActive: true, isAttached: false, openSignatureCount: 0, isEnlisted: true }], total: 1 } },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: t.add }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByPlaceholderText(he.issue.searchSoldier), { target: { value: 'אלון' } });
+    const row = await within(dialog).findByRole('button', { name: /אלון חגי/ });
+    expect((row as HTMLButtonElement).disabled).toBe(true);
+    expect(within(dialog).getByText(t.already)).toBeTruthy();
+  });
+
+  it('removes one of several without touching the others', async () => {
+    show([several], { 'DELETE /api/quartermaster/rasaps/HQ/s2': { status: 200, body: { company: 'HQ', soldierId: 's2' } } });
+    fireEvent.click(await screen.findByRole('button', { name: t.removeNamed('יוסי לוי') }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
+    expect(calls.find((c) => c.method === 'DELETE')?.path).toBe('/api/quartermaster/rasaps/HQ/s2');
   });
 });

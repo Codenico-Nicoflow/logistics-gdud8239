@@ -8,8 +8,8 @@ export type ImportState = {
   /** item name (normalised) → existing item */
   items: ReadonlyMap<string, { id: string; stockQty: number; heldQty: number }>;
   soldiers: readonly { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; hasForm: boolean }[];
-  /** company code → soldier already named its רס"פ */
-  rasaps: ReadonlyMap<string, string>;
+  /** company code → the soldiers already named a רס"פ of it */
+  rasaps: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 export type PlannedItem = {
@@ -112,7 +112,8 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
     }
   }
 
-  // ---- the רס"פים: his unit equipment joins his own list
+  // ---- the רס"פים. A company may have several; the block is one ledger for the company, so its equipment goes on the
+  // name of the first one written, and the others are named too and can be given equipment on a form.
   const rasaps: PlannedRasap[] = [];
   for (const b of parsed.rasapBlocks) {
     const code = state.companies.get(normalizeName(b.company));
@@ -120,28 +121,39 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
       warn(`בלוק הרס"פים "${b.title}": אין פלוגה בשם "${b.company}" באפליקציה. הציוד שלו לא יובא`);
       continue;
     }
-    if (!b.rasapName) {
+    if (b.rasapNames.length === 0) {
       if (b.lines.length > 0) warn(`${b.company}: יש ציוד ברס"פים אך לא נכתב שם רס"פ, ולכן לא יובא (${b.lines.length} שורות)`);
       rasaps.push({ company: code, name: null, soldierId: null, willSet: false });
       continue;
     }
-    const soldier = findByName(state.soldiers, code, b.rasapName);
-    if (!soldier) {
-      warn(`${b.company}: הרס"פ "${b.rasapName}" לא נמצא (או לא חד-משמעי) בין חיילי הפלוגה, ולכן ${b.lines.length} שורות הציוד שלו לא יובאו. מוסיפים אותו כחייל ומייבאים שוב`);
-      rasaps.push({ company: code, name: b.rasapName, soldierId: null, willSet: false });
+    const already = state.rasaps.get(code) ?? new Set<string>();
+    let holder: string | null = null;
+    for (const name of b.rasapNames) {
+      const soldier = findByName(state.soldiers, code, name);
+      if (!soldier) {
+        warn(`${b.company}: הרס"פ "${name}" לא נמצא (או לא חד-משמעי) בין חיילי הפלוגה, ולכן לא הוגדר. מוסיפים אותו כחייל ומייבאים שוב`);
+        rasaps.push({ company: code, name, soldierId: null, willSet: false });
+        continue;
+      }
+      rasaps.push({ company: code, name, soldierId: soldier.id, willSet: !already.has(soldier.id) });
+      holder ??= soldier.id;
+    }
+    if (b.rasapNames.length > 1 && holder && b.lines.length > 0) {
+      warn(`${b.company}: יש כמה רס"פים (${b.rasapNames.join(', ')}). ציוד הבלוק נרשם על שם הראשון שנמצא, ואפשר לחלק בין הרס"פים בניפוק והחזרה`);
+    }
+    if (!holder) {
+      if (b.lines.length > 0) warn(`${b.company}: ${b.lines.length} שורות ציוד של הרס"פים לא יובאו, כי אף רס"פ לא נמצא`);
       continue;
     }
-    const current = state.rasaps.get(code);
-    if (current && current !== soldier.id) warn(`${b.company}: כבר מוגדר רס"פ אחר באפליקציה. הוא נשאר, והציוד ייובא על שם ${b.rasapName}`);
-    rasaps.push({ company: code, name: b.rasapName, soldierId: soldier.id, willSet: !current });
+    const soldier = state.soldiers.find((x) => x.id === holder);
+    if (!soldier) continue;
     const existing = planned.get(soldier.id);
-    const lines = [...(existing?.lines ?? []), ...b.lines];
     planned.set(soldier.id, {
       company: soldier.company,
-      name: existing?.name ?? b.rasapName,
+      name: existing?.name ?? full(soldier),
       soldierId: soldier.id,
       status: soldier.hasForm ? 'has-equipment' : 'import',
-      lines,
+      lines: [...(existing?.lines ?? []), ...b.lines],
     });
   }
 

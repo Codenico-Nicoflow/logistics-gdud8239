@@ -216,8 +216,13 @@ describe('the import', () => {
     expect(grid.soldiers.find((x) => x.id === s.dana)?.cells).toBeTruthy();
     const alon = grid.soldiers.find((x) => x.id === s.alon);
     expect(alon).toMatchObject({ isRasap: true, hiddenKinds: 1 });
-    const rasaps = (await request(app.getHttpServer()).get('/api/quartermaster/rasaps').set('Cookie', jars.admin as string).expect(200)).body as { company: string; holdings: { itemName: string; lineNotes: string | null }[] }[];
-    expect(rasaps.find((c) => c.company === 'A')?.holdings).toEqual([expect.objectContaining({ itemName: 'E2E שולחן', lineNotes: 'נלקח על ידי הסמל' })]);
+    const rasaps = (await request(app.getHttpServer()).get('/api/quartermaster/rasaps').set('Cookie', jars.admin as string).expect(200)).body as {
+      company: string;
+      rasaps: { soldier: { id: string }; holdings: { itemName: string; lineNotes: string | null }[] }[];
+    }[];
+    const mine = rasaps.find((c) => c.company === 'A')?.rasaps;
+    expect(mine).toHaveLength(1);
+    expect(mine?.[0]?.holdings).toEqual([expect.objectContaining({ itemName: 'E2E שולחן', lineNotes: 'נלקח על ידי הסמל' })]);
   });
 
   it('prints the opening form as unsigned, with its own wording', async () => {
