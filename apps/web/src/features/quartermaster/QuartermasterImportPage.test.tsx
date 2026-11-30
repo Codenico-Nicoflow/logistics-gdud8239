@@ -24,10 +24,10 @@ const PLAN: QmImportPlan = {
   ],
   rasaps: [{ company: 'A', name: 'אלון חגי', soldierId: 's9', willSet: true }],
   problems: [{ level: 'warning', text: '1 חיילים עם ציוד בקובץ לא נמצאו באפליקציה' }],
-  totals: { itemsNew: 1, itemsExisting: 1, soldiersImport: 1, soldiersSkipped: 1, soldiersUnmatched: 1, units: 2 },
+  totals: { itemsNew: 1, itemsExisting: 1, itemsReordered: 0, soldiersImport: 1, soldiersSkipped: 1, soldiersUnmatched: 1, units: 2 },
 };
 const BLOCKED: QmImportPlan = { ...PLAN, problems: [{ level: 'blocking', text: 'הטאב "פלוגה ד": אין פלוגה בשם הזה באפליקציה' }] };
-const EMPTY: QmImportPlan = { ...PLAN, items: [], soldiers: [], rasaps: [], problems: [], totals: { itemsNew: 0, itemsExisting: 0, soldiersImport: 0, soldiersSkipped: 0, soldiersUnmatched: 0, units: 0 } };
+const EMPTY: QmImportPlan = { ...PLAN, items: [], soldiers: [], rasaps: [], problems: [], totals: { itemsNew: 0, itemsExisting: 0, itemsReordered: 0, soldiersImport: 0, soldiersSkipped: 0, soldiersUnmatched: 0, units: 0 } };
 
 function show(extra: Parameters<typeof respond>[0] = {}): void {
   respond({
@@ -123,6 +123,18 @@ describe('the preview', () => {
     expect((screen.getByRole('button', { name: t.import }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('offers the import when the only thing to do is move existing items to the file’s order', async () => {
+    const reorderOnly: QmImportPlan = { ...EMPTY, items: [{ name: 'ווסט', stock: 5, isNew: false, showInGrid: true }], totals: { ...EMPTY.totals, itemsExisting: 1, itemsReordered: 1 } };
+    show({ 'POST /api/quartermaster/import': { status: 201, body: { plan: reorderOnly } } });
+    pick(xlsx());
+    fireEvent.click(check());
+    expect(await screen.findByText(t.figures.reordered)).toBeTruthy();
+    expect(screen.queryByText(t.nothingNote)).toBeNull();
+    expect((screen.getByRole('button', { name: t.import }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: t.import }));
+    expect(within(await screen.findByRole('alertdialog')).getByText(/יסודרו מחדש לפי סדר הקובץ/)).toBeTruthy();
+  });
+
   it('says what the server refused', async () => {
     show({ 'POST /api/quartermaster/import': { status: 400, body: { message: 'הקובץ אינו קובץ אקסל (xlsx)' } } });
     pick(xlsx());
@@ -138,7 +150,7 @@ describe('confirming', () => {
     show({
       'POST /api/quartermaster/import': ({ search }) => ({
         status: 201,
-        body: search.get('commit') ? { plan: PLAN, result: { itemsCreated: 1, forms: 1, rasapsSet: 1, units: 5 } } : { plan: PLAN },
+        body: search.get('commit') ? { plan: PLAN, result: { itemsCreated: 1, itemsReordered: 0, forms: 1, rasapsSet: 1, units: 5 } } : { plan: PLAN },
       }),
     });
     pick(xlsx());
@@ -150,7 +162,7 @@ describe('confirming', () => {
 
   it('states what will be created before anything is saved, and can be called off', async () => {
     const dialog = await toConfirm();
-    expect(within(dialog).getByText(t.confirmBody(1, 1, 2))).toBeTruthy();
+    expect(within(dialog).getByText(t.confirmBody(1, 1, 2, 0))).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: he.common.cancel }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);

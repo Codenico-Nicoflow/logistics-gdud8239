@@ -257,6 +257,24 @@ describe('the import', () => {
     expect(res.body.supersedesFormId).not.toBeNull();
   });
 
+  it('re-orders existing items to a new order in the file, and only their place: stock and the rest stay', async () => {
+    const swapped = await workbook({ summary: [['E2E קסדה', 'קסדה', 12], ['E2E שולחן', 'שולחן', null], ['E2E ווסט', 'ווסט', 30]] });
+    const before = (await request(app.getHttpServer()).get('/api/quartermaster/items').set('Cookie', jars.admin as string).expect(200)).body as { name: string; stockQty: number }[];
+    const res = await commit('admin', swapped).expect(201);
+    expect(res.body.plan.totals.itemsReordered).toBe(2);
+    expect(res.body.result).toMatchObject({ itemsCreated: 0, itemsReordered: 2, forms: 0 });
+    const after = (await request(app.getHttpServer()).get('/api/quartermaster/items').set('Cookie', jars.admin as string).expect(200)).body as { name: string; stockQty: number }[];
+    expect(after.map((i) => i.name).slice(0, 3)).toEqual(['E2E קסדה', 'E2E שולחן', 'E2E ווסט']);
+    for (const b of before) expect(after.find((a) => a.name === b.name)?.stockQty).toBe(b.stockQty);
+    // And back to the original order, so the test below sees what it expects.
+    await commit('admin', await workbook()).expect(201);
+  });
+
+  it('is a re-import that reports nothing to reorder when the order is already the file’s', async () => {
+    const res = await preview('admin', await workbook()).expect(201);
+    expect(res.body.plan.totals.itemsReordered).toBe(0);
+  });
+
   it('changes nothing when run again: soldiers with forms are left alone and existing items keep their stock', async () => {
     const before = await counts();
     const res = await commit('admin', await workbook()).expect(201);

@@ -6,7 +6,7 @@ export type ImportState = {
   /** Every company by name. A list, not a map, so two companies with the same name are both seen rather than one hiding the other. */
   companies: readonly { name: string; code: string }[];
   /** item name (normalised) → existing item */
-  items: ReadonlyMap<string, { id: string; stockQty: number; heldQty: number }>;
+  items: ReadonlyMap<string, { id: string; stockQty: number; heldQty: number; sortOrder: number }>;
   soldiers: readonly { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; hasForm: boolean }[];
   /** company code → the soldiers already named a רס"פ of it */
   rasaps: ReadonlyMap<string, ReadonlySet<string>>;
@@ -21,6 +21,8 @@ export type PlannedItem = {
   existingId: string | null;
   /** Its place in the file: the summary's rows in order, then what only a company tab or the רס"פים list. Counting follows it. */
   sortOrder: number;
+  /** An item that exists whose place in the list differs from the file's: the import moves it, and only that. */
+  reorder: boolean;
 };
 
 export type PlannedLine = { item: string; quantity: number; note: string | null };
@@ -43,7 +45,7 @@ export type ImportPlan = {
   soldiers: PlannedSoldier[];
   rasaps: PlannedRasap[];
   problems: Problem[];
-  totals: { itemsNew: number; itemsExisting: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
+  totals: { itemsNew: number; itemsExisting: number; itemsReordered: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
 };
 
 const full = (s: { firstName: string; lastName: string }): string => normalizeName(`${s.firstName} ${s.lastName}`);
@@ -205,12 +207,12 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
       if (held > available) {
         block(`"${name}": הקובץ מנפק ${held} אך באפליקציה פנויים ${Math.max(available, 0)} (מצבה ${existing.stockQty}, מנופק ${existing.heldQty}). קולטים את ההפרש בקטלוג ומייבאים שוב`);
       }
-      items.push({ name, stock: existing.stockQty, isNew: false, showInGrid: inGrid.has(name), existingId: existing.id, sortOrder });
+      items.push({ name, stock: existing.stockQty, isNew: false, showInGrid: inGrid.has(name), existingId: existing.id, sortOrder, reorder: existing.sortOrder !== sortOrder });
       continue;
     }
     const fromSheet = sheetStock.get(name) ?? null;
     if (fromSheet !== null && fromSheet < held) warn(`"${name}": מצבה בקובץ (${fromSheet}) נמוכה ממה שמנופק בו (${held}). המצבה הוגדרה ${held}`);
-    items.push({ name, stock: Math.max(fromSheet ?? 0, held), isNew: true, showInGrid: inGrid.has(name), existingId: null, sortOrder });
+    items.push({ name, stock: Math.max(fromSheet ?? 0, held), isNew: true, showInGrid: inGrid.has(name), existingId: null, sortOrder, reorder: false });
   }
 
   // ---- what the person should know before saying yes
@@ -229,6 +231,7 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
     totals: {
       itemsNew: items.filter((i) => i.isNew).length,
       itemsExisting: items.filter((i) => !i.isNew).length,
+      itemsReordered: items.filter((i) => i.reorder).length,
       soldiersImport: soldiers.filter((s) => s.status === 'import' && s.lines.length > 0).length,
       soldiersSkipped: skipped.length,
       soldiersUnmatched: unmatched.length,

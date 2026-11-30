@@ -11,7 +11,7 @@ import { planImport, type ImportPlan, type ImportState } from './plan-import';
 /** An .xlsx is a zip file: it starts with these two bytes. Anything else is refused before a parser sees it. */
 const ZIP_MAGIC = [0x50, 0x4b];
 
-export type ImportResult = { itemsCreated: number; forms: number; rasapsSet: number; units: number };
+export type ImportResult = { itemsCreated: number; itemsReordered: number; forms: number; rasapsSet: number; units: number };
 
 /**
  * The one-time move from the spreadsheet. `preview` reads the file and says what would happen, without saving
@@ -41,11 +41,15 @@ export class QmImportService {
       async (tx): Promise<ImportResult> => {
         const itemId = new Map<string, string>();
         let itemsCreated = 0;
+        let itemsReordered = 0;
         for (const item of plan.items) {
           if (item.existingId) {
             itemId.set(item.name, item.existingId);
             // Only the place in the list: an existing item's stock and settings are never touched by the import.
-            await tx.qmItem.update({ where: { id: item.existingId }, data: { sortOrder: item.sortOrder } });
+            if (item.reorder) {
+              await tx.qmItem.update({ where: { id: item.existingId }, data: { sortOrder: item.sortOrder } });
+              itemsReordered += 1;
+            }
             continue;
           }
           const created = await tx.qmItem.create({ data: { name: item.name, showInGrid: item.showInGrid, sortOrder: item.sortOrder } });
@@ -86,7 +90,7 @@ export class QmImportService {
           await tx.qmCompanyRasap.create({ data: { company: r.company, soldierId: r.soldierId } });
           rasapsSet += 1;
         }
-        return { itemsCreated, forms: formsWritten, rasapsSet, units };
+        return { itemsCreated, itemsReordered, forms: formsWritten, rasapsSet, units };
       },
       // Hundreds of soldiers in one transaction: far past the default five seconds, and still all or nothing.
       { timeout: 180_000, maxWait: 15_000 },
@@ -114,7 +118,7 @@ export class QmImportService {
   private async stateOf(): Promise<ImportState> {
     const [companies, items, held, soldiers, withForms, rasaps] = await Promise.all([
       this.prisma.company.findMany({ select: { code: true, name: true } }),
-      this.prisma.qmItem.findMany({ select: { id: true, name: true, stockQty: true } }),
+      this.prisma.qmItem.findMany({ select: { id: true, name: true, stockQty: true, sortOrder: true } }),
       this.prisma.qmHolding.groupBy({ by: ['itemId'], _sum: { quantity: true } }),
       this.prisma.soldier.findMany({ select: { id: true, firstName: true, lastName: true, personalNumber: true, company: true } }),
       this.prisma.qmForm.groupBy({ by: ['soldierId'] }),
@@ -124,7 +128,7 @@ export class QmImportService {
     const formed = new Set(withForms.map((f) => f.soldierId));
     return {
       companies: companies.map((c) => ({ name: c.name, code: c.code })),
-      items: new Map(items.map((i) => [normalizeName(i.name), { id: i.id, stockQty: i.stockQty, heldQty: heldBy.get(i.id) ?? 0 }])),
+      items: new Map(items.map((i) => [normalizeName(i.name), { id: i.id, stockQty: i.stockQty, heldQty: heldBy.get(i.id) ?? 0, sortOrder: i.sortOrder }])),
       soldiers: soldiers.map((s) => ({ ...s, personalNumber: s.personalNumber?.replace(/\D/g, '') || null, hasForm: formed.has(s.id) })),
       rasaps: rasaps.reduce((acc, r) => acc.set(r.company, new Set([...(acc.get(r.company) ?? []), r.soldierId])), new Map<string, Set<string>>()),
     };

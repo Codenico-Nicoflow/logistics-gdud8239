@@ -106,8 +106,8 @@ describe('the catalog', () => {
   it('creates every item the file names, with מצבה from the summary, and marks the grid columns', () => {
     const plan = planImport(parsed(), state());
     expect(plan.items).toEqual([
-      { name: 'ווסט', stock: 10, isNew: true, showInGrid: true, existingId: null, sortOrder: 10 },
-      { name: 'שולחן', stock: 0, isNew: true, showInGrid: false, existingId: null, sortOrder: 20 },
+      { name: 'ווסט', stock: 10, isNew: true, showInGrid: true, existingId: null, sortOrder: 10, reorder: false },
+      { name: 'שולחן', stock: 0, isNew: true, showInGrid: false, existingId: null, sortOrder: 20, reorder: false },
     ]);
   });
 
@@ -122,6 +122,25 @@ describe('the catalog', () => {
     expect(items.map((i) => i.sortOrder)).toEqual([10, 20, 30, 40, 50, 60]);
   });
 
+  it('moves an existing item whose place differs from the file’s, and only moves it', () => {
+    const p = parsed({ summary: [{ name: 'ווסט', stock: 10 }, { name: 'שולחן', stock: 3 }] });
+    const items = new Map([
+      ['ווסט', { id: 'i1', stockQty: 50, heldQty: 0, sortOrder: 0 }],
+      ['שולחן', { id: 'i2', stockQty: 3, heldQty: 0, sortOrder: 20 }],
+    ]);
+    const plan = planImport(p, state({ items }));
+    expect(plan.items.map((i) => [i.name, i.reorder, i.sortOrder])).toEqual([['ווסט', true, 10], ['שולחן', false, 20]]);
+    expect(plan.items[0]).toMatchObject({ isNew: false, stock: 50 });
+    expect(plan.totals).toMatchObject({ itemsNew: 0, itemsExisting: 2, itemsReordered: 1 });
+  });
+
+  it('does not count an existing item that already sits in the file’s place, nor a new one', () => {
+    const items = new Map([['ווסט', { id: 'i1', stockQty: 50, heldQty: 0, sortOrder: 10 }]]);
+    const plan = planImport(parsed(), state({ items }));
+    expect(plan.totals.itemsReordered).toBe(0);
+    expect(plan.items.find((i) => i.name === 'שולחן')).toMatchObject({ isNew: true, reorder: false });
+  });
+
   it('raises a new item’s מצבה to what the file hands out when the sheet’s figure is lower, and warns', () => {
     const plan = planImport(parsed({ summary: [{ name: 'ווסט', stock: 1 }] }), state());
     expect(plan.items.find((i) => i.name === 'ווסט')?.stock).toBe(2);
@@ -129,10 +148,10 @@ describe('the catalog', () => {
   });
 
   it('never changes the stock of an item that exists, and blocks when the shelf cannot cover the file', () => {
-    const covered = planImport(parsed(), state({ items: new Map([['ווסט', { id: 'i1', stockQty: 50, heldQty: 0 }]]) }));
+    const covered = planImport(parsed(), state({ items: new Map([['ווסט', { id: 'i1', stockQty: 50, heldQty: 0, sortOrder: 10 }]]) }));
     expect(covered.items.find((i) => i.name === 'ווסט')).toMatchObject({ isNew: false, stock: 50, existingId: 'i1' });
     expect(covered.problems.filter((p) => p.level === 'blocking')).toEqual([]);
-    const short = planImport(parsed(), state({ items: new Map([['ווסט', { id: 'i1', stockQty: 5, heldQty: 4 }]]) }));
+    const short = planImport(parsed(), state({ items: new Map([['ווסט', { id: 'i1', stockQty: 5, heldQty: 4, sortOrder: 10 }]]) }));
     expect(short.problems).toContainEqual(expect.objectContaining({ level: 'blocking', text: expect.stringContaining('פנויים 1') }));
   });
 });
