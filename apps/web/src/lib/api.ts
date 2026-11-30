@@ -610,11 +610,12 @@ export const api = createApi({
       providesTags: ['Qm'],
     }),
     // The workbook goes as the raw body, not as a form: the server reads it with its own parser (see `useBodyParsers`).
-    qmImportPreview: build.mutation<{ plan: QmImportPlan }, File>({
-      query: (file) => ({ url: '/quartermaster/import', method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
+    // `createMissing` is sent with the preview and again with the commit, so what is created is what was shown.
+    qmImportPreview: build.mutation<{ plan: QmImportPlan }, { file: File; createMissing: boolean; createSoldiers: boolean }>({
+      query: ({ file, createMissing, createSoldiers }) => ({ url: `/quartermaster/import?createMissing=${createMissing}&createSoldiers=${createSoldiers}`, method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
     }),
-    qmImportCommit: build.mutation<{ plan: QmImportPlan; result: QmImportResult }, File>({
-      query: (file) => ({ url: '/quartermaster/import?commit=true', method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
+    qmImportCommit: build.mutation<{ plan: QmImportPlan; result: QmImportResult }, { file: File; createMissing: boolean; createSoldiers: boolean }>({
+      query: ({ file, createMissing, createSoldiers }) => ({ url: `/quartermaster/import?commit=true&createMissing=${createMissing}&createSoldiers=${createSoldiers}`, method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
       invalidatesTags: ['Qm'],
     }),
     qmResetPreview: build.query<QmResetCounts, void>({

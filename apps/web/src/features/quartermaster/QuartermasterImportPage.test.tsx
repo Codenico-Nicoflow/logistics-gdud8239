@@ -18,16 +18,17 @@ const PLAN: QmImportPlan = {
     { name: 'שולחן', stock: 3, isNew: false, showInGrid: false },
   ],
   soldiers: [
-    { company: 'A', name: 'דנה כהן', soldierId: 's1', status: 'import', lines: [{ item: 'ווסט לוחם', quantity: 2, note: null }] },
-    { company: 'A', name: 'זר זר', soldierId: null, status: 'unmatched', lines: [{ item: 'ווסט לוחם', quantity: 1, note: null }] },
-    { company: 'A', name: 'חתום חתום', soldierId: 's3', status: 'has-equipment', lines: [{ item: 'ווסט לוחם', quantity: 1, note: null }] },
+    { company: 'A', name: 'דנה כהן', soldierId: 's1', create: null, status: 'import', lines: [{ item: 'ווסט לוחם', quantity: 2, note: null }] },
+    { company: 'A', name: 'זר זר', soldierId: null, create: null, status: 'unmatched', lines: [{ item: 'ווסט לוחם', quantity: 1, note: null }] },
+    { company: 'A', name: 'חתום חתום', soldierId: 's3', create: null, status: 'has-equipment', lines: [{ item: 'ווסט לוחם', quantity: 1, note: null }] },
   ],
   rasaps: [{ company: 'A', name: 'אלון חגי', soldierId: 's9', willSet: true }],
+  newCompanies: [],
   problems: [{ level: 'warning', text: '1 חיילים עם ציוד בקובץ לא נמצאו באפליקציה' }],
-  totals: { itemsNew: 1, itemsExisting: 1, itemsReordered: 0, soldiersImport: 1, soldiersSkipped: 1, soldiersUnmatched: 1, units: 2 },
+  totals: { itemsNew: 1, itemsExisting: 1, itemsReordered: 0, companiesCreated: 0, soldiersCreated: 0, standInsCreated: 0, soldiersImport: 1, soldiersSkipped: 1, soldiersUnmatched: 1, units: 2 },
 };
 const BLOCKED: QmImportPlan = { ...PLAN, problems: [{ level: 'blocking', text: 'הטאב "פלוגה ד": אין פלוגה בשם הזה באפליקציה' }] };
-const EMPTY: QmImportPlan = { ...PLAN, items: [], soldiers: [], rasaps: [], problems: [], totals: { itemsNew: 0, itemsExisting: 0, itemsReordered: 0, soldiersImport: 0, soldiersSkipped: 0, soldiersUnmatched: 0, units: 0 } };
+const EMPTY: QmImportPlan = { ...PLAN, items: [], soldiers: [], rasaps: [], newCompanies: [], problems: [], totals: { itemsNew: 0, itemsExisting: 0, itemsReordered: 0, companiesCreated: 0, soldiersCreated: 0, standInsCreated: 0, soldiersImport: 0, soldiersSkipped: 0, soldiersUnmatched: 0, units: 0 } };
 
 function show(extra: Parameters<typeof respond>[0] = {}): void {
   respond({
@@ -150,7 +151,7 @@ describe('confirming', () => {
     show({
       'POST /api/quartermaster/import': ({ search }) => ({
         status: 201,
-        body: search.get('commit') ? { plan: PLAN, result: { itemsCreated: 1, itemsReordered: 0, forms: 1, rasapsSet: 1, units: 5 } } : { plan: PLAN },
+        body: search.get('commit') ? { plan: PLAN, result: { itemsCreated: 1, itemsReordered: 0, companiesCreated: 0, soldiersCreated: 0, standInsCreated: 0, forms: 1, rasapsSet: 1, units: 5 } } : { plan: PLAN },
       }),
     });
     pick(xlsx());
@@ -175,6 +176,98 @@ describe('confirming', () => {
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2);
     expect(screen.getByRole('link', { name: t.toGrid })).toBeTruthy();
     expect(screen.queryByRole('button', { name: t.check })).toBeNull();
+  });
+});
+
+describe('creating what the file needs and the app lacks', () => {
+  const CREATING: QmImportPlan = {
+    ...PLAN,
+    newCompanies: [{ key: 'רפואה', name: 'רפואה' }],
+    soldiers: [
+      ...PLAN.soldiers,
+      { company: 'new:רפואה', name: 'רס"פ רפואה', soldierId: null, create: { company: 'new:רפואה', firstName: 'רס"פ', lastName: 'רפואה', kind: 'standIn' }, status: 'import', lines: [{ item: 'צר"פ', quantity: 40, note: null }] },
+      { company: 'A', name: 'שלמה אברמס', soldierId: null, create: { company: 'A', firstName: 'שלמה', lastName: 'אברמס', personalNumber: '8501006', phone: '052-1', kind: 'soldier' }, status: 'import', lines: [{ item: 'ווסט לוחם', quantity: 2, note: null }] },
+      { company: 'A', name: 'סלאח (רס"פ זמני)', soldierId: null, create: { company: 'A', firstName: 'סלאח', lastName: '(רס"פ זמני)', kind: 'standIn' }, status: 'import', lines: [{ item: 'שולחן', quantity: 3, note: null }] },
+    ],
+    totals: { ...PLAN.totals, companiesCreated: 1, soldiersCreated: 3, standInsCreated: 2, units: 47 },
+  };
+  const asked: URLSearchParams[] = [];
+  const showCreating = (): void => {
+    asked.length = 0;
+    show({
+      'POST /api/quartermaster/import': ({ search }) => {
+        asked.push(search);
+        return { status: 201, body: search.get('commit') ? { plan: CREATING, result: { itemsCreated: 1, itemsReordered: 0, companiesCreated: 1, soldiersCreated: 3, standInsCreated: 2, forms: 4, rasapsSet: 2, units: 47 } } : { plan: CREATING } };
+      },
+    });
+  };
+
+  it('is on by default, and says what it does before anything is checked', () => {
+    show();
+    const box = screen.getByLabelText(t.createMissing) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(screen.getByText(t.createMissingHint)).toBeTruthy();
+  });
+
+  it('asks the server for it in the preview and says exactly what would be created', async () => {
+    showCreating();
+    pick(xlsx());
+    fireEvent.click(check());
+    expect(await screen.findByText(t.createsTitle)).toBeTruthy();
+    expect(asked[0]?.get('createMissing')).toBe('true');
+    expect(screen.getAllByText('רפואה').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('סלאח (רס"פ זמני)').length).toBeGreaterThan(0);
+    expect(screen.getByText(t.figures.newCompanies)).toBeTruthy();
+    expect(screen.getByText(t.figures.standIns)).toBeTruthy();
+    expect(screen.getByText(t.figures.newSoldiers)).toBeTruthy();
+    expect(screen.getAllByText('שלמה אברמס').length).toBeGreaterThan(0);
+    expect(screen.getByText(t.createsSoldier)).toBeTruthy();
+    expect(asked[0]?.get('createSoldiers')).toBe('true');
+  });
+
+  it('asks for it again in the commit, so what is created is what was shown, and the confirmation names it', async () => {
+    showCreating();
+    pick(xlsx());
+    fireEvent.click(check());
+    await screen.findByText(t.createsTitle);
+    fireEvent.click(screen.getByRole('button', { name: t.import }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/1 פלוגות חדשות/)).toBeTruthy();
+    expect(within(dialog).getByText(/2 רס"פים זמניים/)).toBeTruthy();
+    expect(within(dialog).getByText(/1 חיילים מהקובץ/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: t.import }));
+    await waitFor(() => expect(asked.some((q) => q.get('commit') === 'true' && q.get('createMissing') === 'true')).toBe(true));
+  });
+
+  it('has the soldiers option on by default too, and sends it off when switched off, dropping what was shown', async () => {
+    showCreating();
+    pick(xlsx());
+    expect((screen.getByLabelText(t.createSoldiers) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(check());
+    await screen.findByText(t.createsTitle);
+    fireEvent.click(screen.getByLabelText(t.createSoldiers));
+    expect(screen.queryByText(t.createsTitle)).toBeNull();
+    fireEvent.click(check());
+    await waitFor(() => expect(asked.some((q) => q.get('createSoldiers') === 'false' && q.get('createMissing') === 'true')).toBe(true));
+  });
+
+  it('can be switched off, which asks for the preview without it and drops what was shown', async () => {
+    showCreating();
+    pick(xlsx());
+    fireEvent.click(check());
+    await screen.findByText(t.createsTitle);
+    fireEvent.click(screen.getByLabelText(t.createMissing));
+    expect(screen.queryByText(t.createsTitle)).toBeNull();
+    fireEvent.click(check());
+    await waitFor(() => expect(asked.some((q) => q.get('createMissing') === 'false')).toBe(true));
+  });
+
+  it('shows no such section when nothing needs creating', async () => {
+    show();
+    pick(xlsx());
+    fireEvent.click(check());
+    await screen.findByText(t.problemsTitle);
+    expect(screen.queryByText(t.createsTitle)).toBeNull();
   });
 });
 

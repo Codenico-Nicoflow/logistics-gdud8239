@@ -49,6 +49,22 @@ One plan feeds both the preview and the commit, and it only ever adds:
   them apart; a tab that matches none lists the companies the app does have.
 - **A רס"פ named by first name only** that fits several soldiers of the company is not guessed: the warning lists them
   (`מעיין לוי, מעיין שמיר`) so the file can name him in full.
+- **Creating what the file has and the app lacks** (two options in the screen, both on by default, sent with the preview and
+  again with the commit so that what is created is what was shown; the server default is off):
+  - *Companies and stand-in רס"פים* (`createMissing`): the first real file left out 1,451 of the 1,875 units on the רס"פים
+    sheet, because the רס"פ is written by first name only (`איתי`, `סלאח`), or by none (`רפואה`), or his company does not exist
+    in the app (`רבנות`, `רפואה`), so there was no soldier to hold it. Now a missing company is created and, for a name that
+    matches no soldier (or several: never guessed), or a block that names nobody, a **stand-in רס"פ** is created, called
+    `<name> (רס"פ זמני)` (or `רס"פ <company>` when there is no name), carrying the block's equipment and named a רס"פ of the
+    company. It is marked in its notes and renamed to the real person later; a re-import finds it again and makes no second one.
+  - *Soldiers of a company tab who are not in the app* (`createSoldiers`): made from the name (first word first name, the rest
+    last name), the personal number and the phone the sheet has, in their company, so their equipment counts too. Found by
+    number next time, so a re-run makes none again. Review the list in the preview for one who is already in the app under a
+    different spelling.
+  - Companies are created for the רס"פים sheet only: a company **tab** the app lacks still blocks.
+  - The preview has a "מה ייווצר" section listing every company, stand-in and soldier before anything is saved.
+  - Checked against the real workbook: with both on, the import holds exactly the file's 2,837 units (the item the sheet calls
+    115 comes to 115); without them 1,224.
 - **Blocking**: a tab whose company the app does not have, or an existing item whose shelf cannot cover what the file hands
   out. Nothing is saved while anything blocks.
 
