@@ -77,7 +77,7 @@ export class QmGridService {
       this.prisma.company.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { code: true, name: true } }),
       this.prisma.qmCompanyRasap.findMany({
         orderBy: [{ soldier: { firstName: 'asc' } }, { soldier: { lastName: 'asc' } }],
-        include: { soldier: { select: { id: true, firstName: true, lastName: true, personalNumber: true } } },
+        include: { soldier: { select: { id: true, firstName: true, lastName: true, personalNumber: true, receiptNo: true } } },
       }),
     ]);
     const soldierIds = rows.map((r) => r.soldierId);
@@ -87,12 +87,21 @@ export class QmGridService {
       // Each רס"פ's latest form, for the note beside every line ("נלקח על ידי …").
       Promise.all(
         soldierIds.map((soldierId) =>
-          this.prisma.qmForm.findFirst({ where: { soldierId }, orderBy: { formNo: 'desc' }, select: { soldierId: true, lines: { select: { itemId: true, lineNotes: true } } } }),
+          this.prisma.qmForm.findFirst({
+            where: { soldierId },
+            orderBy: { formNo: 'desc' },
+            select: { id: true, formNo: true, kind: true, receiptNo: true, signedAt: true, soldierId: true, lines: { select: { itemId: true, lineNotes: true } } },
+          }),
         ),
       ),
     ]);
     const notes = new Map<string, string | null>();
-    for (const f of forms) for (const l of f?.lines ?? []) notes.set(`${f?.soldierId}|${l.itemId}`, l.lineNotes);
+    const latest = new Map<string, NonNullable<(typeof forms)[number]>>();
+    for (const f of forms) {
+      if (!f) continue;
+      latest.set(f.soldierId, f);
+      for (const l of f.lines) notes.set(`${f.soldierId}|${l.itemId}`, l.lineNotes);
+    }
 
     return companies.map((c) => {
       const rasaps = rows
@@ -108,7 +117,16 @@ export class QmGridService {
               lineNotes: notes.get(`${r.soldierId}|${h.itemId}`) ?? null,
             }))
             .sort((a, b) => a.itemName.localeCompare(b.itemName, 'he'));
-          return { soldier: r.soldier, holdings: held, totalUnits: held.reduce((sum, h) => sum + h.quantity, 0) };
+          const form = latest.get(r.soldierId);
+          const { receiptNo: soldierReceipt, ...soldier } = r.soldier;
+          return {
+            soldier,
+            /** The number on his latest form, else the one on his armory note, so it is at hand without opening anything. */
+            receiptNo: form?.receiptNo ?? soldierReceipt ?? null,
+            latestForm: form ? { id: form.id, formNo: form.formNo, kind: form.kind, signedAt: form.signedAt } : null,
+            holdings: held,
+            totalUnits: held.reduce((sum, h) => sum + h.quantity, 0),
+          };
         });
       return { company: c.code, companyName: c.name, rasaps, totalUnits: rasaps.reduce((sum, r) => sum + r.totalUnits, 0) };
     });

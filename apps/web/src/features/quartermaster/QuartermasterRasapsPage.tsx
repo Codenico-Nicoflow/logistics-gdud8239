@@ -10,6 +10,8 @@ import type { IssueLocationState } from './QuartermasterIssuePage';
 
 const t = he.quartermaster.rasaps;
 
+const formatDate = (iso: string): string => new Date(iso).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' });
+
 /**
  * The unit equipment of each company, on the names of its רס"פים. A company may have several (the מפקדה does); each
  * is an ordinary soldier of it and signs on the same forms as anyone, so naming him here only says whose list to show.
@@ -70,6 +72,7 @@ function RasapCard({ company, rasap }: { company: string; rasap: QmRasap }) {
   const { soldier } = rasap;
   const name = `${soldier.firstName} ${soldier.lastName}`;
   const state: IssueLocationState = { qmSoldier: { id: soldier.id, firstName: soldier.firstName, lastName: soldier.lastName } };
+  const form = rasap.latestForm;
 
   async function take(): Promise<void> {
     const result = await remove({ company, soldierId: soldier.id });
@@ -93,6 +96,24 @@ function RasapCard({ company, rasap }: { company: string; rasap: QmRasap }) {
         </div>
       </div>
 
+      {/* The receipt number and the latest form, where they are needed, without opening anything. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-ctl border border-rule bg-card-raised px-3 py-2 text-meta">
+        <span>
+          <span className="text-graphite">{t.receiptNo} </span>
+          {rasap.receiptNo ? <span className="font-bold tabular-nums" dir="ltr">{rasap.receiptNo}</span> : <span className="text-graphite">{t.noReceipt}</span>}
+        </span>
+        {form ? (
+          <span className="flex flex-wrap items-center gap-x-2">
+            <span className="text-graphite">{t.lastForm(form.formNo, formatDate(form.signedAt))}</span>
+            <a href={`/api/quartermaster/forms/${form.id}/print`} target="_blank" rel="noreferrer" className="font-semibold text-field hover:underline">
+              {t.openLastForm}
+            </a>
+          </span>
+        ) : (
+          <span className="text-graphite">{t.noForm}</span>
+        )}
+      </div>
+
       {rasap.holdings.length === 0 ? (
         <p className="text-meta text-graphite">{t.holdsNothing}</p>
       ) : (
@@ -110,13 +131,16 @@ function RasapCard({ company, rasap }: { company: string; rasap: QmRasap }) {
           ))}
         </ul>
       )}
-      <Link
-        to={addressOf('qmIssue')}
-        state={state}
-        className="inline-flex min-h-11 items-center rounded-ctl bg-field px-4 text-body font-semibold text-white transition-colors hover:bg-field-bright"
-      >
-        {t.update}
-      </Link>
+      <div className="space-y-1.5">
+        <Link
+          to={addressOf('qmIssue')}
+          state={state}
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-ctl bg-field px-4 text-body font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 hover:bg-field-bright active:scale-[0.98] motion-reduce:transition-none sm:w-auto"
+        >
+          {t.update}
+        </Link>
+        <p className="text-micro text-graphite">{t.updateHint}</p>
+      </div>
     </div>
   );
 }

@@ -13,16 +13,32 @@ const t = he.quartermaster.grid;
 
 const fullName = (s: Pick<QmGridRow, 'firstName' | 'lastName'>): string => `${s.firstName} ${s.lastName}`;
 
-/** The link every soldier row and card uses: to the issue screen with him already chosen. */
-function UpdateLink({ soldier }: { soldier: QmGridRow }) {
-  const state: IssueLocationState = { qmSoldier: { id: soldier.id, firstName: soldier.firstName, lastName: soldier.lastName } };
+const issueStateOf = (soldier: QmGridRow): IssueLocationState => ({
+  qmSoldier: { id: soldier.id, firstName: soldier.firstName, lastName: soldier.lastName },
+});
+
+/** The button every soldier row and card has: to the issue screen with him already chosen. A real button, not a text link. */
+function UpdateLink({ soldier, wide }: { soldier: QmGridRow; wide?: boolean }) {
   return (
     <Link
       to={addressOf('qmIssue')}
-      state={state}
-      className="inline-flex min-h-10 shrink-0 items-center rounded-ctl px-2 text-meta font-semibold text-field transition-colors hover:bg-field-wash hover:underline"
+      state={issueStateOf(soldier)}
+      title={t.updateTitle(fullName(soldier))}
+      className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-ctl bg-field px-3.5 text-meta font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 hover:bg-field-bright active:scale-95 motion-reduce:transition-none ${wide ? 'w-full' : ''}`}
     >
+      <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
+        <path d="M4 13.5V16h2.5l7.4-7.4-2.5-2.5L4 13.5ZM15.2 6.9a.9.9 0 0 0 0-1.3l-1.8-1.8a.9.9 0 0 0-1.3 0l-1.2 1.2 3.1 3.1 1.2-1.2Z" fill="currentColor" />
+      </svg>
       {t.update}
+    </Link>
+  );
+}
+
+/** His name, which is also a way in: the same place the button goes. */
+function SoldierName({ soldier }: { soldier: QmGridRow }) {
+  return (
+    <Link to={addressOf('qmIssue')} state={issueStateOf(soldier)} className="font-semibold hover:text-field-dark hover:underline">
+      {fullName(soldier)}
     </Link>
   );
 }
@@ -78,6 +94,8 @@ export function QuartermasterGridPage() {
         ))}
       </div>
 
+      <p className="rounded-ctl border border-field/25 bg-field-wash px-3 py-2 text-meta text-field-dark">{t.howTo}</p>
+
       <SearchField value={query} onSearch={setQuery} placeholder={t.searchPlaceholder} debounceMs={0} className="w-full sm:max-w-xs" />
 
       {companiesLoading || grid.isLoading ? (
@@ -116,12 +134,13 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
             <li key={s.id} className="qm-row space-y-2 px-4 py-3" style={{ '--i': i } as CSSProperties}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-body font-semibold">{fullName(s)}</div>
+                  <div className="text-body">
+                    <SoldierName soldier={s} />
+                  </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <SoldierTags soldier={s} />
                   </div>
                 </div>
-                <UpdateLink soldier={s} />
               </div>
               {held.length === 0 && s.hiddenKinds === 0 ? (
                 <div className="text-meta text-graphite">{t.holdsNothing}</div>
@@ -140,6 +159,7 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
                   )}
                 </div>
               )}
+              <UpdateLink soldier={s} wide />
             </li>
           );
         })}
@@ -168,7 +188,7 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
                   <tr key={s.id} className="qm-row" style={{ '--i': i } as CSSProperties}>
                     <td className="sticky start-0 z-10 border-b border-rule bg-card-raised px-3 py-2">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-semibold">{fullName(s)}</span>
+                        <SoldierName soldier={s} />
                         <SoldierTags soldier={s} />
                         {s.hiddenKinds > 0 && (
                           <span title={t.moreKindsHint} className="text-micro text-graphite">

@@ -375,6 +375,9 @@ export type QmGrid = {
 
 export type QmRasap = {
   soldier: { id: string; firstName: string; lastName: string; personalNumber: string | null };
+  /** The number on his latest form, else on his armory note: at hand without opening anything. */
+  receiptNo: string | null;
+  latestForm: { id: string; formNo: number; kind: QmFormKind; signedAt: string } | null;
   holdings: { itemId: string; itemName: string; unitOfMeasure: string; quantity: number; lineNotes: string | null }[];
   totalUnits: number;
 };
