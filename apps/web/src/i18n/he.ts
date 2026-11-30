@@ -460,7 +460,7 @@ export const he = {
   },
 
   summary: {
-    title: 'מסכם',
+    title: 'מסכם נשקיה',
     item: 'פריט',
     issued: 'מנופק',
     inArmory: 'בנשקיה',
@@ -912,7 +912,7 @@ export const he = {
       allCompanies: 'כל הפלוגות',
     },
     summary: {
-      title: 'אפסנאות · מסכם וספירה',
+      title: 'מסכם וספירת אפסנאות',
       subtitle: 'מצבה מול מנופק מול מה שנמצא בפועל על המדף. הספירה לא משנה את המצבה: פער מתקנים בקליטה או בגריעה, עם סיבה.',
       viewCount: 'ספירה',
       viewHistory: 'היסטוריה',
