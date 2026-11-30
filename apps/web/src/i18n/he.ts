@@ -974,6 +974,7 @@ export const he = {
       tooBig: 'הקובץ גדול מדי (עד 8MB)',
       figures: {
         itemsNew: 'פריטים חדשים',
+        reordered: 'פריטים שיסודרו מחדש',
         itemsExisting: 'פריטים קיימים',
         soldiers: 'חיילים לייבוא',
         units: 'יחידות ציוד',
@@ -996,8 +997,14 @@ export const he = {
       rasapMissing: 'לא נמצא',
       more: (n: number) => `ועוד ${n}`,
       confirmTitle: 'לייבא את הקובץ?',
-      confirmBody: (items: number, forms: number, units: number) =>
-        `ייווצרו ${items} פריטים חדשים ו־${forms} טפסי יתרת פתיחה (${units} יחידות). אי אפשר לבטל: מי שכבר נרשם נשאר, ותיקון נעשה בקליטה, בגריעה או בטופס חדש.`,
+      confirmBody: (items: number, forms: number, units: number, reordered: number) => {
+        const parts = [
+          items > 0 ? `${items} פריטים חדשים` : null,
+          forms > 0 ? `${forms} טפסי יתרת פתיחה (${units} יחידות)` : null,
+          reordered > 0 ? `${reordered} פריטים קיימים יסודרו מחדש לפי סדר הקובץ (המצבה שלהם לא משתנה)` : null,
+        ].filter((x): x is string => x !== null);
+        return `ייווצרו ${parts.join(', ')}. אי אפשר לבטל: מי שכבר נרשם נשאר, ותיקון נעשה בקליטה, בגריעה או בטופס חדש.`;
+      },
       done: 'הייבוא הושלם',
       doneFigures: (items: number, forms: number, rasaps: number) => `נוצרו ${items} פריטים, ${forms} טפסי פתיחה ו־${rasaps} רס"פים`,
       startOver: {

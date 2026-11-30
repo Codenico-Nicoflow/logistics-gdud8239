@@ -83,7 +83,8 @@ export function QuartermasterImportPage() {
   }
 
   const blocked = plan?.problems.some((p) => p.level === 'blocking') ?? false;
-  const nothing = plan !== null && plan.totals.itemsNew === 0 && plan.totals.soldiersImport === 0 && plan.rasaps.every((r) => !r.willSet);
+  // Moving existing items to the file's order is something to import too, so a re-import that only re-orders is not "nothing".
+  const nothing = plan !== null && plan.totals.itemsNew === 0 && plan.totals.itemsReordered === 0 && plan.totals.soldiersImport === 0 && plan.rasaps.every((r) => !r.willSet);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -159,7 +160,7 @@ export function QuartermasterImportPage() {
         <Modal onClose={() => setConfirming(false)} role="alertdialog" className="w-full max-w-sm">
           <div className="space-y-3 px-5 py-5">
             <h2 className="text-lead font-semibold">{t.confirmTitle}</h2>
-            <p className="text-meta text-ink-soft">{t.confirmBody(plan.totals.itemsNew, plan.totals.soldiersImport, plan.totals.units)}</p>
+            <p className="text-meta text-ink-soft">{t.confirmBody(plan.totals.itemsNew, plan.totals.soldiersImport, plan.totals.units, plan.totals.itemsReordered)}</p>
             <div className="flex gap-2 pt-1">
               <Button onClick={() => void doImport()}>{t.import}</Button>
               <Button variant="quiet" onClick={() => setConfirming(false)}>
@@ -186,6 +187,7 @@ function PlanView({ plan }: { plan: QmImportPlan }) {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Figure label={t.figures.itemsNew} value={totals.itemsNew} />
         <Figure label={t.figures.itemsExisting} value={totals.itemsExisting} />
+        <Figure label={t.figures.reordered} value={totals.itemsReordered} />
         <Figure label={t.figures.soldiers} value={totals.soldiersImport} />
         <Figure label={t.figures.units} value={totals.units} />
         <Figure label={t.figures.skipped} value={totals.soldiersSkipped} tone={totals.soldiersSkipped > 0 ? 'brass' : undefined} />
@@ -272,8 +274,9 @@ function Done({ result, onAgain }: { result: QmImportResult; onAgain: () => void
   return (
     <Panel title={t.done}>
       <div className="stock-pop space-y-4 px-4 py-4">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Figure label={t.figures.itemsNew} value={result.itemsCreated} />
+          <Figure label={t.figures.reordered} value={result.itemsReordered} />
           <Figure label={t.figures.soldiers} value={result.forms} />
           <Figure label={t.figures.units} value={result.units} />
         </div>

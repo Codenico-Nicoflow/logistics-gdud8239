@@ -421,10 +421,10 @@ export type QmImportPlan = {
   soldiers: { company: string; name: string; soldierId: string | null; status: 'import' | 'has-equipment' | 'unmatched'; lines: { item: string; quantity: number; note: string | null }[] }[];
   rasaps: { company: string; name: string | null; soldierId: string | null; willSet: boolean }[];
   problems: { level: 'blocking' | 'warning'; text: string }[];
-  totals: { itemsNew: number; itemsExisting: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
+  totals: { itemsNew: number; itemsExisting: number; itemsReordered: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
 };
 
-export type QmImportResult = { itemsCreated: number; forms: number; rasapsSet: number; units: number };
+export type QmImportResult = { itemsCreated: number; itemsReordered: number; forms: number; rasapsSet: number; units: number };
 
 /** One row of the אפסנאות movement report. */
 export type QmLogRow = {
