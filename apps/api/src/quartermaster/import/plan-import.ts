@@ -1,10 +1,10 @@
-import { normalizeName } from './normalize';
+import { companyKey, normalizeName } from './normalize';
 import type { ParsedWorkbook } from './parse-workbook';
 
 /** What the database already holds that the plan has to respect. Names are normalised on the way in. */
 export type ImportState = {
-  /** company name (normalised) → company code */
-  companies: ReadonlyMap<string, string>;
+  /** Every company by name. A list, not a map, so two companies with the same name are both seen rather than one hiding the other. */
+  companies: readonly { name: string; code: string }[];
   /** item name (normalised) → existing item */
   items: ReadonlyMap<string, { id: string; stockQty: number; heldQty: number }>;
   soldiers: readonly { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; hasForm: boolean }[];
@@ -46,15 +46,18 @@ export type ImportPlan = {
 
 const full = (s: { firstName: string; lastName: string }): string => normalizeName(`${s.firstName} ${s.lastName}`);
 
-/** The soldier of a company a רס"פ's name points at: the full name, or a first name only one soldier has. */
-function findByName(candidates: ImportState['soldiers'], companyCode: string, name: string): ImportState['soldiers'][number] | null {
+type Found = { soldier: ImportState['soldiers'][number] | null; ambiguous: ImportState['soldiers'] };
+
+/**
+ * The soldier of a company a רס"פ's name points at: the full name, or a first name only one soldier has. More than one
+ * match is not a guess to make: the caller is told who they were, so the file can name him in full.
+ */
+function findByName(candidates: ImportState['soldiers'], companyCode: string, name: string): Found {
   const inCompany = candidates.filter((s) => s.company === companyCode);
   const wanted = normalizeName(name);
   const exact = inCompany.filter((s) => full(s) === wanted);
-  if (exact.length === 1) return exact[0] ?? null;
-  if (exact.length > 1) return null;
-  const byFirst = inCompany.filter((s) => normalizeName(s.firstName) === wanted);
-  return byFirst.length === 1 ? (byFirst[0] ?? null) : null;
+  const hits = exact.length > 0 ? exact : inCompany.filter((s) => normalizeName(s.firstName) === wanted);
+  return hits.length === 1 ? { soldier: hits[0] ?? null, ambiguous: [] } : { soldier: null, ambiguous: hits };
 }
 
 /** By personal number when the row has one, otherwise by the exact full name within the company, if that is unambiguous. */
@@ -80,6 +83,22 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
   const warn = (text: string): void => void problems.push({ level: 'warning', text });
   const block = (text: string): void => void problems.push({ level: 'blocking', text });
 
+  // Companies by the key the sheet and the app share (see `companyKey`). Two companies that read the same cannot be told
+  // apart by name, which is the app's data to tidy, so a tab or block that points at one is held back with that said.
+  const companyCodes = new Map<string, string[]>();
+  for (const { name, code } of state.companies) companyCodes.set(companyKey(name), [...(companyCodes.get(companyKey(name)) ?? []), code]);
+  const appCompanies = [...new Set(state.companies.map((c) => c.name))].join(', ');
+  const companyOf = (name: string, where: string, level: 'blocking' | 'warning'): string | null => {
+    const codes = companyCodes.get(companyKey(name)) ?? [];
+    if (codes.length === 1) return codes[0] ?? null;
+    const text =
+      codes.length === 0
+        ? `${where}: אין באפליקציה פלוגה "${name}" (יש: ${appCompanies || 'אין פלוגות'}). יוצרים אותה במערכת ← פלוגות, או משנים את שם הטאב בקובץ`
+        : `${where}: יש באפליקציה ${codes.length} פלוגות בשם "${name}". אי אפשר לדעת לאיזו הכוונה: מאחדים או משנים את שם אחת מהן במערכת ← פלוגות`;
+    problems.push({ level, text });
+    return null;
+  };
+
   const byPn = new Map<string, ImportState['soldiers'][number]>();
   for (const s of state.soldiers) if (s.personalNumber) byPn.set(s.personalNumber, s);
 
@@ -87,11 +106,8 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
   const planned = new Map<string, PlannedSoldier>();
   const seenPn = new Set<string>();
   for (const tab of parsed.companyTabs) {
-    const code = state.companies.get(normalizeName(tab.sheet));
-    if (!code) {
-      block(`הטאב "${tab.sheet}": אין פלוגה בשם הזה באפליקציה. יוצרים אותה במערכת ← פלוגות או משנים את שם הטאב`);
-      continue;
-    }
+    const code = companyOf(tab.sheet, `הטאב "${tab.sheet}"`, 'blocking');
+    if (!code) continue;
     for (const row of tab.soldiers) {
       const match = matchSoldier(state.soldiers, byPn, code, row.personalNumber, row.name);
       if (!match) {
@@ -116,11 +132,8 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
   // name of the first one written, and the others are named too and can be given equipment on a form.
   const rasaps: PlannedRasap[] = [];
   for (const b of parsed.rasapBlocks) {
-    const code = state.companies.get(normalizeName(b.company));
-    if (!code) {
-      warn(`בלוק הרס"פים "${b.title}": אין פלוגה בשם "${b.company}" באפליקציה. הציוד שלו לא יובא`);
-      continue;
-    }
+    const code = companyOf(b.company, `בלוק הרס"פים "${b.title}"`, 'warning');
+    if (!code) continue;
     if (b.rasapNames.length === 0) {
       if (b.lines.length > 0) warn(`${b.company}: יש ציוד ברס"פים אך לא נכתב שם רס"פ, ולכן לא יובא (${b.lines.length} שורות)`);
       rasaps.push({ company: code, name: null, soldierId: null, willSet: false });
@@ -129,9 +142,13 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
     const already = state.rasaps.get(code) ?? new Set<string>();
     let holder: string | null = null;
     for (const name of b.rasapNames) {
-      const soldier = findByName(state.soldiers, code, name);
+      const { soldier, ambiguous } = findByName(state.soldiers, code, name);
       if (!soldier) {
-        warn(`${b.company}: הרס"פ "${name}" לא נמצא (או לא חד-משמעי) בין חיילי הפלוגה, ולכן לא הוגדר. מוסיפים אותו כחייל ומייבאים שוב`);
+        warn(
+          ambiguous.length > 1
+            ? `${b.company}: "${name}" יכול להיות כמה חיילים בפלוגה (${ambiguous.map(full).join(', ')}), ולכן לא הוגדר רס"פ. כותבים את השם המלא בקובץ ומייבאים שוב`
+            : `${b.company}: הרס"פ "${name}" לא נמצא בין חיילי הפלוגה, ולכן לא הוגדר. מוסיפים אותו כחייל ומייבאים שוב`,
+        );
         rasaps.push({ company: code, name, soldierId: null, willSet: false });
         continue;
       }

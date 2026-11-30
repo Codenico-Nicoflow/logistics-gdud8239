@@ -121,7 +121,7 @@ export class QmImportService {
     const heldBy = new Map(held.map((h) => [h.itemId, h._sum.quantity ?? 0]));
     const formed = new Set(withForms.map((f) => f.soldierId));
     return {
-      companies: new Map(companies.map((c) => [normalizeName(c.name), c.code])),
+      companies: companies.map((c) => ({ name: c.name, code: c.code })),
       items: new Map(items.map((i) => [normalizeName(i.name), { id: i.id, stockQty: i.stockQty, heldQty: heldBy.get(i.id) ?? 0 }])),
       soldiers: soldiers.map((s) => ({ ...s, personalNumber: s.personalNumber?.replace(/\D/g, '') || null, hasForm: formed.has(s.id) })),
       rasaps: rasaps.reduce((acc, r) => acc.set(r.company, new Set([...(acc.get(r.company) ?? []), r.soldierId])), new Map<string, Set<string>>()),
