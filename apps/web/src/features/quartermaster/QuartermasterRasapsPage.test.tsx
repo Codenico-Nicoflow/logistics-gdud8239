@@ -14,13 +14,15 @@ const t = he.quartermaster.rasaps;
 
 const alon = {
   soldier: { id: 's1', firstName: 'אלון', lastName: 'חגי', personalNumber: '1111' },
+  receiptNo: '4421',
+  latestForm: { id: 'f12', formNo: 12, kind: 'UPDATE' as const, signedAt: '2026-11-20T09:00:00.000Z' },
   holdings: [
     { itemId: 'table', itemName: 'שולחן', unitOfMeasure: "יח'", quantity: 3, lineNotes: 'נלקח על ידי הסמל' },
     { itemId: 'kettle', itemName: 'מייחם', unitOfMeasure: "יח'", quantity: 2, lineNotes: null },
   ],
   totalUnits: 5,
 };
-const yossi = { soldier: { id: 's2', firstName: 'יוסי', lastName: 'לוי', personalNumber: '2222' }, holdings: [], totalUnits: 0 };
+const yossi = { soldier: { id: 's2', firstName: 'יוסי', lastName: 'לוי', personalNumber: '2222' }, receiptNo: null, latestForm: null, holdings: [], totalUnits: 0 };
 const withRasap: QmRasapCompany = { company: 'A', companyName: 'פלוגה א', rasaps: [alon], totalUnits: 5 };
 const several: QmRasapCompany = { company: 'HQ', companyName: 'מפקדה', rasaps: [alon, yossi], totalUnits: 5 };
 const without: QmRasapCompany = { company: 'B', companyName: 'פלוגה ב', rasaps: [], totalUnits: 0 };
@@ -64,6 +66,27 @@ describe('the רס"פים', () => {
     expect(screen.getByText('שולחן')).toBeTruthy();
     expect(screen.getByText(t.holdsNothing)).toBeTruthy();
     expect(screen.getAllByRole('link', { name: t.update })).toHaveLength(2);
+  });
+
+  it('puts his receipt number and latest form on the card, with a way to open the form', async () => {
+    show([withRasap]);
+    expect(await screen.findByText('4421')).toBeTruthy();
+    expect(screen.getByText(t.lastForm(12, '20.11'))).toBeTruthy();
+    const link = screen.getByRole('link', { name: t.openLastForm }) as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/api/quartermaster/forms/f12/print');
+  });
+
+  it('says so when a רס"פ has no receipt number or no form yet', async () => {
+    show([{ ...several, rasaps: [yossi] }]);
+    expect(await screen.findByText(t.noReceipt)).toBeTruthy();
+    expect(screen.getByText(t.noForm)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t.openLastForm })).toBeNull();
+  });
+
+  it('explains what the update button does, right under it', async () => {
+    show([withRasap]);
+    expect(await screen.findByText(t.updateHint)).toBeTruthy();
+    expect(screen.getByRole('link', { name: t.update })).toBeTruthy();
   });
 
   it('says so when a company has no רס"פ, and offers to add one', async () => {

@@ -29,6 +29,10 @@ One plan feeds both the preview and the commit, and it only ever adds:
 - **Items**: every item the file names is created with the summary's מצבה (an opening movement). An item that **already
   exists is never changed**. A new item whose stock is lower than what the file hands out is raised to cover it, with a warning.
   An item gets a grid column when it is a column in a company tab; unit equipment (רס"פים only) does not.
+- **Order**: items keep the order the file has them in (the summary's rows, then anything only a company tab or the רס"פים
+  list), written as each item's `sort_order`, instead of alphabetical, because the shelf is counted in the sheet's order.
+  The catalog, the summary and count, the grid's columns and the issue picker all follow it. A re-import re-orders items
+  that already exist (only their place, never their stock or settings), and an item added by hand goes to the end.
 - **Soldiers**: matched by personal number, otherwise by exact full name within the company when only one has it. One who
   is **not in the app is reported and not created** (שלישות adds soldiers); one who **already has any form is left alone**.
 - **רס"פים**: each name in a block's title is matched to a soldier of that company (full name, or a first name only one

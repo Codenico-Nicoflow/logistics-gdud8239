@@ -209,6 +209,20 @@ describe('the import', () => {
     expect(String(stock?.stock)).toBe(stock?.summed);
   });
 
+  it('keeps the file’s order in the catalog, not alphabetical, so the shelf is counted in the order of the sheet', async () => {
+    const list = (await request(app.getHttpServer()).get('/api/quartermaster/items').set('Cookie', jars.admin as string).expect(200)).body as { name: string }[];
+    // The summary says ווסט, שולחן, קסדה; alphabetically it would be ווסט, קסדה, שולחן.
+    expect(list.map((i) => i.name)).toEqual(['E2E ווסט', 'E2E שולחן', 'E2E קסדה']);
+    const summary = (await request(app.getHttpServer()).get('/api/quartermaster/summary').set('Cookie', jars.admin as string).expect(200)).body as { rows: { name: string }[] };
+    expect(summary.rows.map((r) => r.name)).toEqual(['E2E ווסט', 'E2E שולחן', 'E2E קסדה']);
+  });
+
+  it('puts an item added by hand after them, not in front', async () => {
+    await request(app.getHttpServer()).post('/api/quartermaster/items').set('Cookie', jars.admin as string).send({ name: 'E2E ידני' }).expect(201);
+    const list = (await request(app.getHttpServer()).get('/api/quartermaster/items').set('Cookie', jars.admin as string).expect(200)).body as { name: string }[];
+    expect(list.map((i) => i.name).at(-1)).toBe('E2E ידני');
+  });
+
   it('shows in the grid and names the רס"פ with his unit equipment and the note', async () => {
     const grid = (await request(app.getHttpServer()).get('/api/quartermaster/grid?company=A').set('Cookie', jars.admin as string).expect(200)).body as {
       soldiers: { id: string; cells: Record<string, number>; isRasap: boolean; hiddenKinds: number }[];

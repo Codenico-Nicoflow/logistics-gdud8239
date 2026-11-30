@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe('the summary', () => {
-  it('shows מצבה, what each company holds, what is held in all and what should be on the shelf', async () => {
+  it('shows מצבה, what each company holds and what is held in all', async () => {
     show();
     const table = (await screen.findAllByRole('table'))[0] as HTMLElement;
     const row = within(table).getByText('ווסט לוחם').closest('tr') as HTMLElement;
@@ -68,6 +68,14 @@ describe('the summary', () => {
     expect(within(table).getByText('פלוגה א')).toBeTruthy();
     expect(within(row).getByText(t.lastValue(4, '20.11'))).toBeTruthy();
     expect(within(table).getByText(t.neverCounted)).toBeTruthy();
+  });
+
+  it('does not show a "on the shelf according to the books" column or figure, on a desk or a phone', async () => {
+    show();
+    await screen.findAllByRole('table');
+    expect(screen.queryByText(/על המדף לפי הספרים/)).toBeNull();
+    expect(screen.queryByText(/לפי הספרים/)).toBeNull();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(2 + SUMMARY.companies.length + 1 + 1 + 1 + 1 + 1 + 1 - 1);
   });
 
   it('filters by name', async () => {

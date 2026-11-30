@@ -113,6 +113,29 @@ describe('the grid', () => {
     expect(await screen.findByText(t.noMatch)).toBeTruthy();
   });
 
+  it('says how to change what a soldier holds, above the table', async () => {
+    show();
+    await screen.findAllByRole('table');
+    expect(screen.getByText(t.howTo)).toBeTruthy();
+  });
+
+  it('gives every soldier a visible button, on a desk and on a phone, and makes his name a way in too', async () => {
+    show();
+    const table = (await screen.findAllByRole('table'))[0] as HTMLElement;
+    expect(within(table).getAllByRole('link', { name: t.update })).toHaveLength(3);
+    const cards = document.querySelector('ul.sm\\:hidden') as HTMLElement;
+    expect(within(cards).getAllByRole('link', { name: t.update })).toHaveLength(3);
+    const name = within(table).getByRole('link', { name: 'דנה כהן' }) as HTMLAnchorElement;
+    expect(name.getAttribute('href')).toBe('/quartermaster');
+  });
+
+  it('hands a soldier to the issue screen from his name as well', async () => {
+    show();
+    const table = (await screen.findAllByRole('table'))[0] as HTMLElement;
+    fireEvent.click(within(table).getByRole('link', { name: 'רון לוי' }));
+    expect((await screen.findByTestId('where')).textContent).toContain('"id":"s2"');
+  });
+
   it('hands a soldier to the issue screen from his row', async () => {
     show();
     const table = (await screen.findAllByRole('table'))[0] as HTMLElement;

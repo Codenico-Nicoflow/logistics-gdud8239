@@ -164,7 +164,7 @@ describe('the grid', () => {
 });
 
 describe('the רס"פים', () => {
-  type Block = { company: string; rasaps: { soldier: { id: string }; holdings: { itemName: string; quantity: number; lineNotes: string | null }[]; totalUnits: number }[]; totalUnits: number };
+  type Block = { company: string; rasaps: { soldier: { id: string }; receiptNo: string | null; latestForm: { id: string; formNo: number } | null; holdings: { itemName: string; quantity: number; lineNotes: string | null }[]; totalUnits: number }[]; totalUnits: number };
   const list = async (): Promise<Block[]> => (await api('get', '/rasaps', 'qm').expect(200)).body as Block[];
   const add = (company: string, soldierId: string, who: Who = 'qm') => api('post', `/rasaps/${company}`, who).send({ soldierId });
   const remove = (company: string, soldierId: string, who: Who = 'qm') => request(app.getHttpServer()).delete(`/api/quartermaster/rasaps/${company}/${soldierId}`).set('Cookie', jars[who] as string);
@@ -182,6 +182,14 @@ describe('the רס"פים', () => {
     expect(a?.rasaps[0]?.holdings.find((h) => h.itemName === 'E2E שולחן')).toMatchObject({ quantity: 3, lineNotes: 'נלקח על ידי הסמל' });
     expect(a?.rasaps[0]?.totalUnits).toBe(5);
     expect((await gridOf('A')).soldiers.find((x) => x.id === s.ron)?.isRasap).toBe(true);
+  });
+
+  it('puts each רס"פ’s receipt number and latest form at hand, from his form or else his armory note', async () => {
+    const ron = (await list()).find((c) => c.company === 'A')?.rasaps.find((r) => r.soldier.id === s.ron);
+    expect(ron?.latestForm?.formNo).toBeGreaterThan(0);
+    expect(ron?.receiptNo).toBeNull();
+    await runAsBattalion(B, () => prisma.soldier.update({ where: { id: s.ron }, data: { receiptNo: 'R-77' } }));
+    expect((await list()).find((c) => c.company === 'A')?.rasaps.find((r) => r.soldier.id === s.ron)?.receiptNo).toBe('R-77');
   });
 
   it('allows several in one company, each with his own equipment, and marks them all in the grid', async () => {
