@@ -1,11 +1,11 @@
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { useQmImportCommitMutation, useQmImportPreviewMutation } from '../../lib/api';
-import { apiErrorMessage, Button, Modal, Panel, Tag } from '../../components/ui';
+import { useQmImportCommitMutation, useQmImportPreviewMutation, useQmResetMutation, useQmResetPreviewQuery } from '../../lib/api';
+import { apiErrorMessage, Button, Modal, Panel, Tag, TextField } from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { addressOf } from '../../app/navConfig';
 import { he } from '../../i18n/he';
-import type { QmImportPlan, QmImportResult } from '../../lib/types';
+import type { QmImportPlan, QmImportResult, QmResetCounts } from '../../lib/types';
 import { useCompanies } from '../companies/useCompanies';
 
 const t = he.quartermaster.import;
@@ -153,6 +153,8 @@ export function QuartermasterImportPage() {
 
       {result && <Done result={result} onAgain={reset} />}
 
+      <StartOver onErased={reset} />
+
       {confirming && plan && (
         <Modal onClose={() => setConfirming(false)} role="alertdialog" className="w-full max-w-sm">
           <div className="space-y-3 px-5 py-5">
@@ -287,6 +289,86 @@ function Done({ result, onAgain }: { result: QmImportResult; onAgain: () => void
           </Button>
         </div>
       </div>
+    </Panel>
+  );
+}
+
+const COUNT_KEYS: (keyof QmResetCounts)[] = ['items', 'forms', 'movements', 'counts', 'holdings', 'rasaps'];
+
+/**
+ * Starting the אפסנאות over, while it is still being set up. The signed forms and the history cannot be deleted from
+ * anywhere else in the app, so this is deliberately a heavy step: it shows exactly what will go, and asks for a word to
+ * be typed. It touches nothing but the אפסנאות of this battalion.
+ */
+function StartOver({ onErased }: { onErased: () => void }) {
+  const toast = useToast();
+  const counts = useQmResetPreviewQuery();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [erase, { isLoading }] = useQmResetMutation();
+  const t2 = t.startOver;
+  const total = counts.data ? COUNT_KEYS.reduce((sum, k) => sum + (counts.data?.[k] ?? 0), 0) : 0;
+
+  async function submit(): Promise<void> {
+    const result = await erase({ confirm: typed });
+    if ('data' in result) {
+      toast.success({ title: t2.done });
+      setOpen(false);
+      setTyped('');
+      onErased();
+    } else {
+      toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
+    }
+  }
+
+  return (
+    <Panel title={t2.title}>
+      <div className="space-y-3 px-4 py-4">
+        <p className="text-meta text-ink-soft">{t2.body}</p>
+        {counts.data && total > 0 ? (
+          <ul className="flex flex-wrap gap-2">
+            {COUNT_KEYS.filter((k) => (counts.data?.[k] ?? 0) > 0).map((k) => (
+              <li key={k}>
+                <Tag tone="oxide">
+                  {t2.counts[k]} {counts.data?.[k]}
+                </Tag>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          counts.data && <p className="text-meta text-graphite">{t2.empty}</p>
+        )}
+        <Button variant="danger" onClick={() => setOpen(true)} disabled={total === 0}>
+          {t2.action}
+        </Button>
+      </div>
+
+      {open && counts.data && (
+        <Modal onClose={() => (isLoading ? undefined : setOpen(false))} role="alertdialog" className="w-full max-w-sm">
+          <div className="space-y-3 px-5 py-5">
+            <h2 className="text-lead font-semibold text-oxide">{t2.confirmTitle}</h2>
+            <p className="text-meta text-ink-soft">{t2.confirmBody}</p>
+            <ul className="flex flex-wrap gap-2">
+              {COUNT_KEYS.filter((k) => (counts.data?.[k] ?? 0) > 0).map((k) => (
+                <li key={k}>
+                  <Tag tone="oxide">
+                    {t2.counts[k]} {counts.data?.[k]}
+                  </Tag>
+                </li>
+              ))}
+            </ul>
+            <TextField label={t2.type(t2.phrase)} value={typed} onChange={setTyped} required autoFocus />
+            <div className="flex gap-2 pt-1">
+              <Button variant="danger" onClick={() => void submit()} disabled={typed.trim() !== t2.phrase || isLoading}>
+                {isLoading ? t2.deleting : t2.confirmAction}
+              </Button>
+              <Button variant="quiet" onClick={() => setOpen(false)} disabled={isLoading}>
+                {he.common.cancel}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </Panel>
   );
 }
