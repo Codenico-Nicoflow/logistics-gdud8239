@@ -1,4 +1,5 @@
 import { Tier } from '../common/throttle-tiers';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -8,6 +9,7 @@ import { SaveMesakemDto } from './dto/save-mesakem.dto';
 import { FinishDayDto } from './dto/finish-day.dto';
 import type { AuthUser } from '../auth/auth.types';
 
+@RequireDomain('armory')
 @Controller('mesakem')
 @Roles('admin', 'logistics')
 export class MesakemController {

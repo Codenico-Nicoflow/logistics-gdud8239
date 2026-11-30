@@ -2,6 +2,7 @@ import { Tier } from '../common/throttle-tiers';
 import { Controller, Get, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { israelToday } from '../common/israel-date';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { MovementsService, type MovementRow } from './movements.service';
 import { QueryMovementsDto } from './dto/query-movements.dto';
@@ -14,6 +15,7 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
  * roles. SHLISHUT/SAMGAD/COMPANY_CMDR each have their own dedicated screen
  * and no reason to read the movement log.
  */
+@RequireDomain('armory')
 @Controller('movements')
 @Roles('admin', 'logistics', 'viewer')
 export class MovementsController {

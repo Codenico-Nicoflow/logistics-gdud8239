@@ -7,7 +7,7 @@ The side rail had ~21 flat links. It is now one entry per **hub**; related scree
 | נשקיה `/issue` (was ניפוק וחתימות; renamed once אפסנאות got its own rail entry) | ניפוק · חתימות `/issue/documents` · אפסון `/issue/ifsun` |
 | תקופת שרות `/periods` | הקצאה לתקופת שרות · חלוקה לפי חייל `/periods/by-soldier` |
 | חיילים `/soldiers` | — |
-| דוחות `/reports` | מסכם · חלוקה לפלוגות `/reports/companies` · ספירת נשקיה `/reports/counts` · דוח תנועות `/reports/movements` |
+| דוחות `/reports` | מסכם נשקיה · חלוקה לפלוגות `/reports/companies` · ספירת נשקיה `/reports/counts` · תנועות נשקיה `/reports/movements` · מסכם וספירת אפסנאות `/reports/qm-summary` · תנועות אפסנאות `/reports/qm-movements` |
 | ציוד (admin) `/equipment` | קטלוג · קליטת ציוד `/intake` · ערכות `/kits` · מיפוי שמות `/naming` |
 | מערכת (admin) `/system` | משתמשים · גיבויים `/system/backups` |
 | ימי יציאה `/attendance` (under ניהול) | — admin manages it, logistics views; unrelated to the issuing work, so it sits with ניהול, not under חיילים |
