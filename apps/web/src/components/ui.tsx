@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** A number that rolls to its new value instead of jumping, so a changed count is noticed. Never on first paint. */
 function useRolling(target: number): number {
@@ -385,22 +385,32 @@ export function SearchField({
   const [draft, setDraft] = useState(value);
   const onSearchRef = useRef(onSearch);
   onSearchRef.current = onSearch;
+  // The last value this field itself handed to the parent. When `value` comes back equal to it, that is only the echo
+  // of our own commit and the draft is left alone; anything else is the parent changing it (a clear, a reset) and the
+  // draft follows. Comparing with what is being typed instead (the earlier rule) lost a keystroke typed between a
+  // commit and the render that echoed it: the stale echo overwrote the newer text.
+  const lastCommitted = useRef(value);
 
-  // Keep in step when the committed value is changed elsewhere, e.g. cleared. Not when it is merely the
-  // trimmed echo of what is being typed, or a trailing space ("דנה ") would be eaten mid-name.
+  const emit = useCallback((next: string): void => {
+    lastCommitted.current = next;
+    onSearchRef.current(next);
+  }, []);
+
   useEffect(() => {
-    setDraft((current) => (current.trim() === value ? current : value));
+    if (value === lastCommitted.current) return;
+    lastCommitted.current = value;
+    setDraft(value);
   }, [value]);
 
   useEffect(() => {
     const next = draft.trim();
     if (next === value) return;
-    const timer = setTimeout(() => onSearchRef.current(next), debounceMs);
+    const timer = setTimeout(() => emit(next), debounceMs);
     return () => clearTimeout(timer);
-  }, [draft, value, debounceMs]);
+  }, [draft, value, debounceMs, emit]);
 
   function commit(): void {
-    onSearch(draft.trim());
+    emit(draft.trim());
   }
 
   return (
@@ -412,7 +422,7 @@ export function SearchField({
           if (e.key === 'Enter') commit();
           if (e.key === 'Escape') {
             setDraft('');
-            onSearch('');
+            emit('');
           }
         }}
         placeholder={placeholder}
@@ -427,7 +437,7 @@ export function SearchField({
           variant="quiet"
           onClick={() => {
             setDraft('');
-            onSearch('');
+            emit('');
           }}
         >
           {he.common.clear}
