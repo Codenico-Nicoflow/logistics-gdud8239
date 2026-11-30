@@ -418,13 +418,23 @@ export type QmCountListRow = Omit<QmCount, 'lines'> & { itemCount: number; gapCo
 
 export type QmImportPlan = {
   items: { name: string; stock: number; isNew: boolean; showInGrid: boolean }[];
-  soldiers: { company: string; name: string; soldierId: string | null; status: 'import' | 'has-equipment' | 'unmatched'; lines: { item: string; quantity: number; note: string | null }[] }[];
+  soldiers: {
+    company: string;
+    name: string;
+    soldierId: string | null;
+    /** Set when the import would create him, as a stand-in רס"פ for a block the app cannot place. */
+    create: { company: string; firstName: string; lastName: string; personalNumber?: string | null; phone?: string | null; kind: 'standIn' | 'soldier' } | null;
+    status: 'import' | 'has-equipment' | 'unmatched';
+    lines: { item: string; quantity: number; note: string | null }[];
+  }[];
   rasaps: { company: string; name: string | null; soldierId: string | null; willSet: boolean }[];
+  /** Companies the file names that the app lacks, which the import would create. */
+  newCompanies: { key: string; name: string }[];
   problems: { level: 'blocking' | 'warning'; text: string }[];
-  totals: { itemsNew: number; itemsExisting: number; itemsReordered: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
+  totals: { itemsNew: number; itemsExisting: number; itemsReordered: number; companiesCreated: number; soldiersCreated: number; standInsCreated: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
 };
 
-export type QmImportResult = { itemsCreated: number; itemsReordered: number; forms: number; rasapsSet: number; units: number };
+export type QmImportResult = { itemsCreated: number; itemsReordered: number; companiesCreated: number; soldiersCreated: number; standInsCreated: number; forms: number; rasapsSet: number; units: number };
 
 /** One row of the אפסנאות movement report. */
 export type QmLogRow = {

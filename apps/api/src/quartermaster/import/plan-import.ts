@@ -27,16 +27,52 @@ export type PlannedItem = {
 
 export type PlannedLine = { item: string; quantity: number; note: string | null };
 
+/** The last name of a רס"פ the import makes up when the file names none the app can find. It is changed to the real one afterwards. */
+export const TEMP_RASAP_LAST = '(רס"פ זמני)';
+
+/** A soldier the import would create to hold a block's equipment: a stand-in רס"פ, never a soldier of the roster proper. */
+export type PlannedNewSoldier = {
+  company: string;
+  firstName: string;
+  lastName: string;
+  /** Only for a soldier made from a company tab, whose number and phone the sheet has; a stand-in has neither. */
+  personalNumber?: string | null;
+  phone?: string | null;
+  /** `standIn`: made up to hold a block's equipment · `soldier`: a soldier of a company tab who is not in the app. */
+  kind: 'standIn' | 'soldier';
+};
+
 export type PlannedSoldier = {
   company: string;
   name: string;
   soldierId: string | null;
+  /** Set when he does not exist yet and the import would create him (see `createMissing`). */
+  create: PlannedNewSoldier | null;
+  /** Identifies a soldier to be created, so a רס"פ row can point at him before he has an id. */
+  key: string | null;
   /** import: will get an opening form · has-equipment: already has forms, left alone · unmatched: not in the app */
   status: 'import' | 'has-equipment' | 'unmatched';
   lines: PlannedLine[];
 };
 
-export type PlannedRasap = { company: string; name: string | null; soldierId: string | null; willSet: boolean };
+export type PlannedRasap = {
+  company: string;
+  name: string | null;
+  soldierId: string | null;
+  /** The key of a soldier the import would create, when `soldierId` is not known yet. */
+  soldierKey: string | null;
+  willSet: boolean;
+};
+
+/** A company the file names that the app does not have, which the import would create. */
+export type PlannedCompany = { key: string; name: string };
+
+export type PlanOptions = {
+  /** Create the companies and stand-in רס"פים the file needs and the app lacks, instead of leaving that equipment out. */
+  createMissing: boolean;
+  /** Create the soldiers of the company tabs who hold equipment and are not in the app, from the name, number and phone the sheet has. */
+  createSoldiers?: boolean;
+};
 
 export type Problem = { level: 'blocking' | 'warning'; text: string };
 
@@ -44,8 +80,9 @@ export type ImportPlan = {
   items: PlannedItem[];
   soldiers: PlannedSoldier[];
   rasaps: PlannedRasap[];
+  newCompanies: PlannedCompany[];
   problems: Problem[];
-  totals: { itemsNew: number; itemsExisting: number; itemsReordered: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
+  totals: { itemsNew: number; itemsExisting: number; itemsReordered: number; companiesCreated: number; soldiersCreated: number; standInsCreated: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
 };
 
 const full = (s: { firstName: string; lastName: string }): string => normalizeName(`${s.firstName} ${s.lastName}`);
@@ -62,6 +99,12 @@ function findByName(candidates: ImportState['soldiers'], companyCode: string, na
   const exact = inCompany.filter((s) => full(s) === wanted);
   const hits = exact.length > 0 ? exact : inCompany.filter((s) => normalizeName(s.firstName) === wanted);
   return hits.length === 1 ? { soldier: hits[0] ?? null, ambiguous: [] } : { soldier: null, ambiguous: hits };
+}
+
+/** `שלמה אברמס` into a first and a last name; everything after the first word is the last name (`איתי דה רוס`). */
+function splitName(full: string): { firstName: string; lastName: string } {
+  const [first = full, ...rest] = normalizeName(full).split(' ');
+  return { firstName: first, lastName: rest.join(' ') || first };
 }
 
 /** By personal number when the row has one, otherwise by the exact full name within the company, if that is unambiguous. */
@@ -82,7 +125,7 @@ function matchSoldier(
  * was signed: an existing item keeps its stock, a soldier who already has a form is left alone, a soldier who is not in
  * the app is reported (שלישות adds soldiers, not this), and anything that cannot be reconciled blocks the import.
  */
-export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPlan {
+export function planImport(parsed: ParsedWorkbook, state: ImportState, options: PlanOptions = { createMissing: false }): ImportPlan {
   const problems: Problem[] = parsed.problems.map((text) => ({ level: 'warning', text }));
   const warn = (text: string): void => void problems.push({ level: 'warning', text });
   const block = (text: string): void => void problems.push({ level: 'blocking', text });
@@ -116,9 +159,24 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
       const match = matchSoldier(state.soldiers, byPn, code, row.personalNumber, row.name);
       if (!match) {
         // A soldier with nothing on his row is simply on the list; only one with equipment is worth reporting.
-        if (row.lines.length > 0) {
-          planned.set(`unmatched:${tab.sheet}:${row.row}`, { company: code, name: row.name, soldierId: null, status: 'unmatched', lines: row.lines });
+        if (row.lines.length === 0) continue;
+        if (options.createSoldiers) {
+          // The sheet has his name, number and phone: he is made from them, and the preview lists every one.
+          const { firstName, lastName } = splitName(row.name);
+          const key = `new:${code}:${row.personalNumber ?? row.name}`;
+          const existing = planned.get(key);
+          planned.set(key, {
+            company: code,
+            name: row.name,
+            soldierId: null,
+            create: { company: code, firstName, lastName, personalNumber: row.personalNumber, phone: row.phone, kind: 'soldier' },
+            key,
+            status: 'import',
+            lines: [...(existing?.lines ?? []), ...row.lines],
+          });
+          continue;
         }
+        planned.set(`unmatched:${tab.sheet}:${row.row}`, { company: code, name: row.name, soldierId: null, create: null, key: null, status: 'unmatched', lines: row.lines });
         continue;
       }
       // A soldier on the list with nothing on his row has nothing to record.
@@ -128,51 +186,104 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
       if (match.company !== code) warn(`${row.name}: בקובץ בטאב "${tab.sheet}", באפליקציה בפלוגה אחרת. נרשם לפי מ.א`);
       const existing = planned.get(match.id);
       const lines = [...(existing?.lines ?? []), ...row.lines];
-      planned.set(match.id, { company: match.company, name: row.name, soldierId: match.id, status: match.hasForm ? 'has-equipment' : 'import', lines });
+      planned.set(match.id, { company: match.company, name: row.name, soldierId: match.id, create: null, key: null, status: match.hasForm ? 'has-equipment' : 'import', lines });
     }
   }
 
   // ---- the רס"פים. A company may have several; the block is one ledger for the company, so its equipment goes on the
   // name of the first one written, and the others are named too and can be given equipment on a form.
+  //
+  // With `createMissing`, a block the app cannot place is not left out: the company is created if it is missing, and a
+  // stand-in רס"פ is created for a name that matches no soldier (or several), or for a block that names none, so that
+  // equipment is counted in the totals from the start. The stand-in is named as the sheet names him with `TEMP_RASAP_LAST`
+  // after it, to be renamed to the real person later. The preview lists everything that would be created.
   const rasaps: PlannedRasap[] = [];
+  const newCompanies = new Map<string, PlannedCompany>();
+  const standIn = (companyToken: string, companyLabel: string, name: string | null): PlannedNewSoldier => ({
+    company: companyToken,
+    firstName: name ?? 'רס"פ',
+    lastName: name ? TEMP_RASAP_LAST : companyLabel,
+    kind: 'standIn',
+  });
   for (const b of parsed.rasapBlocks) {
-    const code = companyOf(b.company, `בלוק הרס"פים "${b.title}"`, 'warning');
-    if (!code) continue;
-    if (b.rasapNames.length === 0) {
-      if (b.lines.length > 0) warn(`${b.company}: יש ציוד ברס"פים אך לא נכתב שם רס"פ, ולכן לא יובא (${b.lines.length} שורות)`);
-      rasaps.push({ company: code, name: null, soldierId: null, willSet: false });
-      continue;
+    let code = companyOf(b.company, `בלוק הרס"פים "${b.title}"`, 'warning');
+    if (!code && options.createMissing && (companyCodes.get(companyKey(b.company)) ?? []).length === 0) {
+      // The company does not exist in the app: it would be created, and the block moves into it.
+      const key = companyKey(b.company);
+      newCompanies.set(key, newCompanies.get(key) ?? { key, name: b.company });
+      code = `new:${key}`;
+      // `companyOf` already said it is missing; with creation that is no longer a warning to act on.
+      const said = problems.findIndex((p) => p.text.startsWith(`בלוק הרס"פים "${b.title}"`));
+      if (said >= 0) problems.splice(said, 1);
     }
+    if (!code) continue;
     const already = state.rasaps.get(code) ?? new Set<string>();
-    let holder: string | null = null;
-    for (const name of b.rasapNames) {
-      const { soldier, ambiguous } = findByName(state.soldiers, code, name);
-      if (!soldier) {
-        warn(
-          ambiguous.length > 1
-            ? `${b.company}: "${name}" יכול להיות כמה חיילים בפלוגה (${ambiguous.map(full).join(', ')}), ולכן לא הוגדר רס"פ. כותבים את השם המלא בקובץ ומייבאים שוב`
-            : `${b.company}: הרס"פ "${name}" לא נמצא בין חיילי הפלוגה, ולכן לא הוגדר. מוסיפים אותו כחייל ומייבאים שוב`,
-        );
-        rasaps.push({ company: code, name, soldierId: null, willSet: false });
+    const found = (name: string | null) =>
+      state.soldiers.find((x) => x.company === code && x.firstName === (name ?? 'רס"פ') && x.lastName === (name ? TEMP_RASAP_LAST : b.company));
+
+    // A holder is either a soldier who exists or a stand-in the import would create.
+    type Holder = { id: string } | { key: string; create: PlannedNewSoldier };
+    const names: (string | null)[] = b.rasapNames.length > 0 ? b.rasapNames : [null];
+    let holder: Holder | null = null;
+    for (const name of names) {
+      const { soldier: matched, ambiguous } = name ? findByName(state.soldiers, code, name) : { soldier: null, ambiguous: [] };
+      // A stand-in made by an earlier import is the answer for the same block again, never a second one.
+      const soldier = matched ?? found(name);
+      if (soldier) {
+        rasaps.push({ company: code, name, soldierId: soldier.id, soldierKey: null, willSet: !already.has(soldier.id) });
+        holder ??= { id: soldier.id };
         continue;
       }
-      rasaps.push({ company: code, name, soldierId: soldier.id, willSet: !already.has(soldier.id) });
-      holder ??= soldier.id;
+      if (options.createMissing) {
+        const create = standIn(code, b.company, name);
+        const key = `new:${code}:${create.firstName}:${create.lastName}`;
+        rasaps.push({ company: code, name, soldierId: null, soldierKey: key, willSet: true });
+        holder ??= { key, create };
+        continue;
+      }
+      if (name === null) {
+        if (b.lines.length > 0) warn(`${b.company}: יש ציוד ברס"פים אך לא נכתב שם רס"פ, ולכן לא יובא (${b.lines.length} שורות)`);
+        rasaps.push({ company: code, name: null, soldierId: null, soldierKey: null, willSet: false });
+        continue;
+      }
+      warn(
+        ambiguous.length > 1
+          ? `${b.company}: "${name}" יכול להיות כמה חיילים בפלוגה (${ambiguous.map(full).join(', ')}), ולכן לא הוגדר רס"פ. כותבים את השם המלא בקובץ ומייבאים שוב`
+          : `${b.company}: הרס"פ "${name}" לא נמצא בין חיילי הפלוגה, ולכן לא הוגדר. מוסיפים אותו כחייל ומייבאים שוב`,
+      );
+      rasaps.push({ company: code, name, soldierId: null, soldierKey: null, willSet: false });
     }
     if (b.rasapNames.length > 1 && holder && b.lines.length > 0) {
       warn(`${b.company}: יש כמה רס"פים (${b.rasapNames.join(', ')}). ציוד הבלוק נרשם על שם הראשון שנמצא, ואפשר לחלק בין הרס"פים בניפוק והחזרה`);
     }
     if (!holder) {
-      if (b.lines.length > 0) warn(`${b.company}: ${b.lines.length} שורות ציוד של הרס"פים לא יובאו, כי אף רס"פ לא נמצא`);
+      if (b.lines.length > 0 && b.rasapNames.length > 0) warn(`${b.company}: ${b.lines.length} שורות ציוד של הרס"פים לא יובאו, כי אף רס"פ לא נמצא`);
       continue;
     }
-    const soldier = state.soldiers.find((x) => x.id === holder);
+    if ('key' in holder) {
+      // A stand-in: his own entry, carrying the block's equipment. Another block of the same company with the same
+      // name would reach the same key and share him.
+      const existing = planned.get(holder.key);
+      planned.set(holder.key, {
+        company: holder.create.company,
+        name: `${holder.create.firstName} ${holder.create.lastName}`,
+        soldierId: null,
+        create: holder.create,
+        key: holder.key,
+        status: 'import',
+        lines: [...(existing?.lines ?? []), ...b.lines],
+      });
+      continue;
+    }
+    const soldier = state.soldiers.find((x) => x.id === holder.id);
     if (!soldier) continue;
     const existing = planned.get(soldier.id);
     planned.set(soldier.id, {
       company: soldier.company,
       name: existing?.name ?? full(soldier),
       soldierId: soldier.id,
+      create: null,
+      key: null,
       status: soldier.hasForm ? 'has-equipment' : 'import',
       lines: [...(existing?.lines ?? []), ...b.lines],
     });
@@ -227,11 +338,15 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
     items,
     soldiers,
     rasaps,
+    newCompanies: [...newCompanies.values()],
     problems,
     totals: {
       itemsNew: items.filter((i) => i.isNew).length,
       itemsExisting: items.filter((i) => !i.isNew).length,
       itemsReordered: items.filter((i) => i.reorder).length,
+      companiesCreated: newCompanies.size,
+      soldiersCreated: soldiers.filter((x) => x.create !== null).length,
+      standInsCreated: soldiers.filter((x) => x.create?.kind === 'standIn').length,
       soldiersImport: soldiers.filter((s) => s.status === 'import' && s.lines.length > 0).length,
       soldiersSkipped: skipped.length,
       soldiersUnmatched: unmatched.length,

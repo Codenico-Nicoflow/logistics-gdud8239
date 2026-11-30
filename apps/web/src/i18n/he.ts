@@ -975,6 +975,9 @@ export const he = {
       figures: {
         itemsNew: 'פריטים חדשים',
         reordered: 'פריטים שיסודרו מחדש',
+        newCompanies: 'פלוגות שייווצרו',
+        standIns: 'רס"פים זמניים שייווצרו',
+        newSoldiers: 'חיילים שייווצרו מהקובץ',
         itemsExisting: 'פריטים קיימים',
         soldiers: 'חיילים לייבוא',
         units: 'יחידות ציוד',
@@ -997,8 +1000,21 @@ export const he = {
       rasapMissing: 'לא נמצא',
       more: (n: number) => `ועוד ${n}`,
       confirmTitle: 'לייבא את הקובץ?',
-      confirmBody: (items: number, forms: number, units: number, reordered: number) => {
+      createMissing: 'ליצור את הפלוגות והרס"פים שחסרים באפליקציה',
+      createMissingHint: 'בלוק של רס"פים שהאפליקציה לא מוצאת לו חייל (או שהפלוגה שלו לא קיימת) לא נשאר בחוץ: נוצר לו רס"פ זמני בשם שכתוב בקובץ, ומשנים אותו לשם האמיתי אחר כך במסך חיילים. בלי זה הציוד שלו לא ייובא ולא ייכלל בסכומים.',
+      createSoldiers: 'ליצור גם את החיילים שבקובץ ואינם באפליקציה',
+      createSoldiersHint: 'חייל שמופיע בטאב של פלוגה עם ציוד ולא נמצא באפליקציה (לפי מ.א או שם) נוצר מהשם, המספר האישי והטלפון שבקובץ, כדי שהציוד שלו ייכלל בסכומים. בדקו ברשימה שלמטה שאינו כפול של חייל קיים.',
+      createsTitle: 'מה ייווצר',
+      createsSoldier: 'חייל מהקובץ',
+      createsMore: (n: number) => `ועוד ${n}`,
+      createsBody: 'כדי שציוד הרס"פים שבקובץ ייכלל בסכומים. הרס"פים הזמניים מסומנים, ובמסך חיילים משנים אותם לשם האמיתי; ייבוא חוזר ימצא אותם ולא ייצור אחרים.',
+      createsCompany: 'פלוגה חדשה',
+      createsStandIn: 'רס"פ זמני',
+      confirmBody: (items: number, forms: number, units: number, reordered: number, companies = 0, standIns = 0, soldiers = 0) => {
         const parts = [
+          companies > 0 ? `${companies} פלוגות חדשות` : null,
+          standIns > 0 ? `${standIns} רס"פים זמניים` : null,
+          soldiers > 0 ? `${soldiers} חיילים מהקובץ` : null,
           items > 0 ? `${items} פריטים חדשים` : null,
           forms > 0 ? `${forms} טפסי יתרת פתיחה (${units} יחידות)` : null,
           reordered > 0 ? `${reordered} פריטים קיימים יסודרו מחדש לפי סדר הקובץ (המצבה שלהם לא משתנה)` : null,

@@ -95,7 +95,7 @@ describe('parseWorkbook', () => {
     const tab = parsed.companyTabs[0];
     expect(tab?.columns).toEqual(['ווסט לוחם', "קסדה ב'"]);
     expect(tab?.soldiers.map((s) => s.name)).toEqual(['אדיר אסולין', 'אביעד שורגי', 'דנה ללא מספר']);
-    expect(tab?.soldiers[0]).toMatchObject({ personalNumber: '8505618', lines: [{ item: 'ווסט לוחם', quantity: 1 }, { item: "קסדה ב'", quantity: 2 }] });
+    expect(tab?.soldiers[0]).toMatchObject({ personalNumber: '8505618', phone: '052-1', lines: [{ item: 'ווסט לוחם', quantity: 1 }, { item: "קסדה ב'", quantity: 2 }] });
     expect(tab?.soldiers[1]).toMatchObject({ personalNumber: '6073289', lines: [] });
     expect(tab?.soldiers[2]?.personalNumber).toBeNull();
   });

@@ -8,6 +8,7 @@ export type ParsedSoldier = {
   row: number;
   name: string;
   personalNumber: string | null;
+  phone: string | null;
   lines: ParsedLine[];
 };
 
@@ -74,6 +75,7 @@ function parseCompanyTab(ws: ExcelJS.Worksheet, headerRow: number, header: strin
   const { rows, cols } = limits(ws);
   const nameCol = header.indexOf('שם החייל');
   const pnCol = header.findIndex((h) => h === 'מ.א' || h === 'מ.א.');
+  const phoneCol = header.indexOf('טלפון');
   const notesCol = header.indexOf('הערות');
   const firstItemCol = Math.max(notesCol, header.indexOf('טלפון'), pnCol, nameCol) + 1;
 
@@ -93,7 +95,14 @@ function parseCompanyTab(ws: ExcelJS.Worksheet, headerRow: number, header: strin
       const q = quantity(cells[col] ?? '', `${ws.name}, שורה ${r}, ${item}`, problems);
       if (q !== null) lines.push({ item, quantity: q, note: null });
     }
-    soldiers.push({ sheet: ws.name, row: r, name, personalNumber: pnCol > 0 ? normalizePersonalNumber(cells[pnCol]) : null, lines });
+    soldiers.push({
+      sheet: ws.name,
+      row: r,
+      name,
+      personalNumber: pnCol > 0 ? normalizePersonalNumber(cells[pnCol]) : null,
+      phone: phoneCol > 0 ? (cells[phoneCol]?.trim() || null) : null,
+      lines,
+    });
   }
   return { sheet: ws.name, columns: columns.map((c) => c.name), soldiers };
 }

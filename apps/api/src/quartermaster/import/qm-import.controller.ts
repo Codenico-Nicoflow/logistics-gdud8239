@@ -19,8 +19,17 @@ export class QmImportController {
    * and answers with what the import would do.
    */
   @Post()
-  run(@Body() body: unknown, @Query('commit', new ParseBoolPipe({ optional: true })) commit: boolean | undefined, @CurrentUser() actor: AuthUser) {
+  run(
+    @Body() body: unknown,
+    @Query('commit', new ParseBoolPipe({ optional: true })) commit: boolean | undefined,
+    @Query('createMissing', new ParseBoolPipe({ optional: true })) createMissing: boolean | undefined,
+    @Query('createSoldiers', new ParseBoolPipe({ optional: true })) createSoldiers: boolean | undefined,
+    @CurrentUser() actor: AuthUser,
+  ) {
     if (!Buffer.isBuffer(body) || body.length === 0) throw new BadRequestException('לא נשלח קובץ');
-    return commit ? this.imports.commit(body, actor) : this.imports.preview(body);
+    // Creating the missing companies and stand-in רס"פים is only ever on because the caller said so, in the preview and
+    // again in the commit, so what is created is what the person saw.
+    const options = { createMissing: createMissing ?? false, createSoldiers: createSoldiers ?? false };
+    return commit ? this.imports.commit(body, actor, options) : this.imports.preview(body, options);
   }
 }

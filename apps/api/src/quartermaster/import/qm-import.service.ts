@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import type { AuthUser } from '../../auth/auth.types';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -6,12 +7,21 @@ import { QmFormsService } from '../qm-forms.service';
 import { syncStockQty } from '../sync-stock-qty';
 import { normalizeName } from './normalize';
 import { parseWorkbook } from './parse-workbook';
-import { planImport, type ImportPlan, type ImportState } from './plan-import';
+import { planImport, type ImportPlan, type ImportState, type PlanOptions } from './plan-import';
 
 /** An .xlsx is a zip file: it starts with these two bytes. Anything else is refused before a parser sees it. */
 const ZIP_MAGIC = [0x50, 0x4b];
 
-export type ImportResult = { itemsCreated: number; itemsReordered: number; forms: number; rasapsSet: number; units: number };
+export type ImportResult = {
+  itemsCreated: number;
+  itemsReordered: number;
+  companiesCreated: number;
+  soldiersCreated: number;
+  standInsCreated: number;
+  forms: number;
+  rasapsSet: number;
+  units: number;
+};
 
 /**
  * The one-time move from the spreadsheet. `preview` reads the file and says what would happen, without saving
@@ -27,18 +37,30 @@ export class QmImportService {
     private readonly forms: QmFormsService,
   ) {}
 
-  async preview(file: Buffer): Promise<{ plan: ImportPlan }> {
-    return { plan: await this.planOf(file) };
+  async preview(file: Buffer, options: PlanOptions): Promise<{ plan: ImportPlan }> {
+    return { plan: await this.planOf(file, options) };
   }
 
-  async commit(file: Buffer, actor: AuthUser): Promise<{ plan: ImportPlan; result: ImportResult }> {
-    const plan = await this.planOf(file);
+  async commit(file: Buffer, actor: AuthUser, options: PlanOptions): Promise<{ plan: ImportPlan; result: ImportResult }> {
+    const plan = await this.planOf(file, options);
     if (plan.problems.some((p) => p.level === 'blocking')) {
       throw new ConflictException({ message: 'יש בעיות שחוסמות את הייבוא. תקנו אותן ונסו שוב', plan });
     }
 
     const result = await this.prisma.$transaction(
       async (tx): Promise<ImportResult> => {
+        // Companies the file names that the app lacks come first: a stand-in רס"פ below belongs to one.
+        const companyCode = new Map<string, string>();
+        const lastCompany = await tx.company.aggregate({ _max: { sortOrder: true } });
+        let nextOrder = (lastCompany._max.sortOrder ?? -1) + 1;
+        for (const c of plan.newCompanies) {
+          // The code is invisible to people and never reused, as when a company is made on its own screen.
+          const code = `c_${randomBytes(4).toString('hex')}`;
+          await tx.company.create({ data: { code, name: c.name, sortOrder: nextOrder++ } });
+          companyCode.set(`new:${c.key}`, code);
+        }
+        const realCompany = (token: string): string => companyCode.get(token) ?? token;
+
         const itemId = new Map<string, string>();
         let itemsCreated = 0;
         let itemsReordered = 0;
@@ -71,26 +93,52 @@ export class QmImportService {
           }
         }
 
+        // Stand-in רס"פים, made so a block's equipment has a holder; marked so they are found and renamed afterwards.
+        const createdSoldier = new Map<string, string>();
+        let soldiersCreated = 0;
+        let standInsCreated = 0;
+        for (const s of plan.soldiers) {
+          if (!s.create || !s.key || s.status !== 'import') continue;
+          const made = await tx.soldier.create({
+            data: {
+              firstName: s.create.firstName,
+              lastName: s.create.lastName,
+              company: realCompany(s.create.company),
+              ...(s.create.personalNumber ? { personalNumber: s.create.personalNumber } : {}),
+              ...(s.create.phone ? { phone: s.create.phone } : {}),
+              notes:
+                s.create.kind === 'standIn'
+                  ? 'נוצר בייבוא האפסנאות כרס"פ זמני: יש לעדכן את השם לשם האמיתי במסך חיילים'
+                  : 'נוצר בייבוא האפסנאות מהקובץ, לפי השם, המספר האישי והטלפון שבו',
+            },
+          });
+          createdSoldier.set(s.key, made.id);
+          soldiersCreated += 1;
+          if (s.create.kind === 'standIn') standInsCreated += 1;
+        }
+
         let formsWritten = 0;
         let units = 0;
         for (const s of plan.soldiers) {
-          if (s.status !== 'import' || !s.soldierId || s.lines.length === 0) continue;
+          const soldierId = s.soldierId ?? (s.key ? createdSoldier.get(s.key) : undefined);
+          if (s.status !== 'import' || !soldierId || s.lines.length === 0) continue;
           const lines = s.lines.flatMap((l) => {
             const id = itemId.get(l.item);
             return id ? [{ itemId: id, quantity: l.quantity, ...(l.note ? { lineNotes: l.note } : {}) }] : [];
           });
-          await this.forms.openingBalance(tx, { soldierId: s.soldierId, lines, actor });
+          await this.forms.openingBalance(tx, { soldierId, lines, actor });
           formsWritten += 1;
           units += lines.reduce((sum, l) => sum + l.quantity, 0);
         }
 
         let rasapsSet = 0;
         for (const r of plan.rasaps) {
-          if (!r.willSet || !r.soldierId) continue;
-          await tx.qmCompanyRasap.create({ data: { company: r.company, soldierId: r.soldierId } });
+          const soldierId = r.soldierId ?? (r.soldierKey ? createdSoldier.get(r.soldierKey) : undefined);
+          if (!r.willSet || !soldierId) continue;
+          await tx.qmCompanyRasap.create({ data: { company: realCompany(r.company), soldierId } });
           rasapsSet += 1;
         }
-        return { itemsCreated, itemsReordered, forms: formsWritten, rasapsSet, units };
+        return { itemsCreated, itemsReordered, companiesCreated: plan.newCompanies.length, soldiersCreated, standInsCreated, forms: formsWritten, rasapsSet, units };
       },
       // Hundreds of soldiers in one transaction: far past the default five seconds, and still all or nothing.
       { timeout: 180_000, maxWait: 15_000 },
@@ -98,7 +146,7 @@ export class QmImportService {
     return { plan, result };
   }
 
-  private async planOf(file: Buffer): Promise<ImportPlan> {
+  private async planOf(file: Buffer, options: PlanOptions): Promise<ImportPlan> {
     if (file.length < 4 || file[0] !== ZIP_MAGIC[0] || file[1] !== ZIP_MAGIC[1]) {
       throw new BadRequestException('הקובץ אינו קובץ אקסל (xlsx)');
     }
@@ -112,7 +160,7 @@ export class QmImportService {
     if (parsed.companyTabs.length === 0 && parsed.summary.length === 0 && parsed.rasapBlocks.length === 0) {
       throw new BadRequestException('לא נמצאו בקובץ טאבים מוכרים: מסכם, טאב לפלוגה (עם "שם החייל" ו"מ.א") או רספים');
     }
-    return planImport(parsed, await this.stateOf());
+    return planImport(parsed, await this.stateOf(), options);
   }
 
   private async stateOf(): Promise<ImportState> {

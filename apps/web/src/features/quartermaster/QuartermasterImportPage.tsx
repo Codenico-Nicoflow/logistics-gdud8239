@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQmImportCommitMutation, useQmImportPreviewMutation, useQmResetMutation, useQmResetPreviewQuery } from '../../lib/api';
-import { apiErrorMessage, Button, Modal, Panel, Tag, TextField } from '../../components/ui';
+import { apiErrorMessage, Button, Checkbox, Modal, Panel, Tag, TextField } from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { addressOf } from '../../app/navConfig';
 import { he } from '../../i18n/he';
@@ -34,6 +34,9 @@ export function QuartermasterImportPage() {
   const [result, setResult] = useState<QmImportResult | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // On by default, and always shown: it decides whether the equipment of blocks the app cannot place is kept or left out.
+  const [createMissing, setCreateMissing] = useState(true);
+  const [createSoldiers, setCreateSoldiers] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [preview, previewing] = useQmImportPreviewMutation();
   const [commit, committing] = useQmImportCommitMutation();
@@ -64,7 +67,7 @@ export function QuartermasterImportPage() {
 
   async function check(): Promise<void> {
     if (!file) return;
-    const res = await preview(file);
+    const res = await preview({ file, createMissing, createSoldiers });
     if ('data' in res && res.data) setPlan(res.data.plan);
     else if ('error' in res) toast.error({ title: he.toast.failed, detail: apiErrorMessage(res.error) ?? undefined });
   }
@@ -72,7 +75,7 @@ export function QuartermasterImportPage() {
   async function doImport(): Promise<void> {
     if (!file) return;
     setConfirming(false);
-    const res = await commit(file);
+    const res = await commit({ file, createMissing, createSoldiers });
     if ('data' in res && res.data) {
       setResult(res.data.result);
       setPlan(null);
@@ -122,6 +125,27 @@ export function QuartermasterImportPage() {
               <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => choose(e.target.files?.[0])} />
             </label>
             {file && <p className="text-meta font-semibold">{t.chosen(file.name)}</p>}
+            <div className="rounded-ctl border border-rule bg-card px-3 py-2">
+              <Checkbox
+                checked={createMissing}
+                onChange={(v) => {
+                  setCreateMissing(v);
+                  // What was shown no longer matches what would happen.
+                  setPlan(null);
+                }}
+                label={t.createMissing}
+              />
+              <p className="ps-9 text-micro text-graphite">{t.createMissingHint}</p>
+              <Checkbox
+                checked={createSoldiers}
+                onChange={(v) => {
+                  setCreateSoldiers(v);
+                  setPlan(null);
+                }}
+                label={t.createSoldiers}
+              />
+              <p className="ps-9 text-micro text-graphite">{t.createSoldiersHint}</p>
+            </div>
             {problem && (
               <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
                 {problem}
@@ -160,7 +184,7 @@ export function QuartermasterImportPage() {
         <Modal onClose={() => setConfirming(false)} role="alertdialog" className="w-full max-w-sm">
           <div className="space-y-3 px-5 py-5">
             <h2 className="text-lead font-semibold">{t.confirmTitle}</h2>
-            <p className="text-meta text-ink-soft">{t.confirmBody(plan.totals.itemsNew, plan.totals.soldiersImport, plan.totals.units, plan.totals.itemsReordered)}</p>
+            <p className="text-meta text-ink-soft">{t.confirmBody(plan.totals.itemsNew, plan.totals.soldiersImport, plan.totals.units, plan.totals.itemsReordered, plan.totals.companiesCreated, plan.totals.standInsCreated, plan.totals.soldiersCreated - plan.totals.standInsCreated)}</p>
             <div className="flex gap-2 pt-1">
               <Button onClick={() => void doImport()}>{t.import}</Button>
               <Button variant="quiet" onClick={() => setConfirming(false)}>
@@ -177,7 +201,11 @@ export function QuartermasterImportPage() {
 function PlanView({ plan }: { plan: QmImportPlan }) {
   const { nameOf } = useCompanies();
   const [all, setAll] = useState(false);
+  const [allCreated, setAllCreated] = useState(false);
+  // A company the import would create has no name in the app yet: the sheet's own is shown.
+  const companyLabel = (code: string): string => (code.startsWith('new:') ? (plan.newCompanies.find((c) => `new:${c.key}` === code)?.name ?? code.slice(4)) : nameOf(code));
   const soldiers = plan.soldiers.filter((s) => s.status !== 'import' || s.lines.length > 0);
+  const creates = plan.soldiers.filter((s) => s.create);
   const shown = all ? soldiers : soldiers.slice(0, LISTED);
   const { totals } = plan;
   const statusTone = { import: 'field', 'has-equipment': 'neutral', unmatched: 'oxide' } as const;
@@ -188,6 +216,9 @@ function PlanView({ plan }: { plan: QmImportPlan }) {
         <Figure label={t.figures.itemsNew} value={totals.itemsNew} />
         <Figure label={t.figures.itemsExisting} value={totals.itemsExisting} />
         <Figure label={t.figures.reordered} value={totals.itemsReordered} />
+        {totals.companiesCreated > 0 && <Figure label={t.figures.newCompanies} value={totals.companiesCreated} />}
+        {totals.standInsCreated > 0 && <Figure label={t.figures.standIns} value={totals.standInsCreated} />}
+        {totals.soldiersCreated - totals.standInsCreated > 0 && <Figure label={t.figures.newSoldiers} value={totals.soldiersCreated - totals.standInsCreated} />}
         <Figure label={t.figures.soldiers} value={totals.soldiersImport} />
         <Figure label={t.figures.units} value={totals.units} />
         <Figure label={t.figures.skipped} value={totals.soldiersSkipped} tone={totals.soldiersSkipped > 0 ? 'brass' : undefined} />
@@ -210,6 +241,39 @@ function PlanView({ plan }: { plan: QmImportPlan }) {
           </ul>
         )}
       </Panel>
+
+      {(plan.newCompanies.length > 0 || creates.length > 0) && (
+        <Panel title={t.createsTitle}>
+          <p className="px-4 pt-3 text-meta text-ink-soft">{t.createsBody}</p>
+          <ul className="divide-y divide-rule">
+            {plan.newCompanies.map((c) => (
+              <li key={`c-${c.key}`} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                <span className="font-semibold">{c.name}</span>
+                <Tag tone="brass">{t.createsCompany}</Tag>
+              </li>
+            ))}
+            {(allCreated ? creates : creates.slice(0, LISTED)).map((s) => (
+              <li key={`s-${s.name}-${s.company}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                <div className="min-w-0">
+                  <div className="font-semibold">{s.name}</div>
+                  <div className="text-micro text-graphite">
+                    {companyLabel(s.company)}
+                    {s.create?.personalNumber ? ` · ${s.create.personalNumber}` : ''} · {s.lines.reduce((sum, l) => sum + l.quantity, 0)}
+                  </div>
+                </div>
+                <Tag tone="brass">{s.create?.kind === 'standIn' ? t.createsStandIn : t.createsSoldier}</Tag>
+              </li>
+            ))}
+          </ul>
+          {creates.length > LISTED && !allCreated && (
+            <div className="border-t border-rule px-4 py-2">
+              <Button variant="quiet" size="sm" onClick={() => setAllCreated(true)}>
+                {t.createsMore(creates.length - LISTED)}
+              </Button>
+            </div>
+          )}
+        </Panel>
+      )}
 
       {plan.rasaps.length > 0 && (
         <Panel title={t.rasapsTitle}>
@@ -234,7 +298,7 @@ function PlanView({ plan }: { plan: QmImportPlan }) {
               <div className="min-w-0">
                 <div className="font-semibold">{s.name}</div>
                 <div className="text-micro text-graphite">
-                  {nameOf(s.company)} · {s.lines.map((l) => `${l.item} ×${l.quantity}`).join(', ')}
+                  {companyLabel(s.company)} · {s.lines.map((l) => `${l.item} ×${l.quantity}`).join(', ')}
                 </div>
               </div>
               <Tag tone={statusTone[s.status]}>{t.status[s.status]}</Tag>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planImport, type ImportState } from './plan-import';
+import { planImport, TEMP_RASAP_LAST, type ImportState } from './plan-import';
 import type { ParsedWorkbook } from './parse-workbook';
 
 const soldier = (id: string, firstName: string, lastName: string, personalNumber: string | null, company = 'A', hasForm = false) => ({ id, firstName, lastName, personalNumber, company, hasForm });
@@ -17,6 +17,7 @@ const row = (name: string, personalNumber: string | null, lines: [string, number
   row: rowNo,
   name,
   personalNumber,
+  phone: null as string | null,
   lines: lines.map(([item, quantity]) => ({ item, quantity, note: null })),
 });
 
@@ -31,7 +32,7 @@ const parsed = (over: Partial<ParsedWorkbook> = {}): ParsedWorkbook => ({
 describe('soldiers', () => {
   it('imports a soldier found by personal number, and leaves out one who has nothing on his row', () => {
     const plan = planImport(parsed(), state());
-    expect(plan.soldiers).toEqual([{ company: 'A', name: 'דנה כהן', soldierId: 's1', status: 'import', lines: [{ item: 'ווסט', quantity: 2, note: null }] }]);
+    expect(plan.soldiers).toEqual([{ company: 'A', name: 'דנה כהן', soldierId: 's1', create: null, key: null, status: 'import', lines: [{ item: 'ווסט', quantity: 2, note: null }] }]);
     expect(plan.totals).toMatchObject({ soldiersImport: 1, units: 2 });
   });
 
@@ -167,7 +168,7 @@ describe('the רס"פים', () => {
 
   it('adds his unit equipment to his own list and names him the company’s רס"פ', () => {
     const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', 'אלון חגי')] }), state());
-    expect(plan.rasaps).toEqual([{ company: 'A', name: 'אלון חגי', soldierId: 's3', willSet: true }]);
+    expect(plan.rasaps).toEqual([{ company: 'A', name: 'אלון חגי', soldierId: 's3', soldierKey: null, willSet: true }]);
     expect(plan.soldiers.find((s) => s.soldierId === 's3')?.lines).toEqual([{ item: 'שולחן', quantity: 3, note: 'נלקח על ידי הסמל' }]);
   });
 
@@ -225,7 +226,124 @@ describe('the רס"פים', () => {
 
   it('skips a block with equipment but no name, and a company the app does not have', () => {
     const plan = planImport(parsed({ rasapBlocks: [block('רפואה', null), block('פלוגה ז', 'מישהו')] }), state());
-    expect(plan.rasaps).toEqual([{ company: 'MED', name: null, soldierId: null, willSet: false }]);
+    expect(plan.rasaps).toEqual([{ company: 'MED', name: null, soldierId: null, soldierKey: null, willSet: false }]);
     expect(plan.problems.filter((p) => p.level === 'warning').length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('creating what the file needs and the app lacks', () => {
+  const block = (company: string, names: string[], lines: [string, number][] = [['שולחן', 3]]) => ({
+    sheet: 'רספים',
+    title: `${company} · ${names.join(', ')}`,
+    company,
+    rasapNames: names,
+    lines: lines.map(([item, quantity]) => ({ item, quantity, note: null })),
+  });
+  const create = { createMissing: true };
+
+  it('does nothing of the kind unless asked: the block is left out and said so', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', ['סלאח'])] }), state());
+    expect(plan.newCompanies).toEqual([]);
+    expect(plan.soldiers.some((s) => s.create)).toBe(false);
+    expect(plan.totals).toMatchObject({ companiesCreated: 0, soldiersCreated: 0 });
+  });
+
+  it('makes a stand-in רס"פ, named as the sheet names him, for a name that matches no soldier', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', ['סלאח'])] }), state(), create);
+    const made = plan.soldiers.find((s) => s.create);
+    expect(made?.create).toEqual({ company: 'A', firstName: 'סלאח', lastName: TEMP_RASAP_LAST, kind: 'standIn' });
+    expect(made?.lines).toEqual([{ item: 'שולחן', quantity: 3, note: null }]);
+    expect(plan.rasaps).toEqual([{ company: 'A', name: 'סלאח', soldierId: null, soldierKey: made?.key, willSet: true }]);
+    expect(plan.totals).toMatchObject({ soldiersCreated: 1, soldiersImport: 2 });
+  });
+
+  it('makes one for a first name that fits several soldiers too, rather than guessing which', () => {
+    const twins = state({ soldiers: [soldier('a', 'מעיין', 'לוי', '1'), soldier('b', 'מעיין', 'שמיר', '2')] });
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', ['מעיין'])] }), twins, create);
+    expect(plan.soldiers.find((s) => s.create)?.create).toMatchObject({ firstName: 'מעיין', lastName: TEMP_RASAP_LAST });
+    expect(plan.soldiers.find((s) => s.soldierId === 'a' || s.soldierId === 'b')).toBeUndefined();
+  });
+
+  it('makes one for a block that names nobody, called רס"פ and the company, so a company-level ledger has a holder', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('רפואה', [], [['צר"פ', 34]])] }), state(), create);
+    expect(plan.soldiers.find((s) => s.create)?.create).toEqual({ company: 'MED', firstName: 'רס"פ', lastName: 'רפואה', kind: 'standIn' });
+    expect(plan.totals.soldiersCreated).toBe(1);
+  });
+
+  it('creates a company the file names that the app does not have, and puts the block in it', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('רבנות', ['אפרים'])] }), state(), create);
+    expect(plan.newCompanies).toEqual([{ key: 'רבנות', name: 'רבנות' }]);
+    expect(plan.soldiers.find((s) => s.create)?.create).toEqual({ company: 'new:רבנות', firstName: 'אפרים', lastName: TEMP_RASAP_LAST, kind: 'standIn' });
+    expect(plan.problems.some((p) => p.text.includes('רבנות'))).toBe(false);
+    expect(plan.totals).toMatchObject({ companiesCreated: 1, soldiersCreated: 1 });
+  });
+
+  it('reuses a stand-in an earlier import made, never making a second one', () => {
+    const had = state({ soldiers: [...state().soldiers, soldier('t1', 'סלאח', TEMP_RASAP_LAST, null, 'A', true)] });
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', ['סלאח'])] }), had, create);
+    expect(plan.soldiers.some((s) => s.create)).toBe(false);
+    expect(plan.rasaps).toEqual([{ company: 'A', name: 'סלאח', soldierId: 't1', soldierKey: null, willSet: true }]);
+    expect(plan.soldiers.find((s) => s.soldierId === 't1')?.status).toBe('has-equipment');
+  });
+
+  it('still finds a real soldier by name and creates nobody for him', () => {
+    const plan = planImport(parsed({ rasapBlocks: [block('פלוגה א', ['אלון חגי'])] }), state(), create);
+    expect(plan.soldiers.some((s) => s.create)).toBe(false);
+    expect(plan.rasaps[0]).toMatchObject({ soldierId: 's3', willSet: true });
+  });
+
+  it('does not create a company for a company TAB: soldiers are found by their number, and a missing tab still blocks', () => {
+    const p = parsed({ companyTabs: [{ sheet: 'פלוגה ד', columns: [], soldiers: [] }] });
+    const plan = planImport(p, state(), create);
+    expect(plan.newCompanies).toEqual([]);
+    expect(plan.problems.some((x) => x.level === 'blocking')).toBe(true);
+  });
+
+  it('holds the whole block’s equipment in the totals, where leaving it out kept it out', () => {
+    const blocks = [block('פלוגה א', ['סלאח'], [['שולחן', 3], ['ווסט', 2]])];
+    const without = planImport(parsed({ rasapBlocks: blocks }), state());
+    const withMade = planImport(parsed({ rasapBlocks: blocks }), state(), create);
+    expect(withMade.totals.units - without.totals.units).toBe(5);
+  });
+});
+
+describe('creating the soldiers of a company tab who are not in the app', () => {
+  const tab = (rows: ReturnType<typeof row>[]) => parsed({ companyTabs: [{ sheet: 'פלוגה א', columns: ['ווסט'], soldiers: rows }] });
+  const stranger = { ...row('שלמה אברמס', '8501006', [['ווסט', 2]]), phone: '052-1' };
+  const both = { createMissing: true, createSoldiers: true };
+
+  it('leaves him out, and reports him, unless asked', () => {
+    const plan = planImport(tab([stranger]), state(), { createMissing: true });
+    expect(plan.soldiers[0]).toMatchObject({ status: 'unmatched', create: null });
+    expect(plan.totals).toMatchObject({ soldiersCreated: 0, soldiersUnmatched: 1 });
+  });
+
+  it('makes him from the sheet’s name, number and phone, in his company', () => {
+    const plan = planImport(tab([stranger]), state(), both);
+    expect(plan.soldiers[0]?.create).toEqual({ company: 'A', firstName: 'שלמה', lastName: 'אברמס', personalNumber: '8501006', phone: '052-1', kind: 'soldier' });
+    expect(plan.soldiers[0]).toMatchObject({ status: 'import', soldierId: null });
+    expect(plan.totals).toMatchObject({ soldiersCreated: 1, standInsCreated: 0, soldiersUnmatched: 0, units: 2 });
+  });
+
+  it('puts everything after the first word into the last name, and a single word in both', () => {
+    const plan = planImport(tab([{ ...row('איתי דה רוס', '9', [['ווסט', 1]]), phone: null }, { ...row('מדונה', null, [['ווסט', 1]]), phone: null }]), state(), both);
+    expect(plan.soldiers.map((x) => x.create && [x.create.firstName, x.create.lastName])).toEqual([['איתי', 'דה רוס'], ['מדונה', 'מדונה']]);
+  });
+
+  it('makes nobody for a soldier the app has, nor for one with nothing on his row', () => {
+    const plan = planImport(tab([row('דנה כהן', '111', [['ווסט', 1]]), row('אין ציוד', '555', [])]), state(), both);
+    expect(plan.soldiers.some((x) => x.create)).toBe(false);
+  });
+
+  it('merges a soldier who is on the sheet twice, by his number', () => {
+    const plan = planImport(tab([stranger, { ...stranger, row: 9 }]), state(), both);
+    expect(plan.soldiers.filter((x) => x.create)).toHaveLength(1);
+    expect(plan.soldiers.find((x) => x.create)?.lines).toEqual([{ item: 'ווסט', quantity: 4, note: null }]);
+  });
+
+  it('counts the stand-ins and the soldiers apart', () => {
+    const blocks = [{ sheet: 'רספים', title: 'פלוגה א · רס״פ סלאח', company: 'פלוגה א', rasapNames: ['סלאח'], lines: [{ item: 'שולחן', quantity: 3, note: null }] }];
+    const plan = planImport({ ...tab([stranger]), rasapBlocks: blocks }, state(), both);
+    expect(plan.totals).toMatchObject({ soldiersCreated: 2, standInsCreated: 1 });
   });
 });
