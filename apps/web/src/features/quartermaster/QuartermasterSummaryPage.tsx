@@ -134,7 +134,7 @@ function CountView() {
                     <div className="min-w-0">
                       <div className="text-body font-semibold">{row.name}</div>
                       <div className="mt-0.5 text-micro text-graphite tabular-nums">
-                        {t.stock} {row.stockQty} · {t.held} {row.heldQty} · {t.shelf} {row.availableQty}
+                        {t.stock} {row.stockQty} · {t.held} {row.heldQty}
                       </div>
                       <div className="mt-0.5">{lastOf(row)}</div>
                     </div>
@@ -169,7 +169,6 @@ function CountView() {
                         </th>
                       ))}
                       <th className="th-glass px-2 py-2.5 text-center text-meta font-semibold text-ink-soft">{t.held}</th>
-                      <th className="th-glass px-2 py-2.5 text-center text-meta font-semibold text-ink-soft">{t.shelf}</th>
                       <th className="th-glass px-2 py-2.5 text-center text-meta font-semibold text-ink-soft">{t.counted}</th>
                       <th className="th-glass px-2 py-2.5 text-center text-meta font-semibold text-ink-soft">{t.gap}</th>
                       <th className="th-glass min-w-40 px-2 py-2.5 text-start text-meta font-semibold text-ink-soft">{t.note}</th>
@@ -187,7 +186,6 @@ function CountView() {
                           </td>
                         ))}
                         <td className="border-b border-rule px-2 py-2 text-center font-semibold tabular-nums">{row.heldQty}</td>
-                        <td className="border-b border-rule px-2 py-2 text-center font-semibold tabular-nums">{row.availableQty}</td>
                         <td className="border-b border-rule px-2 py-2 text-center">{input(row)}</td>
                         <td className="border-b border-rule px-2 py-2 text-center">{gapOfRow(row)}</td>
                         <td className="border-b border-rule px-2 py-2">
@@ -287,7 +285,7 @@ function CountDialog({ id, onClose }: { id: string; onClose: () => void }) {
                   <GapChip gap={l.gap} />
                 </div>
                 <div className="text-micro text-graphite tabular-nums">
-                  {t.counted} {l.counted} · {t.history.books}: {t.stock} {l.stockSnapshot}, {t.held} {l.heldSnapshot}
+                  {t.counted} {l.counted} · {t.stock} {l.stockSnapshot}, {t.held} {l.heldSnapshot}
                 </div>
                 {l.note && <div className="text-meta text-ink-soft">{l.note}</div>}
               </li>

@@ -5,8 +5,8 @@ The spreadsheet's מסכם tab and its history, as one screen. Builds on `docs/f
 
 ## The summary
 
-Per item: מצבה, what each company holds (soldiers and its רס"פ), the total held, what should be on the shelf according to
-the books (`מצבה − held`), and the last count with its date. An item that is switched off and has nothing left anywhere is
+Per item: מצבה, what each company holds (soldiers and its רס"פ), the total held, and the last count with its date. (The
+sheet's "on the shelf according to the books" figure is not shown; the gap below still uses it.) An item that is switched off and has nothing left anywhere is
 history only, so it is left out.
 
 ## Counting
