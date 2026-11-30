@@ -73,9 +73,20 @@ describe('the catalog', () => {
   it('creates every item the file names, with מצבה from the summary, and marks the grid columns', () => {
     const plan = planImport(parsed(), state());
     expect(plan.items).toEqual([
-      { name: 'ווסט', stock: 10, isNew: true, showInGrid: true, existingId: null },
-      { name: 'שולחן', stock: 0, isNew: true, showInGrid: false, existingId: null },
+      { name: 'ווסט', stock: 10, isNew: true, showInGrid: true, existingId: null, sortOrder: 10 },
+      { name: 'שולחן', stock: 0, isNew: true, showInGrid: false, existingId: null, sortOrder: 20 },
     ]);
+  });
+
+  it('keeps the order the file has, not alphabetical: the summary first, then what only a tab or the רס"פים list', () => {
+    const p = parsed({
+      summary: [{ name: 'תיק', stock: 5 }, { name: 'אפוד', stock: 5 }, { name: 'מייחם', stock: null }],
+      companyTabs: [{ sheet: 'פלוגה א', columns: ['קסדה', 'אפוד', 'בגד'], soldiers: [] }],
+      rasapBlocks: [{ sheet: 'רספים', title: 'פלוגה א · רס״פ אלון חגי', company: 'פלוגה א', rasapNames: ['אלון חגי'], lines: [{ item: 'דלי', quantity: 1, note: null }, { item: 'מייחם', quantity: 1, note: null }] }],
+    });
+    const items = planImport(p, state()).items;
+    expect(items.map((i) => i.name)).toEqual(['תיק', 'אפוד', 'מייחם', 'קסדה', 'בגד', 'דלי']);
+    expect(items.map((i) => i.sortOrder)).toEqual([10, 20, 30, 40, 50, 60]);
   });
 
   it('raises a new item’s מצבה to what the file hands out when the sheet’s figure is lower, and warns', () => {

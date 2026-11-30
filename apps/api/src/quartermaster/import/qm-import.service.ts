@@ -44,9 +44,11 @@ export class QmImportService {
         for (const item of plan.items) {
           if (item.existingId) {
             itemId.set(item.name, item.existingId);
+            // Only the place in the list: an existing item's stock and settings are never touched by the import.
+            await tx.qmItem.update({ where: { id: item.existingId }, data: { sortOrder: item.sortOrder } });
             continue;
           }
-          const created = await tx.qmItem.create({ data: { name: item.name, showInGrid: item.showInGrid } });
+          const created = await tx.qmItem.create({ data: { name: item.name, showInGrid: item.showInGrid, sortOrder: item.sortOrder } });
           itemId.set(item.name, created.id);
           itemsCreated += 1;
           if (item.stock > 0) {

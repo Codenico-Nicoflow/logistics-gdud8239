@@ -19,6 +19,8 @@ export type PlannedItem = {
   isNew: boolean;
   showInGrid: boolean;
   existingId: string | null;
+  /** Its place in the file: the summary's rows in order, then what only a company tab or the רס"פים list. Counting follows it. */
+  sortOrder: number;
 };
 
 export type PlannedLine = { item: string; quantity: number; note: string | null };
@@ -176,7 +178,9 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
   for (const s of soldiers) if (s.status === 'import') for (const l of s.lines) importedHeld.set(l.item, (importedHeld.get(l.item) ?? 0) + l.quantity);
 
   const items: PlannedItem[] = [];
-  for (const name of [...names].sort((a, b) => a.localeCompare(b, 'he'))) {
+  // In the order the file has them, not alphabetical: whoever counts the shelf walks it in that order.
+  for (const [position, name] of [...names].entries()) {
+    const sortOrder = (position + 1) * 10;
     const existing = state.items.get(name);
     const held = importedHeld.get(name) ?? 0;
     if (existing) {
@@ -184,12 +188,12 @@ export function planImport(parsed: ParsedWorkbook, state: ImportState): ImportPl
       if (held > available) {
         block(`"${name}": הקובץ מנפק ${held} אך באפליקציה פנויים ${Math.max(available, 0)} (מצבה ${existing.stockQty}, מנופק ${existing.heldQty}). קולטים את ההפרש בקטלוג ומייבאים שוב`);
       }
-      items.push({ name, stock: existing.stockQty, isNew: false, showInGrid: inGrid.has(name), existingId: existing.id });
+      items.push({ name, stock: existing.stockQty, isNew: false, showInGrid: inGrid.has(name), existingId: existing.id, sortOrder });
       continue;
     }
     const fromSheet = sheetStock.get(name) ?? null;
     if (fromSheet !== null && fromSheet < held) warn(`"${name}": מצבה בקובץ (${fromSheet}) נמוכה ממה שמנופק בו (${held}). המצבה הוגדרה ${held}`);
-    items.push({ name, stock: Math.max(fromSheet ?? 0, held), isNew: true, showInGrid: inGrid.has(name), existingId: null });
+    items.push({ name, stock: Math.max(fromSheet ?? 0, held), isNew: true, showInGrid: inGrid.has(name), existingId: null, sortOrder });
   }
 
   // ---- what the person should know before saying yes

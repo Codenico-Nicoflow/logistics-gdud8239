@@ -49,11 +49,15 @@ export class QuartermasterService {
     if (!name) throw new BadRequestException('נדרש שם לפריט');
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // A new item goes to the end of the list: the order is the one the shelf is counted in, and a new item at the
+        // top (sort order 0) would sit in front of everything imported in the file's order.
+        const { _max } = await tx.qmItem.aggregate({ _max: { sortOrder: true } });
         const item = await tx.qmItem.create({
           data: {
             name,
             unitOfMeasure: dto.unitOfMeasure?.trim() || undefined,
             showInGrid: dto.showInGrid,
+            sortOrder: (_max.sortOrder ?? 0) + 10,
           },
         });
         if (dto.openingQty && dto.openingQty > 0) {
