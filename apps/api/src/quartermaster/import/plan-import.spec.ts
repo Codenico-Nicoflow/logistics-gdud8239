@@ -5,7 +5,7 @@ import type { ParsedWorkbook } from './parse-workbook';
 const soldier = (id: string, firstName: string, lastName: string, personalNumber: string | null, company = 'A', hasForm = false) => ({ id, firstName, lastName, personalNumber, company, hasForm });
 
 const state = (over: Partial<ImportState> = {}): ImportState => ({
-  companies: new Map([['פלוגה א', 'A'], ['רפואה', 'MED']]),
+  companies: [{ name: 'פלוגה א', code: 'A' }, { name: 'רפואה', code: 'MED' }],
   items: new Map(),
   soldiers: [soldier('s1', 'דנה', 'כהן', '111'), soldier('s2', 'רון', 'לוי', '222'), soldier('s3', 'אלון', 'חגי', '333')],
   rasaps: new Map(),
@@ -69,6 +69,39 @@ describe('soldiers', () => {
   });
 });
 
+describe('companies', () => {
+  it('treats a tab called `פלוגה א` and a company called `א` as the same one', () => {
+    const plan = planImport(parsed(), state({ companies: [{ name: 'א', code: 'A' }] }));
+    expect(plan.soldiers[0]).toMatchObject({ company: 'A', soldierId: 's1', status: 'import' });
+    expect(plan.problems.filter((p) => p.level === 'blocking')).toEqual([]);
+  });
+
+  it('matches the other way round too, and a company with no פלוגה in its name as is', () => {
+    const p = parsed({ companyTabs: [{ sheet: 'מסייעת', columns: ['ווסט'], soldiers: [row('דנה כהן', '111', [['ווסט', 1]])] }] });
+    expect(planImport(p, state({ companies: [{ name: 'פלוגה מסייעת', code: 'A' }] })).soldiers[0]?.soldierId).toBe('s1');
+    expect(planImport(p, state({ companies: [{ name: 'מסייעת', code: 'A' }] })).soldiers[0]?.soldierId).toBe('s1');
+  });
+
+  it('lists the companies the app does have when a tab matches none, so the mismatch can be seen', () => {
+    const p = parsed({ companyTabs: [{ sheet: 'פלוגה ד', columns: [], soldiers: [] }] });
+    const blocking = planImport(p, state({ companies: [{ name: 'א', code: 'A' }, { name: 'ב', code: 'B' }] })).problems.find((x) => x.level === 'blocking');
+    expect(blocking?.text).toContain('פלוגה ד');
+    expect(blocking?.text).toContain('א, ב');
+  });
+
+  it('blocks too when two companies in the app have exactly the same name, as a duplicated מפקדה does', () => {
+    const plan = planImport(parsed(), state({ companies: [{ name: 'פלוגה א', code: 'A' }, { name: 'פלוגה א', code: 'A2' }] }));
+    expect(plan.problems.find((x) => x.level === 'blocking')?.text).toContain('2 פלוגות');
+  });
+
+  it('blocks, and says why, when two companies in the app read the same, since the name cannot tell them apart', () => {
+    const plan = planImport(parsed(), state({ companies: [{ name: 'פלוגה א', code: 'A' }, { name: 'א', code: 'A2' }] }));
+    const blocking = plan.problems.find((x) => x.level === 'blocking');
+    expect(blocking?.text).toContain('2 פלוגות');
+    expect(plan.soldiers).toEqual([]);
+  });
+});
+
 describe('the catalog', () => {
   it('creates every item the file names, with מצבה from the summary, and marks the grid columns', () => {
     const plan = planImport(parsed(), state());
@@ -119,6 +152,14 @@ describe('the רס"פים', () => {
 
   it('finds him by first name when only one soldier of the company has it', () => {
     expect(planImport(parsed({ rasapBlocks: [block('פלוגה א', 'אלון')] }), state()).rasaps[0]?.soldierId).toBe('s3');
+  });
+
+  it('says who the candidates are when a first name fits several soldiers, so the file can name him in full', () => {
+    const twins = state({ soldiers: [soldier('a', 'מעיין', 'לוי', '1'), soldier('b', 'מעיין', 'שמיר', '2')] });
+    const warning = planImport(parsed({ rasapBlocks: [block('פלוגה א', 'מעיין')] }), twins).problems.find((x) => x.text.includes('מעיין'));
+    expect(warning?.text).toContain('מעיין לוי');
+    expect(warning?.text).toContain('מעיין שמיר');
+    expect(warning?.text).toContain('השם המלא');
   });
 
   it('warns and skips his equipment when he cannot be found, or the name is ambiguous', () => {

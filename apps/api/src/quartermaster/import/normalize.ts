@@ -10,6 +10,14 @@ export function normalizeName(raw: string): string {
     .trim();
 }
 
+/**
+ * A company as the sheet and the app both name it. The sheet's tabs say `פלוגה א`, a battalion's own company may be
+ * called just `א`: both are the same company, so the leading `פלוגה` is not part of what identifies it.
+ */
+export function companyKey(raw: string): string {
+  return normalizeName(raw).replace(/^פלוגה\s+/, '');
+}
+
 /** The digits of a personal number, or null when nothing usable is there. */
 export function normalizePersonalNumber(raw: string | null | undefined): string | null {
   const digits = (raw ?? '').replace(/\D/g, '');

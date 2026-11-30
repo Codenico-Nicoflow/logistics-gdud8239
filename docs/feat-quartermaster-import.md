@@ -36,6 +36,12 @@ One plan feeds both the preview and the commit, and it only ever adds:
   comma, slash, plus or ampersand, or a `רס״פ` after each `·`. The block is one ledger for the company, so its equipment
   joins the list of the **first one found** (with a warning that it can be divided on a form). A name that cannot be found is
   reported; if none can, the block's equipment is not imported.
+- **Company names**: a tab or block is matched to a company by name with a leading `פלוגה` ignored, so the sheet's
+  `פלוגה א` and the app's `א` are the same company (the first real file stopped here: every tab was held back). Two
+  companies in the app that read the same are both seen and block the import with that said, since the name cannot tell
+  them apart; a tab that matches none lists the companies the app does have.
+- **A רס"פ named by first name only** that fits several soldiers of the company is not guessed: the warning lists them
+  (`מעיין לוי, מעיין שמיר`) so the file can name him in full.
 - **Blocking**: a tab whose company the app does not have, or an existing item whose shelf cannot cover what the file hands
   out. Nothing is saved while anything blocks.
 
