@@ -443,6 +443,9 @@ export type QmLogRow = {
   formKind: QmFormKind | null;
 };
 
+/** What a reset of אפסנאות would erase, or did erase. */
+export type QmResetCounts = { items: number; forms: number; movements: number; counts: number; holdings: number; rasaps: number };
+
 export type QmFormSummary = Omit<QmForm, 'lines'> & { _count: { lines: number } };
 
 export type QmMovementKind = 'OPENING' | 'INTAKE' | 'WRITE_OFF' | 'ISSUE' | 'RETURN';

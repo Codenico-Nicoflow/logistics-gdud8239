@@ -165,3 +165,67 @@ describe('confirming', () => {
     expect(screen.queryByRole('button', { name: t.check })).toBeNull();
   });
 });
+
+describe('starting over', () => {
+  const COUNTS = { items: 12, forms: 40, movements: 90, counts: 2, holdings: 35, rasaps: 3 };
+  const open = async (extra: Parameters<typeof respond>[0] = {}): Promise<void> => {
+    show({ '/api/quartermaster/reset': ({ method }) => (method === 'GET' ? { status: 200, body: COUNTS } : { status: 201, body: { items: 12 } }), ...extra });
+    // The button stays off until the counts are in, so a click before that would do nothing.
+    await screen.findByText(`${t.startOver.counts.forms} 40`);
+    fireEvent.click(screen.getByRole('button', { name: t.startOver.action }));
+  };
+
+  it('shows exactly what would be erased, before anything is asked', async () => {
+    show({ '/api/quartermaster/reset': { status: 200, body: COUNTS } });
+    expect(await screen.findByText(`${t.startOver.counts.forms} 40`)).toBeTruthy();
+    expect(screen.getByText(`${t.startOver.counts.items} 12`)).toBeTruthy();
+    expect((screen.getByRole('button', { name: t.startOver.action }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('says so, and offers nothing to erase, when there is nothing', async () => {
+    show({ '/api/quartermaster/reset': { status: 200, body: { items: 0, forms: 0, movements: 0, counts: 0, holdings: 0, rasaps: 0 } } });
+    expect(await screen.findByText(t.startOver.empty)).toBeTruthy();
+    expect((screen.getByRole('button', { name: t.startOver.action }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('asks for the word to be typed, and keeps the button off until it is exactly right', async () => {
+    await open();
+    const dialog = await screen.findByRole('alertdialog');
+    const go = within(dialog).getByRole('button', { name: t.startOver.confirmAction }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    const field = within(dialog).getByLabelText(new RegExp(t.startOver.phrase));
+    fireEvent.change(field, { target: { value: 'מחק' } });
+    expect(go.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: t.startOver.phrase } });
+    expect(go.disabled).toBe(false);
+    expect(within(dialog).getByText(t.startOver.confirmBody)).toBeTruthy();
+  });
+
+  it('can be called off without erasing anything', async () => {
+    await open();
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: he.common.cancel }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('erases once confirmed, sends the typed word, and leaves the page ready for a new file', async () => {
+    await open();
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.change(within(dialog).getByLabelText(new RegExp(t.startOver.phrase)), { target: { value: t.startOver.phrase } });
+    fireEvent.click(within(dialog).getByRole('button', { name: t.startOver.confirmAction }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ confirm: t.startOver.phrase });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByRole('button', { name: t.check })).toBeTruthy();
+  });
+
+  it('says what the server refused and keeps the dialog open', async () => {
+    await open({ 'POST /api/quartermaster/reset': { status: 400, body: { message: 'כדי לאפס יש להקליד: מחק הכל' } } });
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.change(within(dialog).getByLabelText(new RegExp(t.startOver.phrase)), { target: { value: t.startOver.phrase } });
+    fireEvent.click(within(dialog).getByRole('button', { name: t.startOver.confirmAction }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+  });
+});

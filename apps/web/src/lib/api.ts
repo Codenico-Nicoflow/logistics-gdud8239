@@ -23,6 +23,7 @@ import type {
   QmImportPlan,
   QmImportResult,
   QmRasapCompany,
+  QmResetCounts,
   QmSummary,
   QmItem,
   QmLogRow,
@@ -616,6 +617,14 @@ export const api = createApi({
       query: (file) => ({ url: '/quartermaster/import?commit=true', method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
       invalidatesTags: ['Qm'],
     }),
+    qmResetPreview: build.query<QmResetCounts, void>({
+      query: () => '/quartermaster/reset',
+      providesTags: ['Qm'],
+    }),
+    qmReset: build.mutation<Record<string, number>, { confirm: string }>({
+      query: (body) => ({ url: '/quartermaster/reset', method: 'POST', body }),
+      invalidatesTags: ['Qm'],
+    }),
     qmGrid: build.query<QmGrid, string>({
       query: (company) => `/quartermaster/grid?company=${encodeURIComponent(company)}`,
       providesTags: ['Qm'],
@@ -1050,6 +1059,8 @@ export const {
   useQmFormsQuery,
   useQmGridQuery,
   useQmImportPreviewMutation,
+  useQmResetPreviewQuery,
+  useQmResetMutation,
   useQmImportCommitMutation,
   useQmSummaryQuery,
   useQmLogQuery,
