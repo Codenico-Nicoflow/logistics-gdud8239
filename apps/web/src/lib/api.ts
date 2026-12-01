@@ -311,6 +311,10 @@ export const api = createApi({
       query: ({ id, ...body }) => ({ url: `/ifsun/${id}/credit`, method: 'POST', body }),
       invalidatesTags: ['Ifsun', 'Signatures', 'Reports', 'Movements', 'Mesakem', 'Soldiers', 'Items'],
     }),
+    issueFormsCompanySummary: build.query<{ soldiers: number; forms: number; withoutForm: number }, string>({
+      query: (company) => `/issue-forms/company-print/summary?company=${encodeURIComponent(company)}`,
+      providesTags: ['Signatures'],
+    }),
     returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string }>({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
       invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
@@ -1004,6 +1008,7 @@ export const {
   useSignatureHoldersQuery,
   useIssueItemMutation,
   useReturnItemMutation,
+  useIssueFormsCompanySummaryQuery,
   useIfsunQuery,
   useIfsunRecordQuery,
   useStoreItemMutation,

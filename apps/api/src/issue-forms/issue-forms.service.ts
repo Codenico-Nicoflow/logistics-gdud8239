@@ -607,6 +607,30 @@ export class IssueFormsService {
   }
 
   /**
+   * The latest signed 1008 of every soldier of a company who holds something now, in name order: the stack the paper
+   * flow keeps per company. A soldier with open items but no 1008 (equipment imported from the old records) has no
+   * form to print and is counted in `withoutForm` so the screen can say so rather than silently leave him out.
+   */
+  async latestFormsOfCompany(company: CompanyCode) {
+    const soldiers = await this.prisma.soldier.findMany({
+      where: { company, signatures: { some: { returnedAt: null } } },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      select: { id: true },
+    });
+    const forms = [];
+    let withoutForm = 0;
+    for (const { id } of soldiers) {
+      const latest = await this.prisma.issueForm.findFirst({ where: { soldierId: id }, orderBy: { formNo: 'desc' }, select: { id: true } });
+      if (!latest) {
+        withoutForm += 1;
+        continue;
+      }
+      forms.push(await this.findOne(latest.id));
+    }
+    return { soldiers: soldiers.length, forms, withoutForm };
+  }
+
+  /**
    * A signed form's header details only — מס קבלה and the free-text note.
    * Never the soldier/issuer identity, the lines, the signature image, or
    * the date: those are what was actually signed, and changing any of them

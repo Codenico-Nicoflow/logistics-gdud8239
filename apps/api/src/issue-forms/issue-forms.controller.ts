@@ -1,14 +1,14 @@
 import { BattalionService } from '../battalion/battalion.service';
 import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Tier } from '../common/throttle-tiers';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { IssueFormsService } from './issue-forms.service';
 import { CreateIssueFormDto } from './dto/create-issue-form.dto';
 import { UpdateIssueFormDto } from './dto/update-issue-form.dto';
-import { renderIssueForm } from './issue-form.html';
+import { renderIssueForm, renderIssueFormBatch } from './issue-form.html';
 import { CompaniesService } from '../companies/companies.service';
 import { sendPrintPage } from '../common/print-page';
 import type { AuthUser } from '../auth/auth.types';
@@ -39,6 +39,39 @@ export class IssueFormsController {
       ...(skip ? { skip } : {}),
       scope: actor.companyScope,
     });
+  }
+
+  /** How many 1008s a company's print would hold, before the operator opens it. Declared before `:id`. */
+  @Get('company-print/summary')
+  @Roles('admin', 'logistics', 'viewer')
+  async companySummary(@Query('company') company: string | undefined, @CurrentUser() actor: AuthUser) {
+    const code = this.companyFor(company, actor);
+    const { soldiers, forms, withoutForm } = await this.forms.latestFormsOfCompany(code);
+    return { soldiers, forms: forms.length, withoutForm };
+  }
+
+  /**
+   * Every holding soldier's latest 1008 of one company as a single document, one form per page, for the printed
+   * file the company keeps. Same readers as printing one form.
+   */
+  @Tier('print')
+  @Get('company-print')
+  @Roles('admin', 'logistics', 'viewer')
+  async printCompany(@Query('company') company: string | undefined, @CurrentUser() actor: AuthUser, @Res() res: Response): Promise<void> {
+    const code = this.companyFor(company, actor);
+    const { forms } = await this.forms.latestFormsOfCompany(code);
+    if (forms.length === 0) throw new BadRequestException('אין טפסי 1008 להדפסה בפלוגה הזו');
+    const names = await this.companies.nameByCode();
+    const unit = await this.battalion.unit();
+    const title = `טפסי 1008 · ${names.get(code) ?? code}`;
+    sendPrintPage(res, (nonce) => renderIssueFormBatch(forms, unit, nonce, title, (c) => names.get(c)));
+  }
+
+  /** A company-scoped user may only ever ask for his own company. */
+  private companyFor(company: string | undefined, actor: AuthUser): string {
+    if (!company) throw new BadRequestException('חסרה פלוגה');
+    if (actor.companyScope && company !== actor.companyScope) throw new ForbiddenException('אין לך הרשאה לפלוגה זו');
+    return company;
   }
 
   @Get(':id')
