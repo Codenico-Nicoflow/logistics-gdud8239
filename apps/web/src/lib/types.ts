@@ -346,6 +346,8 @@ export type QmForm = {
   soldierNameSnapshot: string;
   companySnapshot: string;
   receiptNo: string | null;
+  /** Null on a return and on the import's opening form: nobody signed those. */
+  signatureImage?: string | null;
   signedAt: string;
   issuedByNameSnapshot: string;
   notes: string | null;

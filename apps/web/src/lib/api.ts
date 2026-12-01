@@ -574,7 +574,8 @@ export const api = createApi({
       {
         soldierId: string;
         lines: { itemId: string; quantity: number; lineNotes?: string }[];
-        signatureImage: string;
+        /** Only a form that hands equipment over is signed; a return is not. */
+        signatureImage?: string;
         receiptNo?: string;
         notes?: string;
       }

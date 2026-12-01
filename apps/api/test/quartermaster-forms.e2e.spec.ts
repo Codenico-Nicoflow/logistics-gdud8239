@@ -151,15 +151,16 @@ describe('issue, change and return are one action', () => {
 
   it('taking items away records returns for just those, and an empty list returns everything', async () => {
     const part = await sign('qm', soldier.a, [{ itemId: item.vest, quantity: 1 }]).expect(201);
-    expect(part.body.kind).toBe('UPDATE');
+    expect(part.body.kind).toBe('RETURN');
     const moves = await ownerQuery<{ kind: string; quantity: number; name: string }>(`SELECT kind::text AS kind, quantity, item_name_snapshot AS name FROM qm_movements WHERE form_id = $1`, [part.body.id]);
     expect(moves).toHaveLength(2);
     expect(moves).toEqual(expect.arrayContaining([
       { kind: 'RETURN', quantity: 1, name: 'E2E קסדה' },
       { kind: 'RETURN', quantity: 2, name: 'E2E ווסט' },
     ]));
+    expect(part.body.signatureImage).toBeNull();
     const all = await sign('qm', soldier.a, []).expect(201);
-    expect(all.body).toMatchObject({ kind: 'RETURN', lines: [] });
+    expect(all.body).toMatchObject({ kind: 'RETURN', lines: [], signatureImage: null });
     expect((await stateOf(soldier.a)).holdings).toEqual([]);
     expect((await items()).find((i) => i.id === item.vest)).toMatchObject({ stockQty: 10, heldQty: 0, availableQty: 10 });
   });
@@ -248,6 +249,16 @@ describe('the evidence', () => {
     await expect(ownerExec(`UPDATE qm_form_lines SET quantity = 99 WHERE form_id = '${form?.id}'`)).rejects.toThrow(/append-only/);
   });
 
+  it('takes back with no signature at all, but never hands equipment over without one', async () => {
+    const give = (extra: object) => api('post', '/forms', 'qm').send({ soldierId: soldier.c, lines: [{ itemId: item.vest, quantity: 1 }], ...extra });
+    await give({}).expect(400);
+    const issued = await give({ signatureImage: PNG }).expect(201);
+    expect(issued.body.signatureImage).toBe(PNG);
+    const back = await api('post', '/forms', 'qm').send({ soldierId: soldier.c, lines: [] }).expect(201);
+    expect(back.body).toMatchObject({ kind: 'RETURN', signatureImage: null });
+    expect((await stateOf(soldier.c)).holdings).toEqual([]);
+  });
+
   it('refuses a malformed signature, an unknown item and a repeated item before anything is written', async () => {
     const before = (await stateOf(soldier.b)).holdings;
     await sign('qm', soldier.b, [{ itemId: item.vest, quantity: 1 }], { signatureImage: 'not-a-png' }).expect(400);
@@ -281,7 +292,7 @@ describe('the sheet', () => {
     const back = await sign('qm', soldier.b, []).expect(201);
     const returned = await api('get', `/forms/${back.body.id}/print`, 'qm').expect(200);
     expect(returned.text).toContain('החזרה');
-    expect(returned.text).toContain('החזרתי לאפסנאות');
+    expect(returned.text).toContain('אינה טעונה חתימה');
   });
 
   it('lists a soldier’s forms newest first without the heavy signature, and another battalion sees none', async () => {
