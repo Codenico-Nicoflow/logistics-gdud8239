@@ -183,7 +183,7 @@ function AllocationMatrix({
         <p className="px-4 py-6 text-center text-graphite">{he.servicePeriods.noSoldierMatch}</p>
       ) : (
         <>
-          <div className="hidden overflow-x-auto sm:block">
+          <div className="scroll-slim table-sticky hidden sm:block">
             <table className="w-full border-collapse text-body">
               <thead>
                 <tr className="border-y border-rule bg-card text-start">
