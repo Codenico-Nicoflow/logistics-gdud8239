@@ -214,6 +214,21 @@ export const he = {
     returnAllBody: (soldier: string, count: number) =>
       `כל ${count} הפריטים של ${soldier} יסומנו כמוחזרים. הפעולה אינה דורשת חתימה נוספת — החייל כבר החזיר בפועל. להמשיך?`,
     returnAllDone: 'כל הפריטים זוכו',
+    returnEveryone: {
+      action: 'זכה את כולם',
+      title: 'זיכוי כל הגדוד',
+      body: 'כל החתימות הפתוחות בנשקייה יזוכו בבת אחת, בלי חתימה. כל זיכוי נרשם בתנועות עם הסיבה שתכתוב. אי אפשר לבטל.',
+      stats: (signatures: number, soldiers: number, units: number) => `${signatures} חתימות · ${soldiers} חיילים · ${units} יחידות`,
+      stored: (n: number) => `${n} חתימות עם ציוד באפסון: היחידות המאופסנות נשארות על שם החייל.`,
+      withQm: (n: number) => `${n} חיילים יישארו בלי ציוד בנשקייה בזמן שיש עליהם ציוד אפסנאות.`,
+      nothing: 'אין חתימות פתוחות לזיכוי.',
+      reason: 'סיבה (נרשמת בכל תנועה וביומן האבטחה)',
+      phrase: 'זכה את כולם',
+      type: (phrase: string) => `להקליד: ${phrase}`,
+      confirm: 'אישור: זכה את כולם',
+      working: 'מזכה…',
+      done: (signatures: number, soldiers: number) => `זוכו ${signatures} חתימות של ${soldiers} חיילים`,
+    },
   },
 
   toast: {

@@ -40,6 +40,7 @@ import {
 } from '../../lib/types';
 import { BasketStep, newLine, type BasketLine } from '../issue/BasketStep';
 import { SignStep } from '../issue/SignStep';
+import { ReturnEveryone } from './ReturnEveryone';
 import { useCompanies } from '../companies/useCompanies';
 
 const PAGE_SIZE = 100;
@@ -86,7 +87,10 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-display font-bold">{he.documents.title}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-display font-bold">{he.documents.title}</h1>
+        {user.role === 'admin' && <ReturnEveryone />}
+      </div>
 
       {/* On a phone this is master/detail, one at a time: the list, and once a soldier is picked his
           details take the screen (with a way back) instead of appearing far below the list. A desktop
