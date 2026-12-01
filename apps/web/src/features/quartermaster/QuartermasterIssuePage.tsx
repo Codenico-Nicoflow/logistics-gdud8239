@@ -161,21 +161,23 @@ function Basket({
   const changes = useMemo(() => changesOf(holdings, lines), [holdings, lines]);
   const edited = changes.length > 0 || notesChanged(holdings, lines);
   const kind = kindOf(holdings, lines);
+  // Taking equipment back is just done, as in the armory; only handing more over is signed for.
+  const handsOver = changes.some((c) => c.after > c.before);
   // A first form with nothing on it has nothing to sign.
   const nothingToSign = lines.length === 0 && holdings.length === 0;
   const readOnly = !state.soldier.isActive && changes.some((c) => c.after > c.before);
 
   async function submit(): Promise<void> {
-    if (!signature) return;
+    if (handsOver && !signature) return;
     const result = await create({
       soldierId: state.soldier.id,
-      signatureImage: signature,
+      ...(handsOver && signature ? { signatureImage: signature } : {}),
       ...(receiptNo.trim() ? { receiptNo: receiptNo.trim() } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       lines: lines.map((l) => ({ itemId: l.item.id, quantity: l.quantity, ...(l.lineNotes.trim() ? { lineNotes: l.lineNotes.trim() } : {}) })),
     });
     if (result.data) {
-      toast.success({ title: t.issue.done.signed, detail: `${t.issue.done.title(result.data.formNo)} · ${state.soldier.firstName} ${state.soldier.lastName}` });
+      toast.success({ title: handsOver ? t.issue.done.signed : t.issue.credited, detail: `${t.issue.done.title(result.data.formNo)} · ${state.soldier.firstName} ${state.soldier.lastName}` });
       onSigned(result.data);
     } else {
       toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
@@ -190,6 +192,11 @@ function Basket({
         <>
           <QmBasketEditor holdings={holdings} items={items} lines={lines} onChange={setLines} />
           {!state.soldier.isActive && <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{t.issue.inactiveSoldier}</p>}
+          {apiErrorMessage(error) && (
+            <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
+              {apiErrorMessage(error)}
+            </p>
+          )}
           <ActionBar>
             <ChangeSummary holdings={holdings} lines={lines} />
             <div className="flex flex-wrap gap-2">
@@ -198,9 +205,15 @@ function Basket({
                   {t.issue.returnAll}
                 </Button>
               )}
-              <Button disabled={!edited || nothingToSign || readOnly} onClick={() => onStep('sign')}>
-                {kind === 'RETURN' ? t.issue.continueReturn : t.issue.continueSign}
-              </Button>
+              {handsOver || !edited ? (
+                <Button disabled={!edited || nothingToSign || readOnly} onClick={() => onStep('sign')}>
+                  {t.issue.continueSign}
+                </Button>
+              ) : (
+                <Button disabled={isLoading || nothingToSign} onClick={() => void submit()}>
+                  {isLoading ? t.issue.crediting : t.issue.credit}
+                </Button>
+              )}
             </div>
           </ActionBar>
           <FormHistory soldierId={state.soldier.id} />
@@ -240,7 +253,7 @@ function Basket({
             </div>
 
             <div className="rounded-ctl border border-rule bg-card px-3 py-3">
-              <p className="text-meta text-ink-soft">{t.issue.sign.declaration[kind]}</p>
+              <p className="text-meta text-ink-soft">{t.issue.sign.declaration[kind === 'ISSUE' ? 'ISSUE' : 'UPDATE']}</p>
             </div>
 
             <SignaturePad onChange={setSignature} disabled={isLoading} />
@@ -342,7 +355,7 @@ function Signed({ form, onNew }: { form: QmForm; onNew: () => void }) {
   const { nameOf } = useCompanies();
   const kind: QmFormKind = form.kind;
   return (
-    <Panel title={t.issue.done.title(form.formNo)}>
+    <Panel title={form.signatureImage ? t.issue.done.title(form.formNo) : t.issue.done.titleCredit(form.formNo)}>
       <div className="stock-pop space-y-4 px-4 py-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{form.soldierNameSnapshot}</span>

@@ -32,11 +32,15 @@ export class CreateQmFormDto {
   @Type(() => QmFormLineDto)
   lines!: QmFormLineDto[];
 
-  /** The soldier's drawn signature as a PNG data URL, checked for shape before it reaches the evidence row. */
+  /**
+   * The soldier's drawn signature as a PNG data URL, checked for shape before it reaches the evidence row. Required
+   * when the form hands him more than he held; a return needs none, as in the armory.
+   */
+  @IsOptional()
   @IsString()
   @Matches(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, { message: 'חתימה לא תקינה' })
   @MaxLength(400_000, { message: 'החתימה גדולה מדי' })
-  signatureImage!: string;
+  signatureImage?: string;
 
   @IsOptional()
   @IsString()

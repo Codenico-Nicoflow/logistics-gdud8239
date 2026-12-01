@@ -76,7 +76,7 @@ export class QmFormsService {
           itemById: new Map(items.map((i) => [i.id, i])),
           actor,
           receiptNo: normalizeReceiptNo(dto.receiptNo) ?? normalizeReceiptNo(soldier.receiptNo),
-          signatureImage: dto.signatureImage,
+          signatureImage: dto.signatureImage ?? null,
           notes: dto.notes?.trim() || null,
         }),
       );
@@ -146,6 +146,9 @@ export class QmFormsService {
     if (!plan) throw new BadRequestException(current.size === 0 ? 'יש לבחור לפחות פריט אחד' : 'לא בוצע שינוי בציוד של החייל');
 
     const gains = plan.changes.filter((c) => c.delta > 0);
+    // Handing equipment over is signed for; taking it back is not (the armory's returns are not signed either). The
+    // record still lands as a form, so the history and the soldier's live list stay one chain.
+    if (gains.length > 0 && !p.signatureImage && !p.opening) throw new BadRequestException('נדרשת חתימת החייל');
     // An opening balance records what he already has, so it does not need him to be active.
     if (gains.length > 0 && !soldier.isActive && !p.opening) throw new BadRequestException('החייל אינו פעיל');
     for (const { itemId, delta } of gains) {
@@ -169,14 +172,15 @@ export class QmFormsService {
     const form = await tx.qmForm.create({
       data: {
         formNo: counter.lastFormNo,
-        kind: p.opening ? 'OPENING' : plan.kind,
+        // Handing nothing over is a return, whole or partial: it is the kind that needs no signature.
+        kind: p.opening ? 'OPENING' : gains.length === 0 ? 'RETURN' : plan.kind,
         soldierId: soldier.id,
         soldierNameSnapshot: `${soldier.firstName} ${soldier.lastName}`,
         personalNumberSnapshot: soldier.personalNumber,
         companySnapshot: soldier.company,
         phoneSnapshot: soldier.phone,
         receiptNo: p.receiptNo,
-        signatureImage: p.signatureImage,
+        signatureImage: gains.length > 0 ? p.signatureImage : null,
         issuedByUserId: actor.id,
         issuedByNameSnapshot: actor.displayName,
         notes: p.notes,
