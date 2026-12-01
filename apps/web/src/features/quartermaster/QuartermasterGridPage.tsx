@@ -170,7 +170,7 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
         {grid.items.length === 0 ? (
           <EmptyState>{t.noItems}</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="scroll-slim table-sticky">
             <table className="row-hover w-full border-separate border-spacing-0">
               <thead>
                 <tr>

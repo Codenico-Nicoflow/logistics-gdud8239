@@ -592,7 +592,7 @@ export function Skeleton({ rows = 5 }: { rows?: number }) {
 }
 
 export function TableScroll({ children }: { children: ReactNode }) {
-  return <div className="scroll-slim overflow-x-auto">{children}</div>;
+  return <div className="scroll-slim table-sticky">{children}</div>;
 }
 
 export function Th({

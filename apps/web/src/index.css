@@ -688,6 +688,25 @@ input[type='date']::-webkit-date-and-time-value {
   border-bottom: 1px solid var(--rule-strong);
   color: var(--ink-soft);
 }
+/*
+ * A long table scrolls inside its own box and keeps its header in view. The box has to be the scroller (a table
+ * that only scrolls sideways has no vertical scroll for a sticky header to stick to), so it gets a height that
+ * fills the screen under the page's own header. The header's z-index is above the sticky first column's (10), so
+ * the corner cell covers it when both are pinned. A shadow stands in for the bottom border, which a collapsed
+ * table does not move with a sticky cell.
+ */
+.table-sticky {
+  overflow: auto;
+  max-height: calc(100dvh - 11rem);
+}
+.table-sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--card-raised);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--rule-strong);
+}
 /* A lit top edge on chips, like the nav's glass tiles. */
 .chip {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
