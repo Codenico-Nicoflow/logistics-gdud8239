@@ -61,3 +61,17 @@ describe('the אפסנאות hub', () => {
     expect(hubIds({ ...viewer('admin', true, true), modules: { ...MODULES, quartermaster: false } })).not.toContain('quartermaster');
   });
 });
+
+describe('no screen leaks across the worlds', () => {
+  // The only screens that belong to neither world. A new screen with no `domain` fails here until it is tagged or
+  // added to this list on purpose.
+  const NEUTRAL = ['soldiers', 'attendance', 'help', 'security'];
+  const worldOf = (id: string): 'armory' | 'quartermaster' | undefined => HUBS.flatMap((h) => h.tabs).find((t) => t.id === id)?.domain;
+
+  it.each([
+    ['a quartermaster-only user', viewer('logistics', false, true), 'quartermaster'],
+    ['an armory-only user', viewer('logistics', true, false), 'armory'],
+  ] as const)('%s opens only screens of their own world or a neutral one', (_name, v, world) => {
+    for (const id of tabIds(v)) expect(NEUTRAL.includes(id) || worldOf(id) === world, id).toBe(true);
+  });
+});

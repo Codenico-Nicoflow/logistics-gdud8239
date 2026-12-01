@@ -9,6 +9,7 @@ import {
   topicText,
   type GuideTopic,
 } from '../../i18n/guide';
+import { worldOpenTo } from '../../app/navConfig';
 import { normalizeSearch } from '../../lib/search';
 import type { AuthUser } from '../../lib/types';
 
@@ -22,7 +23,8 @@ export function HelpPage({ user }: { user: AuthUser }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(hash ? [hash.slice(1)] : []));
 
-  const visible = useMemo(() => topicsFor(user.role), [user.role]);
+  // A user who works in one world is not taught the other's screens.
+  const visible = useMemo(() => topicsFor(user.role).filter((t) => worldOpenTo(t.to, user)), [user]);
   const matching = useMemo(() => {
     const q = normalizeSearch(query);
     if (!q) return visible;

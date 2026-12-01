@@ -71,7 +71,15 @@ describe('armory routes', () => {
   });
 
   it('are refused to a quartermaster-only user across the armory controllers, not just items', async () => {
-    for (const url of ['/signatures', '/counts/recent', '/issue-forms']) {
+    for (const url of [
+      '/signatures',
+      '/counts/recent',
+      '/issue-forms',
+      '/service-periods',
+      '/service-periods/active',
+      '/issue-bundle',
+      '/movements',
+    ]) {
       const res = await call('get', url, QM_ONLY);
       expect(res.status, url).toBe(403);
     }
@@ -79,6 +87,28 @@ describe('armory routes', () => {
 
   it('leave the shared screens alone: soldiers stay readable by a quartermaster-only user', async () => {
     await call('get', '/soldiers', QM_ONLY).expect(200);
+  });
+
+  it('show a quartermaster-only user the people but nothing of what they hold in the armory', async () => {
+    const list = await call('get', '/soldiers?holding=with&take=20', QM_ONLY).expect(200);
+    const rows = list.body.rows as { id: string; openSignatureCount: number; isEnlisted: boolean | null }[];
+    // The armory-holding filter is ignored for him, so the list is the roster and not "who holds armory equipment".
+    const roster = await call('get', '/soldiers?take=20', QM_ONLY).expect(200);
+    expect(list.body.total).toBe(roster.body.total);
+    for (const r of rows) {
+      expect(r.openSignatureCount).toBe(0);
+      expect(r.isEnlisted).toBeNull();
+    }
+    const [first] = rows;
+    if (first) {
+      const one = await call('get', `/soldiers/${first.id}`, QM_ONLY).expect(200);
+      expect(one.body.signatures).toEqual([]);
+    }
+  });
+
+  it('still shows the armory user his own soldiers\' holdings', async () => {
+    const res = await call('get', '/soldiers?take=1', ARMORY_ONLY).expect(200);
+    expect(res.body.rows[0]).toHaveProperty('openSignatureCount');
   });
 });
 

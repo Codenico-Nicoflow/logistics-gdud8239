@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireModule } from '../modules/require-module.decorator';
 import { RequirePermission } from '../auth/decorators/permission.decorator';
@@ -11,6 +12,9 @@ import { SetSoldierAllocationDto } from './dto/soldier-allocation.dto';
 import type { AuthUser } from '../auth/auth.types';
 import type { CompanyCode } from '../companies/company-code';
 
+// The service periods, their weapon allocation and the entitlement are armory data: a logistics user who works only
+// in אפסנאות must not read them. Other roles keep their own permission rules (this only narrows logistics).
+@RequireDomain('armory')
 @Controller()
 export class AllocationsController {
   constructor(private readonly allocations: AllocationsService) {}
