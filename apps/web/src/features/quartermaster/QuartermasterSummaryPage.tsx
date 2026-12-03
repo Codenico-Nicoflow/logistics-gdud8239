@@ -32,7 +32,7 @@ export function QuartermasterSummaryPage() {
         <h1 className="text-display font-bold">{t.title}</h1>
         <p className="mt-1 text-ink-soft">{t.subtitle}</p>
       </div>
-      <div role="tablist" className="inline-flex rounded-full border border-rule-strong bg-card-raised p-1">
+      <div role="tablist" className="flex w-full rounded-full border border-rule-strong bg-card-raised p-1 sm:inline-flex sm:w-auto">
         {(['count', 'history'] as const).map((v) => (
           <button
             key={v}
@@ -40,7 +40,7 @@ export function QuartermasterSummaryPage() {
             role="tab"
             aria-selected={view === v}
             onClick={() => setView(v)}
-            className={`min-h-10 rounded-full px-5 text-body font-semibold transition-[background-color,color] duration-200 motion-reduce:transition-none ${view === v ? 'bg-field text-white shadow-lift' : 'text-ink-soft hover:text-ink'}`}
+            className={`min-h-12 flex-1 touch-manipulation rounded-full px-5 text-body font-semibold transition-[background-color,color] duration-200 motion-reduce:transition-none ${view === v ? 'bg-field text-white shadow-lift' : 'text-ink-soft hover:text-ink'}`}
           >
             {v === 'count' ? t.viewCount : t.viewHistory}
           </button>
