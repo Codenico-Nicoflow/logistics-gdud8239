@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { HUBS, tabAddress } from '../../app/navConfig';
+import { HUBS, tabAddress, worldOpenTo } from '../../app/navConfig';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { he } from '../../i18n/he';
@@ -54,6 +54,22 @@ describe('the guide content', () => {
     );
     for (const t of topicsFor('logistics')) expect(adminOnlyScreens.has(t.to), t.id).toBe(false);
     expect(topicsFor('admin').length).toBeGreaterThan(topicsFor('logistics').length);
+  });
+});
+
+describe('the guide keeps the two worlds apart', () => {
+  const qmOnly = { ...user('logistics'), armoryAccess: false, quartermasterAccess: true };
+  const armoryOnly = { ...user('logistics'), armoryAccess: true, quartermasterAccess: false };
+
+  it.each([
+    ['a quartermaster-only user', qmOnly, 'quartermaster'],
+    ['an armory-only user', armoryOnly, 'armory'],
+  ] as const)('%s is taught only screens of their own world', (_name, who, world) => {
+    for (const t of topicsFor(who.role).filter((x) => worldOpenTo(x.to, who))) {
+      const tab = HUBS.flatMap((h) => h.tabs.filter((x) => tabAddress(h, x) === t.to))[0];
+      expect(tab?.domain === undefined || tab.domain === world, t.id).toBe(true);
+    }
+    expect(topicsFor(who.role).filter((x) => worldOpenTo(x.to, who)).length).toBeGreaterThan(0);
   });
 });
 

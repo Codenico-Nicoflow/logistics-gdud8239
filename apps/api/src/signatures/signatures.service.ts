@@ -16,6 +16,7 @@ import { findOperationalServicePeriod } from '../common/active-service-period';
 import type { AuthUser } from '../auth/auth.types';
 import type { IssueDto } from './dto/issue.dto';
 import type { ReturnDto } from './dto/return.dto';
+import { RETURN_EVERYONE_PHRASE, type ReturnEveryoneDto } from './dto/return-everyone.dto';
 import type { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { Paginated } from '../common/pagination.dto';
 import type { CompanyCode } from '../companies/company-code';
@@ -424,6 +425,69 @@ export class SignaturesService {
     const override = dto.qmOverrideReason?.trim();
     if (override && actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לעקוף את החסימה');
     return this.prisma.$transaction((tx) => this.applyReturn(tx, signature, returnQty, dto.notes ?? null, actor, override));
+  }
+
+  /**
+   * What crediting everyone would do, so the admin sees the size of it before typing the phrase. Units sitting in
+   * אפסון are not counted: they stay on the soldier's name (that screen credits them).
+   */
+  async returnEveryonePreview(): Promise<{ signatures: number; soldiers: number; units: number; skippedStored: number; withQuartermaster: number }> {
+    const open = await this.openForBulk(this.prisma);
+    const soldierIds = [...new Set(open.map((o) => o.signature.soldierId))];
+    const qm = await qmKindsHeld(this.prisma, this.modules, soldierIds);
+    const ready = open.filter((o) => o.qty > 0);
+    return {
+      signatures: ready.length,
+      soldiers: new Set(ready.map((o) => o.signature.soldierId)).size,
+      units: ready.reduce((n, o) => n + o.qty, 0),
+      skippedStored: open.filter((o) => o.stored > 0).length,
+      withQuartermaster: soldierIds.filter((id) => (qm.get(id) ?? 0) > 0).length,
+    };
+  }
+
+  /**
+   * Credit every open armory signature of the battalion, for the end of a period or a clean start. Each one goes
+   * through the same `applyReturn` as a single credit (same movement row, same rules), all in one transaction so it
+   * is everything or nothing. The admin's reason doubles as the override for the אפסנאות hold-back: choosing to
+   * credit everyone is choosing to let soldiers be clear in the armory while אפסנאות still has equipment on them.
+   */
+  async returnEveryone(dto: ReturnEveryoneDto, actor: AuthUser): Promise<{ signatures: number; soldiers: number }> {
+    if (actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לזכות את כולם');
+    if (dto.confirm.trim() !== RETURN_EVERYONE_PHRASE) throw new BadRequestException(`כדי לזכות את כולם יש להקליד: ${RETURN_EVERYONE_PHRASE}`);
+    const reason = dto.reason.trim();
+    const done = await this.prisma.$transaction(
+      async (tx) => {
+        const ready = (await this.openForBulk(tx)).filter((o) => o.qty > 0);
+        for (const o of ready) await this.applyReturn(tx, o.signature, o.qty, `זיכוי המוני: ${reason}`, actor, reason);
+        return ready;
+      },
+      { timeout: 300_000, maxWait: 30_000 },
+    );
+    const result = { signatures: done.length, soldiers: new Set(done.map((o) => o.signature.soldierId)).size };
+    await this.events.record(SecurityEventType.ARMORY_RETURN_EVERYONE, {
+      actorUserId: actor.id,
+      detail: `${JSON.stringify(result)}; ${reason}`.slice(0, 500),
+    });
+    return result;
+  }
+
+  /** Every open signature with what could be credited now: its quantity less what sits in אפסון. */
+  private async openForBulk(db: Prisma.TransactionClient | PrismaService) {
+    const signatures = await db.signature.findMany({
+      where: { returnedAt: null },
+      include: { soldier: true, item: true, itemInstance: true },
+      orderBy: { signedAt: 'asc' },
+    });
+    const stored = await db.ifsunRecord.groupBy({
+      by: ['signatureId'],
+      where: { status: 'STORED' },
+      _sum: { quantity: true },
+    });
+    const storedBy = new Map(stored.map((r) => [r.signatureId, r._sum.quantity ?? 0]));
+    return signatures.map((signature) => {
+      const held = storedBy.get(signature.id) ?? 0;
+      return { signature, stored: held, qty: signature.quantity - held };
+    });
   }
 
   /** זיכוי from inside another transaction (the אפסון screen's credit) — same rules, same movement row. */

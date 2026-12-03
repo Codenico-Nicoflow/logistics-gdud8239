@@ -157,7 +157,7 @@ function CountView() {
             </ul>
 
             <div className="hidden sm:block">
-              <div className="overflow-x-auto">
+              <div className="scroll-slim table-sticky">
                 <table className="row-hover w-full border-separate border-spacing-0">
                   <thead>
                     <tr>

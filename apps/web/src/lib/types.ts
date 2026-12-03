@@ -346,6 +346,8 @@ export type QmForm = {
   soldierNameSnapshot: string;
   companySnapshot: string;
   receiptNo: string | null;
+  /** Null on a return and on the import's opening form: nobody signed those. */
+  signatureImage?: string | null;
   signedAt: string;
   issuedByNameSnapshot: string;
   notes: string | null;
@@ -759,3 +761,14 @@ export type MfaStatus = {
 export type MfaEnrolStart = { secret: string; otpauthUrl: string };
 
 export type MfaOverview = { enforced: boolean; enrolled: number; active: number; exempt: number };
+
+/** What "זכה את כולם" would touch, shown before the admin confirms. */
+export type ReturnEveryonePreview = {
+  signatures: number;
+  soldiers: number;
+  units: number;
+  /** Open signatures with units sitting in אפסון: those units stay (that screen credits them). */
+  skippedStored: number;
+  /** Soldiers who would be left clear in the armory while still holding אפסנאות equipment. */
+  withQuartermaster: number;
+};

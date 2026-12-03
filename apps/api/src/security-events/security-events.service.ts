@@ -25,6 +25,8 @@ export const SecurityEventType = {
   QM_RETURN_OVERRIDE: 'QM_RETURN_OVERRIDE',
   /** An admin erased the battalion's אפסנאות data to start over (the detail says how much). */
   QM_RESET: 'QM_RESET',
+  /** An admin credited every open armory signature of the battalion at once (the detail says how many). */
+  ARMORY_RETURN_EVERYONE: 'ARMORY_RETURN_EVERYONE',
   /** The platform admin set or cleared one of a battalion's Slack channels. */
   SLACK_CHANGED: 'SLACK_CHANGED',
 } as const;

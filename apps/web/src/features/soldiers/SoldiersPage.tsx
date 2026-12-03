@@ -28,6 +28,7 @@ import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { type AuthUser, type Company, type SoldierSummary } from '../../lib/types';
 import { useCompanies } from '../companies/useCompanies';
+import { canUseDomain } from '../../lib/domainAccess';
 
 const PAGE_SIZE = 50;
 
@@ -64,6 +65,8 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
   // picking soldiers' companies for allocation planning — but never touch a
   // soldier record itself: no add/edit, no enlistment toggle, no delete.
   const canEditSoldier = user.role === 'admin' || user.role === 'logistics' || user.role === 'SHLISHUT';
+  // What a soldier holds and whether he is מחויל are armory facts; a user who works only in אפסנאות is not shown them.
+  const inArmory = canUseDomain(user, 'armory');
   const canEditEnlistment = user.role === 'admin' || user.role === 'SHLISHUT';
   // A company-scoped user maintains his own soldiers' details but neither adds nor deletes
   // soldiers; the server refuses it too.
@@ -141,15 +144,17 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
           {/* One control rather than two checkboxes: holding something and
               holding nothing are opposites, and a pair of flags would let
               them be ticked together to mean nothing. */}
-          <Select
-            value={holding}
-            onChange={setHolding}
-            options={[
-              { value: '', label: he.soldiers.anyHolding },
-              { value: 'with', label: he.soldiers.withItemsOnly },
-              { value: 'without', label: he.soldiers.withoutItemsOnly },
-            ]}
-          />
+          {inArmory && (
+            <Select
+              value={holding}
+              onChange={setHolding}
+              options={[
+                { value: '', label: he.soldiers.anyHolding },
+                { value: 'with', label: he.soldiers.withItemsOnly },
+                { value: 'without', label: he.soldiers.withoutItemsOnly },
+              ]}
+            />
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule px-4 py-2.5">
           <div className="flex flex-wrap gap-4">
@@ -207,11 +212,15 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                     </dd>
                   </dl>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <EnlistedCell
-                      soldier={s}
-                      canEdit={canEditEnlistment}
-                      onRequestToggle={() => setConfirmingEnlist(s)}
-                    />
+                    {inArmory ? (
+                      <EnlistedCell
+                        soldier={s}
+                        canEdit={canEditEnlistment}
+                        onRequestToggle={() => setConfirmingEnlist(s)}
+                      />
+                    ) : (
+                      <span />
+                    )}
                     <div className="flex gap-2">
                       {canEditSoldier && (
                         <Button variant="quiet" size="sm" onClick={() => setEditing(s)}>
@@ -246,7 +255,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                     <SortableTh active={sort === 'company'} onClick={() => setSort('company')}>
                       {he.soldiers.company}
                     </SortableTh>
-                    <Th>{he.soldiers.enlisted}</Th>
+                    {inArmory && <Th>{he.soldiers.enlisted}</Th>}
                     <Th>{he.soldiers.attached}</Th>
                     <Th />
                   </tr>
@@ -266,13 +275,15 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                       <Missing value={s.phone} mono />
                       <Td className="serial">{s.receiptNo ?? <span className="text-graphite">—</span>}</Td>
                       <Td>{nameOf(s.company)}</Td>
-                      <Td>
-                        <EnlistedCell
-                          soldier={s}
-                          canEdit={canEditEnlistment}
-                          onRequestToggle={() => setConfirmingEnlist(s)}
-                        />
-                      </Td>
+                      {inArmory && (
+                        <Td>
+                          <EnlistedCell
+                            soldier={s}
+                            canEdit={canEditEnlistment}
+                            onRequestToggle={() => setConfirmingEnlist(s)}
+                          />
+                        </Td>
+                      )}
                       <Td>
                         {s.isAttached ? (
                           <Tag tone="brass">{he.soldiers.attached}</Tag>

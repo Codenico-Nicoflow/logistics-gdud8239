@@ -24,6 +24,7 @@ import type {
   QmImportResult,
   QmRasapCompany,
   QmResetCounts,
+  ReturnEveryonePreview,
   QmSummary,
   QmItem,
   QmLogRow,
@@ -319,6 +320,14 @@ export const api = createApi({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
       invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
     }),
+    returnEveryonePreview: build.query<ReturnEveryonePreview, void>({
+      query: () => '/signatures/return-everyone/preview',
+      providesTags: ['Signatures'],
+    }),
+    returnEveryone: build.mutation<{ signatures: number; soldiers: number }, { confirm: string; reason: string }>({
+      query: (body) => ({ url: '/signatures/return-everyone', method: 'POST', body }),
+      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+    }),
 
     // --- reports ---
     summary: build.query<SummaryRow[], void>({
@@ -578,7 +587,8 @@ export const api = createApi({
       {
         soldierId: string;
         lines: { itemId: string; quantity: number; lineNotes?: string }[];
-        signatureImage: string;
+        /** Only a form that hands equipment over is signed; a return is not. */
+        signatureImage?: string;
         receiptNo?: string;
         notes?: string;
       }
@@ -1009,6 +1019,8 @@ export const {
   useIssueItemMutation,
   useReturnItemMutation,
   useIssueFormsCompanySummaryQuery,
+  useReturnEveryoneMutation,
+  useReturnEveryonePreviewQuery,
   useIfsunQuery,
   useIfsunRecordQuery,
   useStoreItemMutation,

@@ -41,6 +41,7 @@ const state = (over: Partial<QmSoldierState> = {}): QmSoldierState => ({
 const HOLDING_VEST = { itemId: 'vest', itemName: 'ווסט לוחם', unitOfMeasure: "יח'", quantity: 2, lineNotes: null };
 
 const signedForm: QmForm = {
+  signatureImage: 'data:image/png;base64,AAAA',
   id: 'f9', formNo: 9, kind: 'ISSUE', soldierId: 's1', soldierNameSnapshot: 'דנה כהן', companySnapshot: 'A', receiptNo: '4421',
   signedAt: '2026-11-29T10:00:00.000Z', issuedByNameSnapshot: 'מנפק', notes: null,
   lines: [{ id: 'l1', itemId: 'helmet', itemNameSnapshot: 'קסדה ב׳', unitOfMeasure: "יח'", quantity: 1, lineNotes: null }],
@@ -78,7 +79,7 @@ async function openSoldier(s: QmSoldierState, extra: Parameters<typeof respond>[
   await screen.findByText(t.issue.listTitle);
 }
 
-const next = (): HTMLButtonElement => screen.getByRole('button', { name: new RegExp(`${t.issue.continueSign}|${t.issue.continueReturn}`) }) as HTMLButtonElement;
+const next = (): HTMLButtonElement => screen.getByRole('button', { name: new RegExp(`${t.issue.continueSign}|${t.issue.credit}`) }) as HTMLButtonElement;
 // The name also appears on the picker's button below, so look only inside the list.
 const row = (name: string): HTMLElement =>
   within(screen.getByText(t.issue.listTitle).closest('section') as HTMLElement).getByText(name, { selector: 'span' }).closest('li') as HTMLElement;
@@ -142,7 +143,7 @@ describe('editing the list', () => {
     await openSoldier(state({ holdings: [HOLDING_VEST] }));
     fireEvent.click(within(row('ווסט לוחם')).getByRole('button', { name: t.issue.remove('ווסט לוחם') }));
     expect(screen.getByText(t.issue.emptyListReturn)).toBeTruthy();
-    expect(screen.getByRole('button', { name: t.issue.continueReturn })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t.issue.credit })).toBeTruthy();
   });
 
   it('empties the whole list in one step', async () => {
@@ -199,11 +200,17 @@ describe('signing', () => {
     expect(screen.queryByText(t.issue.done.title(9))).toBeNull();
   });
 
-  it('a return carries its own declaration', async () => {
-    await openSoldier(state({ holdings: [HOLDING_VEST] }));
+  it('a return is credited at once: no signature step, and nothing signed is sent', async () => {
+    await openSoldier(state({ holdings: [HOLDING_VEST] }), {
+      'POST /api/quartermaster/forms': { status: 201, body: { ...signedForm, kind: 'RETURN', signatureImage: null, lines: [] } },
+    });
     fireEvent.click(screen.getByRole('button', { name: t.issue.returnAll }));
-    fireEvent.click(next());
-    expect(await screen.findByText(t.issue.sign.declaration.RETURN)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.issue.credit }));
+    expect(await screen.findByText(t.issue.done.titleCredit(9))).toBeTruthy();
+    expect(screen.queryByText(t.issue.sign.review)).toBeNull();
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.body).not.toHaveProperty('signatureImage');
+    expect(post?.body).toMatchObject({ soldierId: 's1', lines: [] });
   });
 
   it('goes back to the list without losing it', async () => {

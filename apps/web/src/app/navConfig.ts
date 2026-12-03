@@ -1,5 +1,5 @@
 import { he } from '../i18n/he';
-import { canUseDomain, type Domain } from '../lib/domainAccess';
+import { canUseDomain, type Domain, type DomainSubject } from '../lib/domainAccess';
 import type { ModuleId, ModuleState, Role } from '../lib/types';
 
 /**
@@ -115,8 +115,8 @@ export const HUBS: readonly HubDef[] = [
     label: he.nav.hubs.periods,
     group: 'work',
     tabs: [
-      { id: 'servicePeriods', path: '', label: he.nav.servicePeriods, roles: ['admin', 'logistics', 'SAMGAD'] },
-      { id: 'companyAllocation', path: 'by-soldier', label: he.nav.companyAllocation, roles: ['admin', 'COMPANY_CMDR'], module: 'companySplit' },
+      { id: 'servicePeriods', path: '', label: he.nav.servicePeriods, roles: ['admin', 'logistics', 'SAMGAD'], domain: 'armory' },
+      { id: 'companyAllocation', path: 'by-soldier', label: he.nav.companyAllocation, roles: ['admin', 'COMPANY_CMDR'], module: 'companySplit', domain: 'armory' },
     ],
   },
   {
@@ -217,6 +217,18 @@ export function visibleTabs(hub: HubDef, viewer: Viewer): TabDef[] {
       (!t.module || viewer.modules[t.module]) &&
       (!t.domain || canUseDomain(viewer, t.domain)),
   );
+}
+
+/**
+ * Whether the screen at `address` belongs to a world this person works in. Roles and modules are not judged here
+ * (the guide has its own audience); this is for content that must not describe a world the person is not in.
+ */
+export function worldOpenTo(address: string, subject: DomainSubject): boolean {
+  for (const hub of HUBS) {
+    const tab = hub.tabs.find((t) => tabAddress(hub, t) === address);
+    if (tab) return !tab.domain || canUseDomain(subject, tab.domain);
+  }
+  return true;
 }
 
 /** A hub with no tab the role may open is not offered at all. */
