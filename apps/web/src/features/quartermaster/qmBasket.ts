@@ -24,6 +24,20 @@ export function maxQuantity(line: QmBasketLine, held: ReadonlyMap<string, number
   return line.item.isActive ? before + Math.max(line.item.availableQty, 0) : before;
 }
 
+/** The most one line can be set to on screen: no cap from the books, only a sane number; an inactive item cannot grow. */
+export const MAX_LINE_QUANTITY = 9999;
+export function ceilingQuantity(line: QmBasketLine, held: ReadonlyMap<string, number>): number {
+  return line.item.isActive ? MAX_LINE_QUANTITY : (held.get(line.item.id) ?? 0);
+}
+
+/**
+ * How many of a line go past what the books cover. The books (מצבה) can be behind what is really out, so this is
+ * allowed, not refused: the stock is raised by it when the form is signed, and the screen says so first.
+ */
+export function overBooks(line: QmBasketLine, held: ReadonlyMap<string, number>): number {
+  return line.item.isActive ? Math.max(0, line.quantity - maxQuantity(line, held)) : 0;
+}
+
 /** Every item whose quantity differs between what he holds and what the list says, in the list's order, removals last. */
 export function changesOf(holdings: readonly QmHolding[], lines: readonly QmBasketLine[]): QmChange[] {
   const before = new Map(holdings.map((h) => [h.itemId, h]));

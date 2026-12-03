@@ -5,6 +5,7 @@ import { findOperationalServicePeriod } from '../common/active-service-period';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeReceiptNo } from '../soldiers/receipt-no';
 import type { CreateQmFormDto } from './dto/qm-form.dto';
+import { syncStockQty } from './sync-stock-qty';
 import { planForm } from './form-plan';
 
 const UNIQUE_VIOLATION = 'P2002';
@@ -92,6 +93,7 @@ export class QmFormsService {
           receiptNo: normalizeReceiptNo(dto.receiptNo) ?? normalizeReceiptNo(soldier.receiptNo),
           signatureImage: dto.signatureImage ?? null,
           notes: dto.notes?.trim() || null,
+          raiseStock: dto.raiseStock === true,
         }),
       );
     } catch (e) {
@@ -141,6 +143,7 @@ export class QmFormsService {
       signatureImage: string | null;
       notes: string | null;
       opening?: boolean;
+      raiseStock?: boolean;
     },
   ) {
     const { soldier, lines, itemById, actor } = p;
@@ -174,15 +177,40 @@ export class QmFormsService {
         throw new BadRequestException(`${soldier.firstName} ${soldier.lastName} אינו מחויל לתקופת השרות הנוכחית — לא ניתן לנפק ציוד`);
       }
     }
+    // מצבה is what the books say the unit owns, and the books can be behind what is physically out. Going past it is
+    // allowed only when the operator confirmed it (`raiseStock`); the stock is then raised by the shortfall below.
+    const shortages: { itemId: string; name: string; needed: number; available: number; shortBy: number }[] = [];
     for (const { itemId, delta } of gains) {
       const item = itemById.get(itemId);
       if (!item) throw new NotFoundException('אחד הפריטים אינו קיים');
       if (!item.isActive) throw new BadRequestException(`הפריט "${item.name}" אינו פעיל`);
       const { _sum } = await tx.qmHolding.aggregate({ where: { itemId }, _sum: { quantity: true } });
-      const available = item.stockQty - (_sum.quantity ?? 0);
-      if (delta > available) {
-        throw new ConflictException(`אין מספיק "${item.name}" פנוי: נדרשים ${delta}, פנויים ${Math.max(available, 0)}`);
-      }
+      const available = Math.max(item.stockQty - (_sum.quantity ?? 0), 0);
+      if (delta > available) shortages.push({ itemId, name: item.name, needed: delta, available, shortBy: delta - available });
+    }
+    if (shortages.length > 0 && !p.raiseStock) {
+      const first = shortages[0];
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'QM_OVER_STOCK',
+        shortages,
+        message: `${first ? `אין מספיק "${first.name}" פנוי: נדרשים ${first.needed}, פנויים ${first.available}` : ''}${shortages.length > 1 ? ` (ועוד ${shortages.length - 1} פריטים)` : ''}`,
+      });
+    }
+    for (const s of shortages) {
+      await tx.qmMovement.create({
+        data: {
+          itemId: s.itemId,
+          itemNameSnapshot: s.name,
+          kind: 'INTAKE',
+          quantity: s.shortBy,
+          reason: `המצבה הועלתה בניפוק: אצל החייל יותר ממה שנרשם (${s.shortBy} מעל המצבה)`,
+          actorUserId: actor.id,
+          actorNameSnapshot: actor.displayName,
+          soldierId: soldier.id,
+        },
+      });
+      await syncStockQty(tx, s.itemId);
     }
 
     const previous = await tx.qmForm.findFirst({ where: { soldierId: soldier.id }, orderBy: { formNo: 'desc' } });

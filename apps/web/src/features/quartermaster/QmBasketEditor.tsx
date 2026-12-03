@@ -3,7 +3,7 @@ import { EmptyState, Panel, SearchField, Tag, TextField } from '../../components
 import { he } from '../../i18n/he';
 import { normalizeSearch } from '../../lib/search';
 import type { QmHolding, QmItem } from '../../lib/types';
-import { changesOf, maxQuantity, type QmBasketLine } from './qmBasket';
+import { ceilingQuantity, changesOf, maxQuantity, overBooks, type QmBasketLine } from './qmBasket';
 
 const t = he.quartermaster;
 
@@ -62,8 +62,8 @@ export function QmBasketEditor({
     onChange(lines.map((l) => (l.item.id === id ? { ...l, ...patch } : l)));
 
   const setQuantity = (line: QmBasketLine, value: number): void => {
-    const max = maxQuantity(line, held);
-    setLine(line.item.id, { quantity: Math.min(Math.max(value, 1), Math.max(max, 1)) });
+    const ceiling = ceilingQuantity(line, held);
+    setLine(line.item.id, { quantity: Math.min(Math.max(value, 1), Math.max(ceiling, 1)) });
   };
 
   return (
@@ -79,6 +79,7 @@ export function QmBasketEditor({
             <ul className="divide-y divide-rule">
               {lines.map((line, i) => {
                 const max = maxQuantity(line, held);
+                const over = overBooks(line, held);
                 const before = held.get(line.item.id) ?? 0;
                 return (
                   <li key={line.item.id} className="qm-row space-y-2 py-3" style={{ '--i': i } as CSSProperties}>
@@ -87,6 +88,7 @@ export function QmBasketEditor({
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-body font-semibold">{line.item.name}</span>
                           <ChangeChip before={before} after={line.quantity} />
+                          {over > 0 && <Tag tone="brass">{t.issue.overBooks(over)}</Tag>}
                         </div>
                         <div className="text-micro text-graphite">
                           {line.item.unitOfMeasure} · {t.issue.maxHint(max)}
@@ -106,7 +108,7 @@ export function QmBasketEditor({
                           }}
                           className="h-11 w-14 rounded-ctl border border-rule-strong bg-card-raised text-center text-[16px] font-semibold tabular-nums shadow-inset-field field-ring focus:outline-none"
                         />
-                        <Step label={t.issue.more(line.item.name)} disabled={line.quantity >= max} onClick={() => setQuantity(line, line.quantity + 1)}>
+                        <Step label={t.issue.more(line.item.name)} disabled={line.quantity >= ceilingQuantity(line, held)} onClick={() => setQuantity(line, line.quantity + 1)}>
                           +
                         </Step>
                         <button
@@ -149,7 +151,7 @@ export function QmBasketEditor({
                   <li key={item.id}>
                     <button
                       type="button"
-                      disabled={already || soldOut}
+                      disabled={already}
                       onClick={() => onChange([...lines, { item, quantity: 1, lineNotes: '' }])}
                       className="flex min-h-12 w-full items-center justify-between gap-2 rounded-ctl border border-rule bg-card-raised px-3 py-2 text-start transition-[transform,background-color,opacity] duration-150 hover:bg-card active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none"
                     >
@@ -157,7 +159,7 @@ export function QmBasketEditor({
                       {already ? (
                         <Tag>{t.issue.inList}</Tag>
                       ) : soldOut ? (
-                        <Tag tone="oxide">{t.issue.soldOut}</Tag>
+                        <Tag tone="brass">{t.issue.soldOut}</Tag>
                       ) : (
                         <span className="shrink-0 text-meta text-graphite tabular-nums">
                           {t.available} {item.availableQty}
