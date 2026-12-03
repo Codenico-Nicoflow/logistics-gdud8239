@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class QmFormLineDto {
   @IsUUID('4', { message: 'מזהה פריט לא חוקי' })
@@ -46,6 +46,15 @@ export class CreateQmFormDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+
+  /**
+   * The soldier really holds more than the books say (מצבה is only what was recorded). Set by the screen after the
+   * operator saw the warning: the stock is then raised by the shortfall, written as a קליטה with its reason, so the
+   * books follow what is physically out instead of the issue being refused. Left out, a shortfall is a 409.
+   */
+  @IsOptional()
+  @IsBoolean()
+  raiseStock?: boolean;
 
   /** `מס קבלה`. Left out, it defaults to the soldier's armory number. */
   @IsOptional()

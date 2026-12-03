@@ -595,6 +595,8 @@ export const api = createApi({
         signatureImage?: string;
         receiptNo?: string;
         notes?: string;
+        /** The soldier holds more than the books say: raise מצבה by the shortfall (the screen warned first). */
+        raiseStock?: boolean;
       }
     >({
       query: (body) => ({ url: '/quartermaster/forms', method: 'POST', body }),

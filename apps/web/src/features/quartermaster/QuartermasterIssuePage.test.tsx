@@ -147,15 +147,21 @@ describe('editing the list', () => {
     expect(screen.getByText(t.issue.summary(1))).toBeTruthy();
 
     const input = within(r).getByLabelText(t.issue.quantityOf('ווסט לוחם'));
-    fireEvent.change(input, { target: { value: '99' } });
-    expect(input).toHaveProperty('value', '5');
-    expect((within(r).getByRole('button', { name: t.issue.more('ווסט לוחם') }) as HTMLButtonElement).disabled).toBe(true);
+    // The books are only what was recorded: going past them is allowed, with a warning, and raises the stock.
+    fireEvent.change(input, { target: { value: '9' } });
+    expect(input).toHaveProperty('value', '9');
+    expect(within(r).getByText(t.issue.overBooks(4))).toBeTruthy();
+    expect(screen.getByText(t.issue.overBooksNotice)).toBeTruthy();
+    expect((within(r).getByRole('button', { name: t.issue.more('ווסט לוחם') }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.change(input, { target: { value: '5' } });
+    expect(within(r).queryByText(/מעל המצבה/)).toBeNull();
+    expect(screen.queryByText(t.issue.overBooksNotice)).toBeNull();
   });
 
-  it('adds an item from the picker, but not one that is sold out or already on the list', async () => {
+  it('adds an item from the picker, also one that is sold out in the books, but not one already on the list', async () => {
     await openSoldier(state({ holdings: [HOLDING_VEST] }));
     const picker = screen.getByText(t.issue.addTitle).closest('section') as HTMLElement;
-    expect((within(picker).getByRole('button', { name: new RegExp('שולחן') }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(picker).getByRole('button', { name: new RegExp('שולחן') }) as HTMLButtonElement).disabled).toBe(false);
     expect((within(picker).getByRole('button', { name: new RegExp('ווסט לוחם') }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(picker).getByRole('button', { name: new RegExp('קסדה') }));
     expect(within(row('קסדה ב׳')).getByText(t.issue.change.added)).toBeTruthy();
@@ -213,6 +219,19 @@ describe('signing', () => {
       lines: [{ itemId: 'helmet', quantity: 1 }],
     });
     expect(screen.getByRole('link', { name: t.issue.done.open }).getAttribute('href')).toBe('/api/quartermaster/forms/f9/print');
+  });
+
+  it('tells the server to raise the stock only when the list goes past the books', async () => {
+    await toSign(state({ holdings: [HOLDING_VEST] }), { 'POST /api/quartermaster/forms': { status: 201, body: signedForm } });
+    // toSign added a helmet within the books; now push the vest past them (3 on the shelf + 2 held = 5) and sign again.
+    fireEvent.click(screen.getByRole('button', { name: t.issue.back }));
+    fireEvent.change(within(row('ווסט לוחם')).getByLabelText(t.issue.quantityOf('ווסט לוחם')), { target: { value: '7' } });
+    fireEvent.click(next());
+    await screen.findByText(t.issue.sign.review);
+    fireEvent.click(screen.getByRole('button', { name: 'חתימה' }));
+    fireEvent.click(screen.getByRole('button', { name: t.issue.sign.submit }));
+    await screen.findByText(t.issue.done.title(9));
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ raiseStock: true });
   });
 
   it('says what the server refused and keeps the form open', async () => {
