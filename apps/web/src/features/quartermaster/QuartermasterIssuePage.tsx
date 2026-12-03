@@ -14,7 +14,7 @@ import type { QmForm, QmFormKind, QmSoldierState, SoldierSummary } from '../../l
 import { SoldierSearch } from '../issue/SoldierSearch';
 import { useCompanies } from '../companies/useCompanies';
 import { ChangeSummary, QmBasketEditor } from './QmBasketEditor';
-import { basketFrom, changesOf, kindOf, notesChanged, type QmBasketLine } from './qmBasket';
+import { overBooks, basketFrom, changesOf, kindOf, notesChanged, type QmBasketLine } from './qmBasket';
 
 const t = he.quartermaster;
 
@@ -168,6 +168,9 @@ function Basket({
   const nothingToSign = lines.length === 0 && holdings.length === 0;
   // Handing equipment over needs an active soldier who is מחויל, like a weapon in the armory; taking it back never does.
   const cannotHandOver = !state.soldier.isActive || state.enlistment !== 'enlisted';
+  // The books can be behind what is really out: going past them is allowed, and raises the stock when it is signed.
+  const heldMap = useMemo(() => new Map(holdings.map((h) => [h.itemId, h.quantity])), [holdings]);
+  const anyOverBooks = lines.some((l) => overBooks(l, heldMap) > 0);
   const readOnly = cannotHandOver && changes.some((c) => c.after > c.before);
 
   async function submit(): Promise<void> {
@@ -177,6 +180,7 @@ function Basket({
       ...(handsOver && signature ? { signatureImage: signature } : {}),
       ...(receiptNo.trim() ? { receiptNo: receiptNo.trim() } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(anyOverBooks ? { raiseStock: true } : {}),
       lines: lines.map((l) => ({ itemId: l.item.id, quantity: l.quantity, ...(l.lineNotes.trim() ? { lineNotes: l.lineNotes.trim() } : {}) })),
     });
     if (result.data) {
@@ -195,6 +199,7 @@ function Basket({
         <>
           <QmBasketEditor holdings={holdings} items={items} lines={lines} onChange={setLines} />
           {!state.soldier.isActive && <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{t.issue.inactiveSoldier}</p>}
+          {anyOverBooks && <p role="status" className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{t.issue.overBooksNotice}</p>}
           {state.soldier.isActive && state.enlistment !== 'enlisted' && (
             <p role="status" className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">
               {state.enlistment === 'no-period' ? t.issue.noPeriodBody : t.issue.notEnlistedBody}

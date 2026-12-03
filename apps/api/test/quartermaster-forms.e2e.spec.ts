@@ -184,6 +184,27 @@ describe('stock', () => {
     expect((await stateOf(soldier.b)).holdings).toEqual([]);
   });
 
+  it('lets the stock be raised when the soldier really holds more than the books say, once the operator confirmed', async () => {
+    const stretcher = (await runAsBattalion(B, () => prisma.qmItem.create({ data: { name: 'E2E אלונקה', stockQty: 5 } }))).id;
+    await ownerExec(`INSERT INTO qm_movements (id, battalion_id, item_id, item_name_snapshot, kind, quantity, actor_user_id, actor_name_snapshot) SELECT gen_random_uuid()::text, '${B}', '${stretcher}', 'E2E אלונקה', 'OPENING', 5, id, 'x' FROM users LIMIT 1`);
+    await sign('qm', soldier.b, [{ itemId: stretcher, quantity: 5 }]).expect(201);
+    // A sixth is refused, with what is short, until it is confirmed.
+    const refused = await sign('qm', soldier.b, [{ itemId: stretcher, quantity: 6 }]).expect(409);
+    expect(refused.body).toMatchObject({ code: 'QM_OVER_STOCK', shortages: [{ itemId: stretcher, needed: 1, available: 0, shortBy: 1 }] });
+    expect((await stateOf(soldier.b)).holdings.find((h: { itemId: string }) => h.itemId === stretcher)?.quantity).toBe(5);
+
+    await sign('qm', soldier.b, [{ itemId: stretcher, quantity: 6 }], { raiseStock: true }).expect(201);
+    const [row] = await ownerQuery<{ stock_qty: number }>(`SELECT stock_qty FROM qm_items WHERE id = $1`, [stretcher]);
+    expect(row?.stock_qty).toBe(6);
+    const [intake] = await ownerQuery<{ quantity: number; reason: string }>(`SELECT quantity, reason FROM qm_movements WHERE item_id = $1 AND kind = 'INTAKE'`, [stretcher]);
+    expect(intake).toMatchObject({ quantity: 1 });
+    expect(intake?.reason).toContain('הועלתה');
+    // Confirming when nothing is short changes nothing: the flag is not a license to inflate the stock.
+    await sign('qm', soldier.b, [{ itemId: stretcher, quantity: 5 }], { raiseStock: true }).expect(201);
+    expect((await ownerQuery<{ stock_qty: number }>(`SELECT stock_qty FROM qm_items WHERE id = $1`, [stretcher]))[0]?.stock_qty).toBe(6);
+    await sign('qm', soldier.b, []).expect(201);
+  });
+
   it('counts what other soldiers hold against the shelf', async () => {
     await sign('qm', soldier.b, [{ itemId: item.vest, quantity: 8 }]).expect(201);
     await sign('qm', soldier.c, [{ itemId: item.vest, quantity: 3 }]).expect(409);
