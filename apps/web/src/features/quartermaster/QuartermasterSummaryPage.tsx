@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { useMeQuery, useQmCountQuery, useQmCountsQuery, useQmSummaryQuery, useSaveQmCountMutation } from '../../lib/api';
-import { apiErrorMessage, Button, EmptyState, formatDateTime, Modal, Panel, SearchField, Skeleton, Spinner, Tag, TextField } from '../../components/ui';
+import { useMeQuery, useQmCountsQuery, useQmSummaryQuery, useSaveQmCountMutation } from '../../lib/api';
+import { apiErrorMessage, Button, EmptyState, formatDateTime, Panel, SearchField, Skeleton, Tag, TextField } from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { normalizeSearch } from '../../lib/search';
 import type { QmSummaryRow } from '../../lib/types';
+import { CountDetail } from './CountDetail';
 import { countedValue, EMPTY_DRAFT, loadCountDraft, saveCountDraft, type CountDraft } from './qmCountDraft';
 
 const t = he.quartermaster.summary;
@@ -245,10 +246,15 @@ function History() {
             <li key={c.id} className="qm-row flex flex-wrap items-center justify-between gap-3 px-4 py-3" style={{ '--i': i } as CSSProperties}>
               <div className="min-w-0 space-y-0.5">
                 <div className="font-semibold">{formatDateTime(c.countedAt)}</div>
-                <div className="text-micro text-graphite">
+                <div className="text-meta text-ink-soft">
                   {t.history.by(c.countedByName)} · {t.history.items(c.itemCount)}
                 </div>
-                {c.notes && <div className="text-meta text-ink-soft">{c.notes}</div>}
+                {c.notes && (
+                  <div className="mt-1 max-w-prose rounded-ctl bg-brass-wash px-3 py-1.5 text-meta text-ink">
+                    <span className="font-bold text-brass">{t.history.detail.note}: </span>
+                    {c.notes}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {c.gapCount === 0 ? <Tag tone="field">{t.history.none}</Tag> : <Tag tone={c.totalGap < 0 ? 'oxide' : 'brass'}>{t.withGaps(c.gapCount)}</Tag>}
@@ -260,44 +266,7 @@ function History() {
           ))}
         </ul>
       )}
-      {open && <CountDialog id={open} onClose={() => setOpen(null)} />}
+      {open && <CountDetail id={open} onClose={() => setOpen(null)} />}
     </Panel>
-  );
-}
-
-function CountDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const count = useQmCountQuery(id);
-  return (
-    <Modal onClose={onClose} className="w-full max-w-lg">
-      <header className="rounded-t-panel border-b border-rule bg-card px-4 py-3">
-        <h2 className="text-lead font-semibold">{count.data ? t.history.title(formatDateTime(count.data.countedAt)) : ''}</h2>
-        {count.data && <p className="text-meta text-graphite">{t.history.by(count.data.countedByName)}</p>}
-      </header>
-      <div className="px-4 py-3">
-        {count.isLoading || !count.data ? (
-          <Spinner />
-        ) : (
-          <ul className="divide-y divide-rule">
-            {count.data.lines.map((l) => (
-              <li key={l.id} className="space-y-1 py-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-semibold">{l.itemNameSnapshot}</span>
-                  <GapChip gap={l.gap} />
-                </div>
-                <div className="text-micro text-graphite tabular-nums">
-                  {t.counted} {l.counted} · {t.stock} {l.stockSnapshot}, {t.held} {l.heldSnapshot}
-                </div>
-                {l.note && <div className="text-meta text-ink-soft">{l.note}</div>}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="pt-3">
-          <Button variant="quiet" onClick={onClose}>
-            {he.common.close}
-          </Button>
-        </div>
-      </div>
-    </Modal>
   );
 }

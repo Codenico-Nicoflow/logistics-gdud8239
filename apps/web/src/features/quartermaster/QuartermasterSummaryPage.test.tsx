@@ -175,6 +175,39 @@ describe('the history', () => {
     expect(within(dialog).getByText(t.missing(1))).toBeTruthy();
   });
 
+  it('opens a count with the problems first, what was found against what was expected, and the remarks in plain view', async () => {
+    const line = (id: string, name: string, counted: number, stock: number, held: number, note: string | null) => ({
+      id, itemId: id, itemNameSnapshot: name, stockSnapshot: stock, heldSnapshot: held, counted, gap: counted + held - stock, note,
+    });
+    show({
+      '/api/quartermaster/counts/c1': {
+        status: 200,
+        body: {
+          id: 'c1', countedAt: '2026-12-02T17:53:00.000Z', countedByName: 'דנה', notes: 'נספר בערב, אחרי החלפת משמרת',
+          lines: [line('ok', 'ברכיות', 281, 348, 67, null), line('miss', 'וסט לוחם', 48, 161, 112, '1 אצל שונם'), line('plus', 'קסדה ג׳', 12, 82, 71, null)],
+        },
+      },
+    });
+    await screen.findAllByRole('table');
+    fireEvent.click(screen.getByRole('tab', { name: t.viewHistory }));
+    fireEvent.click((await screen.findAllByRole('button', { name: t.history.open }))[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    const d = t.history.detail;
+    // The remark on the count and on the line are shown with their own labels, not as stray grey text.
+    expect(await within(dialog).findByText('נספר בערב, אחרי החלפת משמרת')).toBeTruthy();
+    expect(within(dialog).getByText('1 אצל שונם')).toBeTruthy();
+    // Missing first, then surplus, then what matched.
+    const names = within(dialog).getAllByRole('listitem').map((li) => li.textContent ?? '');
+    expect(names[0]).toContain('וסט לוחם');
+    expect(names[1]).toContain('קסדה ג׳');
+    expect(names[2]).toContain('ברכיות');
+    // What was found on the shelf against what the books expected there: 161 − 112 = 49 expected, 48 found.
+    expect(within(dialog).getByText(d.expectedHow(161, 112))).toBeTruthy();
+    expect(within(dialog).getByText(t.missing(1))).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('radio', { name: d.onlyGaps(2) }));
+    expect(within(dialog).queryByText('ברכיות')).toBeNull();
+  });
+
   it('says so when nothing has been counted yet', async () => {
     show({ '/api/quartermaster/counts': { status: 200, body: { total: 0, rows: [] } } });
     await screen.findAllByRole('table');
