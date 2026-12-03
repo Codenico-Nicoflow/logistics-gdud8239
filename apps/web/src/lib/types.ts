@@ -368,6 +368,8 @@ export type QmGridRow = {
   isRasap: boolean;
   /** Quantity per item that has a column; an item he does not hold is absent. */
   cells: Record<string, number>;
+  /** Quantity of what he holds that has no column, so the holders filter can still find it. */
+  others?: Record<string, number>;
   /** How many of the things he holds have no column (unit equipment). */
   hiddenKinds: number;
 };
@@ -375,6 +377,8 @@ export type QmGridRow = {
 export type QmGrid = {
   company: string;
   items: { id: string; name: string; unitOfMeasure: string }[];
+  /** Items someone holds that have no column; listed so the holders filter can offer them. */
+  otherItems?: { id: string; name: string; unitOfMeasure: string }[];
   soldiers: QmGridRow[];
   totals: Record<string, number>;
 };

@@ -146,3 +146,46 @@ describe('the grid', () => {
     expect(where).toContain('"id":"s1"');
   });
 });
+
+describe('finding who holds an item', () => {
+  const f = t.filter;
+  const choose = (name: string): void => {
+    const box = screen.getByRole('combobox', { name: f.itemLabel });
+    fireEvent.focus(box);
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('button', { name: new RegExp(name) }));
+  };
+
+  it('offers each item with how many hold it, and narrows the list to those who hold it', async () => {
+    show();
+    await screen.findAllByRole('table');
+    fireEvent.focus(screen.getByRole('combobox', { name: f.itemLabel }));
+    // Two soldiers hold the vest, one the helmet.
+    expect(within(screen.getByRole('listbox')).getByText(f.optionHolders(2))).toBeTruthy();
+    choose('קסדה');
+    const table = screen.getAllByRole('table')[0] as HTMLElement;
+    expect(within(table).queryByText('רון לוי')).toBeNull();
+    expect(within(table).getByText('דנה כהן')).toBeTruthy();
+    expect(screen.getByText(f.summary(1, 3))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: f.reset }));
+    expect(screen.getByText(f.summary(3, 3))).toBeTruthy();
+  });
+
+  it('can ask for soldiers who hold nothing', async () => {
+    show();
+    await screen.findAllByRole('table');
+    fireEvent.click(screen.getByRole('radio', { name: f.statusNone }));
+    const table = screen.getAllByRole('table')[0] as HTMLElement;
+    expect(within(table).getByText('רון לוי')).toBeTruthy();
+    expect(within(table).queryByText('דנה כהן')).toBeNull();
+  });
+
+  it('says so when nobody holds the chosen item together', async () => {
+    show();
+    await screen.findAllByRole('table');
+    choose('קסדה');
+    fireEvent.click(screen.getByRole('radio', { name: f.statusNone }));
+    // The status is moot while items are chosen; the pills are disabled rather than silently ignored.
+    expect((screen.getByRole('radio', { name: f.statusNone }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
