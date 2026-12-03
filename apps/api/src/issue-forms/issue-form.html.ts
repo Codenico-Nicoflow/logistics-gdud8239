@@ -130,14 +130,8 @@ const WORDING_1008: SheetWording = {
   declaration: 'אני החתום מטה מאשר כי קיבלתי לידיי את הפריטים המפורטים לעיל, בדקתי אותם, וכי הם באחריותי עד להחזרתם לנשקיה.',
 };
 
-/** `companyName` is the company's current name for the code the form stored; the code itself is shown if there is none. */
-export function renderIssueForm(
-  form: FormForPrint,
-  unit: Unit,
-  nonce: string,
-  companyName: string = form.companySnapshot,
-  wording: SheetWording = WORDING_1008,
-): string {
+/** The sheets of one form, without the page around them, so one document can hold the sheets of many forms. */
+function sheetsOfForm(form: FormForPrint, unit: Unit, companyName: string, wording: SheetWording): string {
   const soldierDate = `${formatDate(form.signedAt)} ${formatTime(form.signedAt)}`;
 
   // Every page is a whole 1008: the same header, declaration and both signature boxes (the soldier signs once and
@@ -248,12 +242,10 @@ export function renderIssueForm(
     })
     .join('\n');
 
-  return `<!doctype html>
-<html lang="he" dir="rtl">
-<head>
-<meta charset="utf-8">
-<title>${esc(wording.title)} — ${esc(form.soldierNameSnapshot)} — ${form.formNo}</title>
-<style>
+  return sheets;
+}
+
+const STYLE = `<style>
   /* margin: 0 leaves the browser no room for its own header/footer (URL,
      date, page number); the sheet's print padding is the real margin. */
   @page { size: A4; margin: 0; }
@@ -348,7 +340,15 @@ export function renderIssueForm(
     /* A hair under 297mm: an exact-height box tips onto a blank second page in Chrome. */
     .sheet { width: 210mm; max-width: none; padding: 12mm; min-height: 296mm; }
   }
-</style>
+</style>`;
+
+function documentOf(title: string, sheets: string, nonce: string): string {
+  return `<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>${esc(title)}</title>
+${STYLE}
 </head>
 <body>
   ${printButton(nonce)}
@@ -356,4 +356,31 @@ export function renderIssueForm(
 ${sheets}
 </body>
 </html>`;
+}
+
+/** `companyName` is the company's current name for the code the form stored; the code itself is shown if there is none. */
+export function renderIssueForm(
+  form: FormForPrint,
+  unit: Unit,
+  nonce: string,
+  companyName: string = form.companySnapshot,
+  wording: SheetWording = WORDING_1008,
+): string {
+  return documentOf(`${wording.title} — ${form.soldierNameSnapshot} — ${form.formNo}`, sheetsOfForm(form, unit, companyName, wording), nonce);
+}
+
+/**
+ * Many soldiers' forms as one document, one after another, each starting on its own page. `name` is the company's
+ * current name for a stored code, as in the single form. For printing a whole company's 1008s in one go.
+ */
+export function renderIssueFormBatch(
+  forms: readonly FormForPrint[],
+  unit: Unit,
+  nonce: string,
+  title: string,
+  nameOf: (code: string) => string | undefined,
+  wording: SheetWording = WORDING_1008,
+): string {
+  const sheets = forms.map((f) => sheetsOfForm(f, unit, nameOf(f.companySnapshot) ?? f.companySnapshot, wording)).join('\n');
+  return documentOf(title, sheets, nonce);
 }

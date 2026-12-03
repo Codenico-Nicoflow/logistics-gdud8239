@@ -40,6 +40,7 @@ import {
 } from '../../lib/types';
 import { BasketStep, newLine, type BasketLine } from '../issue/BasketStep';
 import { SignStep } from '../issue/SignStep';
+import { CompanyPrint } from './CompanyPrint';
 import { ReturnEveryone } from './ReturnEveryone';
 import { useCompanies } from '../companies/useCompanies';
 
@@ -121,6 +122,10 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
           />
         </div>
       </Panel>
+
+      <div className={selected ? 'hidden lg:block' : ''}>
+        <CompanyPrint company={company} />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
         <Panel className={selected ? 'hidden lg:block' : ''} busy={isFetching && !isLoading}>
