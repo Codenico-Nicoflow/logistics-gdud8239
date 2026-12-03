@@ -17,7 +17,8 @@ import { useCompanies } from '../companies/useCompanies';
  * recorded is named as missing rather than left blank: a blank reads as "no
  * such thing" instead of "unknown".
  */
-export function SoldierSearch({ onPick }: { onPick: (soldier: SoldierSummary) => void }) {
+/** `world` says whose equipment the count on each result is: a result never shows the other world's. */
+export function SoldierSearch({ onPick, world = 'armory' }: { onPick: (soldier: SoldierSummary) => void; world?: 'armory' | 'quartermaster' }) {
   const { nameOf } = useCompanies();
   const [query, setQuery] = useState('');
   const soldiers = useSoldiersQuery({ q: query, take: 8 }, { skip: query.length < 2 });
@@ -67,9 +68,8 @@ export function SoldierSearch({ onPick }: { onPick: (soldier: SoldierSummary) =>
                       </span>
                     </span>
                   </span>
-                  {s.openSignatureCount > 0 && (
-                    <Tag>{he.issue.holdsItems(s.openSignatureCount)}</Tag>
-                  )}
+                  {world === 'armory' && s.openSignatureCount > 0 && <Tag>{he.issue.holdsItems(s.openSignatureCount)}</Tag>}
+                  {world === 'quartermaster' && (s.qmKindsHeld ?? 0) > 0 && <Tag>{he.quartermaster.issue.holdsKinds(s.qmKindsHeld ?? 0)}</Tag>}
                 </button>
               </li>
             ))}

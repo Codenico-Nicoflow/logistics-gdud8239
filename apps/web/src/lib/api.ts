@@ -218,6 +218,14 @@ export const api = createApi({
       }),
       invalidatesTags: ['Soldiers'],
     }),
+    enlistAllPreview: build.query<{ period: string | null; toEnlist: number; alreadyEnlisted: number }, void>({
+      query: () => '/soldiers/enlist-all/preview',
+      providesTags: ['Soldiers'],
+    }),
+    enlistAll: build.mutation<{ enlisted: number }, void>({
+      query: () => ({ url: '/soldiers/enlist-all', method: 'POST' }),
+      invalidatesTags: ['Soldiers'],
+    }),
     deleteSoldier: build.mutation<void, string>({
       query: (id) => ({ url: `/soldiers/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Soldiers'],
@@ -1101,6 +1109,8 @@ export const {
   useCreateSoldierMutation,
   useCheckDuplicateSoldierMutation,
   useSetSoldierEnlistedMutation,
+  useEnlistAllMutation,
+  useEnlistAllPreviewQuery,
   useDeleteSoldierMutation,
   useRecentCountsQuery,
   useTeamMembersQuery,

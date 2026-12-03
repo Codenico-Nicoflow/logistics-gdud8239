@@ -23,6 +23,7 @@ import {
   Checkbox,
 } from '../../components/ui';
 import { AddSoldierDialog } from './AddSoldierDialog';
+import { EnlistAll } from './EnlistAll';
 import { ReceiptNoField } from './ReceiptNoField';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
@@ -67,7 +68,8 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
   const canEditSoldier = user.role === 'admin' || user.role === 'logistics' || user.role === 'SHLISHUT';
   // What a soldier holds and whether he is מחויל are armory facts; a user who works only in אפסנאות is not shown them.
   const inArmory = canUseDomain(user, 'armory');
-  const canEditEnlistment = user.role === 'admin' || user.role === 'SHLISHUT';
+  // Logistics enlists a soldier one at a time (it is part of working the armory); only the admin does everyone at once.
+  const canEditEnlistment = user.role === 'admin' || user.role === 'SHLISHUT' || (user.role === 'logistics' && inArmory);
   // A company-scoped user maintains his own soldiers' details but neither adds nor deletes
   // soldiers; the server refuses it too.
   const canAdd = canEditSoldier && !scope;
@@ -92,7 +94,10 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
           <h1 className="text-display font-bold">{he.soldiers.title}</h1>
           <p className="mt-1 text-ink-soft">{he.soldiers.subtitle}</p>
         </div>
-        {canAdd && <Button onClick={() => setAdding(true)}>{he.soldiers.add}</Button>}
+        <div className="flex flex-wrap gap-2">
+          {user.role === 'admin' && inArmory && !scope && <EnlistAll />}
+          {canAdd && <Button onClick={() => setAdding(true)}>{he.soldiers.add}</Button>}
+        </div>
       </div>
 
       {scope && (
