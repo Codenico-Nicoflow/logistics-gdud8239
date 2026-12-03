@@ -3,6 +3,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/auth.types';
 import { canUseDomain } from '../auth/domain-access';
 import { RequireDomain } from '../auth/decorators/domain.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { RequirePermission } from '../auth/decorators/permission.decorator';
 import { ModulesService } from '../modules/modules.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -42,6 +43,21 @@ export class SoldiersController {
         qmKindsHeld: qm.get(r.id) ?? 0,
       })),
     };
+  }
+
+  /** Admin only: how many soldiers חייל את כולם would enlist. Declared before `:id`. */
+  @Get('enlist-all/preview')
+  @Roles('admin')
+  @RequireDomain('armory')
+  enlistAllPreview() {
+    return this.soldiers.enlistAllPreview();
+  }
+
+  @Post('enlist-all')
+  @Roles('admin')
+  @RequireDomain('armory')
+  enlistAll() {
+    return this.soldiers.enlistAll();
   }
 
   /** Declared before `:id`, or "receipt-hint" would be read as a soldier id. */

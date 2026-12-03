@@ -6,7 +6,6 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { SignaturesService } from './signatures.service';
 import { IssueDto } from './dto/issue.dto';
 import { ReturnDto } from './dto/return.dto';
-import { ReturnSoldierDto, ReturnSoldiersDto } from './dto/return-soldiers.dto';
 import { ReturnEveryoneDto } from './dto/return-everyone.dto';
 import { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { AuthUser } from '../auth/auth.types';
@@ -51,20 +50,6 @@ export class SignaturesController {
   @Roles('admin')
   returnEveryone(@Body() dto: ReturnEveryoneDto, @CurrentUser() actor: AuthUser) {
     return this.signatures.returnEveryone(dto, actor);
-  }
-
-  /** Declared before `:id/...` too. Admin: a hand-picked set of soldiers. */
-  @Post('return-soldiers')
-  @Roles('admin')
-  returnSoldiers(@Body() dto: ReturnSoldiersDto, @CurrentUser() actor: AuthUser) {
-    return this.signatures.returnSoldiers(dto, actor);
-  }
-
-  /** זכה את כל הציוד of one soldier: admin and logistics. */
-  @Post('soldier/:soldierId/return-all')
-  @Roles('admin', 'logistics')
-  returnSoldier(@Param('soldierId') soldierId: string, @Body() dto: ReturnSoldierDto, @CurrentUser() actor: AuthUser) {
-    return this.signatures.returnSoldier(soldierId, dto, actor);
   }
 
   /** זיכוי */

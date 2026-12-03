@@ -218,6 +218,14 @@ export const api = createApi({
       }),
       invalidatesTags: ['Soldiers'],
     }),
+    enlistAllPreview: build.query<{ period: string | null; toEnlist: number; alreadyEnlisted: number }, void>({
+      query: () => '/soldiers/enlist-all/preview',
+      providesTags: ['Soldiers'],
+    }),
+    enlistAll: build.mutation<{ enlisted: number }, void>({
+      query: () => ({ url: '/soldiers/enlist-all', method: 'POST' }),
+      invalidatesTags: ['Soldiers'],
+    }),
     deleteSoldier: build.mutation<void, string>({
       query: (id) => ({ url: `/soldiers/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Soldiers'],
@@ -314,14 +322,6 @@ export const api = createApi({
     }),
     returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string }>({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
-      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
-    }),
-    returnSoldier: build.mutation<{ signatures: number }, { soldierId: string; qmOverrideReason?: string }>({
-      query: ({ soldierId, ...body }) => ({ url: `/signatures/soldier/${soldierId}/return-all`, method: 'POST', body }),
-      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
-    }),
-    returnSoldiers: build.mutation<{ signatures: number; soldiers: number }, { soldierIds: string[]; reason: string }>({
-      query: (body) => ({ url: '/signatures/return-soldiers', method: 'POST', body }),
       invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
     }),
     returnEveryonePreview: build.query<ReturnEveryonePreview, void>({
@@ -1023,8 +1023,6 @@ export const {
   useIssueItemMutation,
   useReturnItemMutation,
   useReturnEveryoneMutation,
-  useReturnSoldierMutation,
-  useReturnSoldiersMutation,
   useReturnEveryonePreviewQuery,
   useIfsunQuery,
   useIfsunRecordQuery,
@@ -1106,6 +1104,8 @@ export const {
   useCreateSoldierMutation,
   useCheckDuplicateSoldierMutation,
   useSetSoldierEnlistedMutation,
+  useEnlistAllMutation,
+  useEnlistAllPreviewQuery,
   useDeleteSoldierMutation,
   useRecentCountsQuery,
   useTeamMembersQuery,
