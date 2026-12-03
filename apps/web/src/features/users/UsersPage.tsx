@@ -103,12 +103,10 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
   const currentUser = (data ?? []).find((u) => u.id === currentUserId);
   const viewerIsSuperAdmin = currentUser?.isSuperAdmin ?? false;
 
-  // Super-admin always leads the table — he's not just another row — and
-  // שונם gets the runner-up slot right under him, by inside-joke decree.
-  // Everyone else keeps the server's own ordering (inactive last, then by
-  // username) below those two.
+  // Super-admin always leads the table; everyone else keeps the server's own
+  // ordering (inactive last, then by username) below.
   const rows = [...(data ?? [])].sort((a, b) => {
-    const rank = (u: PublicUser) => (u.isSuperAdmin ? 0 : u.username === 'shunem' ? 1 : 2);
+    const rank = (u: PublicUser) => (u.isSuperAdmin ? 0 : 1);
     return rank(a) - rank(b);
   });
 
@@ -137,9 +135,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
 
   const roleTag = (user: PublicUser): ReactNode =>
     user.isSuperAdmin ? (
-      <Tag tone="brass">⚡ {he.users.superAdminTag} ⚡</Tag>
-    ) : user.username === 'shunem' ? (
-      <Tag tone="oxide">{he.users.shunemTag}</Tag>
+      <Tag tone="brass">{he.users.superAdminTag}</Tag>
     ) : (
       <Tag tone={user.role === 'admin' ? 'field' : 'neutral'}>{he.roles[user.role]}</Tag>
     );
@@ -329,7 +325,6 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
 
       {adding && (
         <AddUserDialog
-          viewerIsShunem={currentUser?.username === 'shunem'}
           onClose={() => setAdding(false)}
           onCreated={(name, url) => setShownLink({ name, url, reset: false })}
         />
@@ -338,11 +333,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
       {editing && (
         <EditUserDialog
           user={editing}
-          canRename={
-            editing.username === 'shunem' && editing.id === currentUserId
-              ? false
-              : editing.id === currentUserId || editing.role !== 'admin' || viewerIsSuperAdmin
-          }
+          canRename={editing.id === currentUserId || editing.role !== 'admin' || viewerIsSuperAdmin}
           onClose={() => setEditing(null)}
         />
       )}
@@ -423,13 +414,7 @@ function EditUserDialog({
             label={he.users.displayName}
             value={displayName}
             onChange={setDisplayName}
-            hint={
-              canRename
-                ? he.users.displayNameHint
-                : user.username === 'shunem'
-                  ? he.users.shunemCantRename
-                  : he.users.displayNameLocked
-            }
+            hint={canRename ? he.users.displayNameHint : he.users.displayNameLocked}
             disabled={!canRename}
             autoFocus
             required
@@ -511,11 +496,9 @@ function ConfirmDeleteUserDialog({
 }
 
 function AddUserDialog({
-  viewerIsShunem,
   onClose,
   onCreated,
 }: {
-  viewerIsShunem: boolean;
   onClose: () => void;
   onCreated: (name: string, url: string) => void;
 }) {
@@ -578,9 +561,6 @@ function AddUserDialog({
             onChange={(v) => v && setRole(v as Role)}
             options={ROLES.map((r) => ({ value: r, label: he.roles[r] }))}
           />
-          {viewerIsShunem && role === 'admin' && (
-            <p className="text-meta text-oxide">{he.users.shunemCantCreateAdmin}</p>
-          )}
           {needsCompanyScope && (
             <Select
               label={he.users.companyScope}
@@ -606,8 +586,7 @@ function AddUserDialog({
                 isLoading ||
                 !username.trim() ||
                 !displayName.trim() ||
-                accessInvalid ||
-                (viewerIsShunem && role === 'admin')
+                accessInvalid
               }
             >
               {he.common.save}

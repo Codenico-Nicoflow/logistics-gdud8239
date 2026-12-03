@@ -1426,15 +1426,12 @@ export const he = {
   users: {
     title: 'משתמשים',
     subtitle: 'החשבונות שנרשמים בדוח התנועות',
-    superAdminTag: 'סופר-מנהל עליון',
-    shunemTag: 'סתם אפס',
-    superAdminProtected: 'מוגן — רק סופר מנהל עם זין גדול יכול לערוך את זה',
+    superAdminTag: 'סופר-מנהל',
+    superAdminProtected: 'מוגן: רק סופר-מנהל יכול לערוך את זה',
     username: 'שם משתמש',
     displayName: 'שם מלא',
     displayNameHint: 'השם שיופיע בדוח התנועות',
     displayNameLocked: 'רק סופר-מנהל יכול לשנות שם תצוגה של מנהל אחר',
-    shunemCantRename: 'לא, אתה לא שווה אפילו לשנות את השם שלך בעצמך',
-    shunemCantCreateAdmin: 'סתם אפס כמוך לא מקים מנהלים, תוריד ציפיות ותבחר תפקיד אחר',
     role: 'תפקיד',
     access: {
       title: 'גישה',
