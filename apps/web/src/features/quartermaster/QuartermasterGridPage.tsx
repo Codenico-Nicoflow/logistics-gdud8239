@@ -1,13 +1,14 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQmGridQuery } from '../../lib/api';
-import { EmptyState, Panel, SearchField, Skeleton, Tag } from '../../components/ui';
+import { EmptyState, Panel, Skeleton, Tag } from '../../components/ui';
 import { he } from '../../i18n/he';
 import { addressOf } from '../../app/navConfig';
-import { normalizeSearch } from '../../lib/search';
 import type { QmGrid, QmGridRow } from '../../lib/types';
 import { useCompanies } from '../companies/useCompanies';
 import type { IssueLocationState } from './QuartermasterIssuePage';
+import { GridFilters } from './GridFilters';
+import { filterGrid, heldQty, isFiltered, NO_FILTER, type GridFilter } from './gridFilter';
 
 const t = he.quartermaster.grid;
 
@@ -24,7 +25,7 @@ function UpdateLink({ soldier, wide }: { soldier: QmGridRow; wide?: boolean }) {
       to={addressOf('qmIssue')}
       state={issueStateOf(soldier)}
       title={t.updateTitle(fullName(soldier))}
-      className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-ctl bg-field px-3.5 text-meta font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 hover:bg-field-bright active:scale-95 motion-reduce:transition-none ${wide ? 'w-full' : ''}`}
+      className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl bg-field px-3.5 text-meta font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 hover:bg-field-bright active:scale-95 motion-reduce:transition-none ${wide ? 'w-full' : ''}`}
     >
       <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
         <path d="M4 13.5V16h2.5l7.4-7.4-2.5-2.5L4 13.5ZM15.2 6.9a.9.9 0 0 0 0-1.3l-1.8-1.8a.9.9 0 0 0-1.3 0l-1.2 1.2 3.1 3.1 1.2-1.2Z" fill="currentColor" />
@@ -60,15 +61,11 @@ function SoldierTags({ soldier }: { soldier: QmGridRow }) {
 export function QuartermasterGridPage() {
   const { active, isLoading: companiesLoading } = useCompanies();
   const [picked, setPicked] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<GridFilter>(NO_FILTER);
   const company = picked ?? active[0]?.code ?? '';
   const grid = useQmGridQuery(company, { skip: company === '' });
 
-  const rows = useMemo(() => {
-    const all = grid.data?.soldiers ?? [];
-    const q = normalizeSearch(query);
-    return q ? all.filter((s) => normalizeSearch(`${fullName(s)} ${s.personalNumber ?? ''}`).includes(q)) : all;
-  }, [grid.data, query]);
+  const rows = useMemo(() => filterGrid(grid.data?.soldiers ?? [], filter), [grid.data, filter]);
 
   return (
     <div className="space-y-5">
@@ -84,7 +81,10 @@ export function QuartermasterGridPage() {
             type="button"
             role="tab"
             aria-selected={c.code === company}
-            onClick={() => setPicked(c.code)}
+            onClick={() => {
+              setPicked(c.code);
+              setFilter(NO_FILTER);
+            }}
             className={`min-h-11 rounded-full border px-4 text-body font-semibold transition-[background-color,color,border-color,transform] duration-200 active:scale-95 motion-reduce:transition-none ${
               c.code === company ? 'border-field bg-field text-white shadow-lift' : 'border-rule-strong bg-card-raised text-ink-soft hover:bg-card'
             }`}
@@ -96,18 +96,23 @@ export function QuartermasterGridPage() {
 
       <p className="rounded-ctl border border-field/25 bg-field-wash px-3 py-2 text-meta text-field-dark">{t.howTo}</p>
 
-      <SearchField value={query} onSearch={setQuery} placeholder={t.searchPlaceholder} debounceMs={0} className="w-full sm:max-w-xs" />
-
       {companiesLoading || grid.isLoading ? (
         <Skeleton />
       ) : !grid.data ? null : (
-        <GridView grid={grid.data} rows={rows} filtered={query.trim() !== ''} />
+        <>
+          <GridFilters grid={grid.data} filter={filter} onChange={setFilter} shown={rows.length} />
+          <GridView grid={grid.data} rows={rows} filter={filter} />
+        </>
       )}
     </div>
   );
 }
 
-function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; filtered: boolean }) {
+function GridView({ grid, rows, filter }: { grid: QmGrid; rows: QmGridRow[]; filter: GridFilter }) {
+  const filtered = isFiltered(filter);
+  // Items picked in the filter that have no column of their own are shown as extra columns, so the quantity is seen.
+  const chosen = new Set(filter.itemIds);
+  const columns = [...grid.items, ...(grid.otherItems ?? []).filter((i) => chosen.has(i.id))];
   if (grid.soldiers.length === 0) {
     return (
       <Panel>
@@ -118,18 +123,22 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
   if (rows.length === 0) {
     return (
       <Panel>
-        <EmptyState>{filtered ? t.noMatch : t.none}</EmptyState>
+        <EmptyState>{filter.itemIds.length > 0 ? t.filter.noHolders : filtered ? t.noMatch : t.none}</EmptyState>
       </Panel>
     );
   }
-  const nameOfItem = new Map(grid.items.map((i) => [i.id, i]));
+  const nameOfItem = new Map(columns.map((i) => [i.id, i]));
 
   return (
     <Panel title={t.soldiers(rows.length)}>
       {/* Phone: what he holds, as chips, under his name. */}
       <ul className="divide-y divide-rule sm:hidden">
         {rows.map((s, i) => {
-          const held = Object.entries(s.cells);
+          // What he holds, the picked items first so the answer to "who has this" is the first thing on the card.
+          const held = columns
+            .map((i): [string, number] => [i.id, heldQty(s, i.id)])
+            .filter(([, qty]) => qty > 0)
+            .sort(([a], [b]) => Number(chosen.has(b)) - Number(chosen.has(a)));
           return (
             <li key={s.id} className="qm-row space-y-2 px-4 py-3" style={{ '--i': i } as CSSProperties}>
               <div className="flex items-start justify-between gap-2">
@@ -147,7 +156,7 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {held.map(([itemId, qty]) => (
-                    <span key={itemId} className="inline-flex items-center gap-1 rounded-ctl border border-field/30 bg-field-wash px-2 py-1 text-meta font-semibold text-field-dark">
+                    <span key={itemId} className={`inline-flex items-center gap-1 rounded-ctl border px-2 py-1 text-meta font-semibold ${chosen.has(itemId) ? 'border-field bg-field text-white' : 'border-field/30 bg-field-wash text-field-dark'}`}>
                       {nameOfItem.get(itemId)?.name}
                       <span className="tabular-nums">×{qty}</span>
                     </span>
@@ -167,7 +176,7 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
 
       {/* Desk: the table itself. A read-only report, so it may scroll sideways when there are many columns. */}
       <div className="hidden sm:block">
-        {grid.items.length === 0 ? (
+        {columns.length === 0 ? (
           <EmptyState>{t.noItems}</EmptyState>
         ) : (
           <div className="scroll-slim table-sticky">
@@ -175,12 +184,12 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
               <thead>
                 <tr>
                   <th className="th-glass sticky start-0 z-10 min-w-48 bg-card-raised px-3 py-2.5 text-start text-meta font-semibold text-ink-soft">{t.soldier}</th>
-                  {grid.items.map((i) => (
-                    <th key={i.id} className="th-glass min-w-20 px-2 py-2.5 text-center text-micro font-semibold leading-tight text-ink-soft">
+                  {columns.map((i) => (
+                    <th key={i.id} className={`th-glass min-w-20 px-2 py-2.5 text-center text-micro font-semibold leading-tight ${chosen.has(i.id) ? 'text-field-dark underline decoration-field decoration-2 underline-offset-4' : 'text-ink-soft'}`}>
                       {i.name}
                     </th>
                   ))}
-                  <th className="th-glass px-2 py-2.5" />
+                  <th className="th-glass sticky end-0 z-20 bg-card-raised px-2 py-2.5" />
                 </tr>
               </thead>
               <tbody>
@@ -198,15 +207,15 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
                       </div>
                       {s.personalNumber && <div className="text-micro text-graphite tabular-nums">{s.personalNumber}</div>}
                     </td>
-                    {grid.items.map((item) => {
-                      const qty = s.cells[item.id];
+                    {columns.map((item) => {
+                      const qty = heldQty(s, item.id);
                       return (
-                        <td key={item.id} className="border-b border-rule px-2 py-2 text-center">
-                          {qty ? <span className="inline-block min-w-7 rounded-ctl bg-field-wash px-1.5 py-0.5 font-bold tabular-nums text-field-dark">{qty}</span> : <span className="text-rule-strong">·</span>}
+                        <td key={item.id} className={`border-b border-rule px-2 py-2 text-center ${chosen.has(item.id) ? 'bg-field-wash/60' : ''}`}>
+                          {qty ? <span className={`inline-block min-w-7 rounded-ctl px-1.5 py-0.5 font-bold tabular-nums ${chosen.has(item.id) ? 'bg-field text-white' : 'bg-field-wash text-field-dark'}`}>{qty}</span> : <span className="text-rule-strong">·</span>}
                         </td>
                       );
                     })}
-                    <td className="border-b border-rule px-2 py-2 text-end">
+                    <td className="sticky end-0 z-10 border-b border-rule bg-card-raised px-2 py-2 text-end">
                       <UpdateLink soldier={s} />
                     </td>
                   </tr>
@@ -214,13 +223,13 @@ function GridView({ grid, rows, filtered }: { grid: QmGrid; rows: QmGridRow[]; f
               </tbody>
               <tfoot>
                 <tr>
-                  <td className="sticky start-0 z-10 bg-card-raised px-3 py-2.5 text-meta font-bold text-ink-soft">{t.total}</td>
-                  {grid.items.map((i) => (
+                  <td className="sticky start-0 z-10 bg-card-raised px-3 py-2.5 text-meta font-bold text-ink-soft">{filtered ? t.filter.totalShown : t.total}</td>
+                  {columns.map((i) => (
                     <td key={i.id} className="px-2 py-2.5 text-center font-bold tabular-nums">
-                      {grid.totals[i.id] ?? 0}
+                      {filtered ? rows.reduce((n, s) => n + heldQty(s, i.id), 0) : (grid.totals[i.id] ?? rows.reduce((n, s) => n + heldQty(s, i.id), 0))}
                     </td>
                   ))}
-                  <td />
+                  <td className="sticky end-0 z-10 bg-card-raised" />
                 </tr>
               </tfoot>
             </table>

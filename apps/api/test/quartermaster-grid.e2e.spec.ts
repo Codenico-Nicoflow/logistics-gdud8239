@@ -110,7 +110,8 @@ afterAll(async () => {
 
 type Grid = {
   items: { id: string; name: string }[];
-  soldiers: { id: string; firstName: string; isRasap: boolean; isActive: boolean; cells: Record<string, number>; hiddenKinds: number }[];
+  soldiers: { id: string; firstName: string; isRasap: boolean; isActive: boolean; cells: Record<string, number>; others: Record<string, number>; hiddenKinds: number }[];
+  otherItems: { id: string; name: string }[];
   totals: Record<string, number>;
 };
 const gridOf = async (company: string, who: Who = 'qm') => (await api('get', `/grid?company=${company}`, who).expect(200)).body as Grid;
@@ -139,6 +140,12 @@ describe('the grid', () => {
     const ron = (await gridOf('A')).soldiers.find((x) => x.id === s.ron);
     expect(ron?.cells[item.table]).toBeUndefined();
     expect(ron?.hiddenKinds).toBe(1);
+  });
+
+  it('still lets the holders filter find what has no column: the quantity and the item are listed', async () => {
+    const g = await gridOf('A');
+    expect(g.soldiers.find((x) => x.id === s.ron)?.others).toEqual({ [item.table]: expect.any(Number) });
+    expect(g.otherItems.map((i) => i.id)).toEqual([item.table]);
   });
 
   it('lists a soldier who holds nothing, and one no longer active only while he still holds something', async () => {

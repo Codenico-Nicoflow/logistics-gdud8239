@@ -13,6 +13,8 @@ export type GridRow = {
   isRasap: boolean;
   /** Quantity per item that has a column; an item he does not hold is simply absent. */
   cells: Record<string, number>;
+  /** Quantity of what he holds that has no column, so the screen can still filter on it. */
+  others: Record<string, number>;
   /** How many of the things he holds have no column (unit equipment), so a row never hides what he is responsible for. */
   hiddenKinds: number;
 };
@@ -33,7 +35,7 @@ export class QmGridService {
         orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
         select: { id: true, firstName: true, lastName: true, personalNumber: true, phone: true, isActive: true },
       }),
-      this.prisma.qmHolding.findMany({ where: { soldier: { company } }, select: { soldierId: true, itemId: true, quantity: true } }),
+      this.prisma.qmHolding.findMany({ where: { soldier: { company } }, select: { soldierId: true, itemId: true, quantity: true, item: { select: { name: true, unitOfMeasure: true } } } }),
       this.prisma.qmCompanyRasap.findMany({ where: { company }, select: { soldierId: true } }),
       this.prisma.qmItem.findMany({
         where: { showInGrid: true },
@@ -50,12 +52,15 @@ export class QmGridService {
       .map(({ id, name, unitOfMeasure }) => ({ id, name, unitOfMeasure }));
     const columns = new Set(items.map((i) => i.id));
 
-    const heldBy = new Map<string, { itemId: string; quantity: number }[]>();
+    const heldBy = new Map<string, (typeof holdings)[number][]>();
     for (const h of holdings) heldBy.set(h.soldierId, [...(heldBy.get(h.soldierId) ?? []), h]);
 
+    // What is held without a column (unit equipment): not a column of its own, but findable by the holders filter.
+    const otherItems = new Map<string, GridItem>();
     const totals: Record<string, number> = {};
     const rows: GridRow[] = soldiers.map((s) => {
       const cells: Record<string, number> = {};
+      const others: Record<string, number> = {};
       let hiddenKinds = 0;
       for (const h of heldBy.get(s.id) ?? []) {
         if (columns.has(h.itemId)) {
@@ -63,12 +68,20 @@ export class QmGridService {
           totals[h.itemId] = (totals[h.itemId] ?? 0) + h.quantity;
         } else {
           hiddenKinds += 1;
+          others[h.itemId] = h.quantity;
+          otherItems.set(h.itemId, { id: h.itemId, name: h.item.name, unitOfMeasure: h.item.unitOfMeasure });
         }
       }
-      return { ...s, isRasap: rasapIds.has(s.id), cells, hiddenKinds };
+      return { ...s, isRasap: rasapIds.has(s.id), cells, others, hiddenKinds };
     });
 
-    return { company, items, soldiers: rows, totals };
+    return {
+      company,
+      items,
+      otherItems: [...otherItems.values()].sort((a, b) => a.name.localeCompare(b.name, 'he')),
+      soldiers: rows,
+      totals,
+    };
   }
 
   /** Every active company with its רס"פים (a company may have several) and everything each of them holds. */
