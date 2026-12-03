@@ -34,6 +34,7 @@ const state = (over: Partial<QmSoldierState> = {}): QmSoldierState => ({
   soldier: { id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1234567', company: 'A', isActive: true },
   suggestedReceiptNo: '4421',
   armoryOpenCount: 0,
+  enlistment: 'enlisted',
   latestForm: null,
   holdings: [],
   ...over,
@@ -109,6 +110,28 @@ describe('choosing a soldier', () => {
     await openSoldier(state());
     expect(screen.getByText(t.issue.emptyList)).toBeTruthy();
     expect(next().disabled).toBe(true);
+  });
+});
+
+describe('the soldier picker and מחויל', () => {
+  it('counts only אפסנאות equipment on a result, never the armory\'s', async () => {
+    await openSoldier(state(), { '/api/soldiers': { status: 200, body: { rows: [{ ...soldier, openSignatureCount: 5, qmKindsHeld: 2 }], total: 1 } } });
+    // openSoldier has already chosen him; go back to the search to look at the result itself.
+    fireEvent.click(screen.getByRole('button', { name: t.issue.changeSoldier }));
+    fireEvent.change(screen.getByPlaceholderText(he.issue.searchSoldier), { target: { value: 'דנה' } });
+    expect(await screen.findByText(t.issue.holdsKinds(2))).toBeTruthy();
+    expect(screen.queryByText(he.issue.holdsItems(5))).toBeNull();
+  });
+
+  it('will not hand equipment to a soldier who is not מחויל, but still lets him give it back', async () => {
+    await openSoldier(state({ enlistment: 'not-enlisted', holdings: [HOLDING_VEST] }));
+    expect(screen.getByText(t.issue.notEnlisted)).toBeTruthy();
+    expect(screen.getByText(t.issue.notEnlistedBody)).toBeTruthy();
+    fireEvent.click(within(row('ווסט לוחם')).getByRole('button', { name: t.issue.more('ווסט לוחם') }));
+    expect(next().disabled).toBe(true);
+    fireEvent.click(within(row('ווסט לוחם')).getByRole('button', { name: t.issue.fewer('ווסט לוחם') }));
+    fireEvent.click(within(row('ווסט לוחם')).getByRole('button', { name: t.issue.fewer('ווסט לוחם') }));
+    expect(next().disabled).toBe(false);
   });
 });
 

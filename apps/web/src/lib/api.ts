@@ -316,6 +316,14 @@ export const api = createApi({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
       invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
     }),
+    returnSoldier: build.mutation<{ signatures: number }, { soldierId: string; qmOverrideReason?: string }>({
+      query: ({ soldierId, ...body }) => ({ url: `/signatures/soldier/${soldierId}/return-all`, method: 'POST', body }),
+      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+    }),
+    returnSoldiers: build.mutation<{ signatures: number; soldiers: number }, { soldierIds: string[]; reason: string }>({
+      query: (body) => ({ url: '/signatures/return-soldiers', method: 'POST', body }),
+      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+    }),
     returnEveryonePreview: build.query<ReturnEveryonePreview, void>({
       query: () => '/signatures/return-everyone/preview',
       providesTags: ['Signatures'],
@@ -1015,6 +1023,8 @@ export const {
   useIssueItemMutation,
   useReturnItemMutation,
   useReturnEveryoneMutation,
+  useReturnSoldierMutation,
+  useReturnSoldiersMutation,
   useReturnEveryonePreviewQuery,
   useIfsunQuery,
   useIfsunRecordQuery,

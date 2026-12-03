@@ -16,6 +16,7 @@ import { findOperationalServicePeriod } from '../common/active-service-period';
 import type { AuthUser } from '../auth/auth.types';
 import type { IssueDto } from './dto/issue.dto';
 import type { ReturnDto } from './dto/return.dto';
+import type { ReturnSoldierDto, ReturnSoldiersDto } from './dto/return-soldiers.dto';
 import { RETURN_EVERYONE_PHRASE, type ReturnEveryoneDto } from './dto/return-everyone.dto';
 import type { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { Paginated } from '../common/pagination.dto';
@@ -471,10 +472,47 @@ export class SignaturesService {
     return result;
   }
 
+  /**
+   * זכה את כל הציוד of one soldier: the armory equivalent of handing everything back at the counter. Logistics may
+   * do it for a soldier (not in bulk); the אפסנאות hold-back still applies, and only an admin may override it.
+   */
+  async returnSoldier(soldierId: string, dto: ReturnSoldierDto, actor: AuthUser): Promise<{ signatures: number }> {
+    const override = dto.qmOverrideReason?.trim();
+    if (override && actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לעקוף את החסימה');
+    const soldier = await this.prisma.soldier.findUnique({ where: { id: soldierId }, select: { id: true } });
+    if (!soldier) throw new NotFoundException('החייל לא נמצא');
+    const done = await this.creditSoldiers([soldierId], dto.notes?.trim() || 'זיכוי כל הציוד', actor, override);
+    return { signatures: done.length };
+  }
+
+  /** The same for a hand-picked set of soldiers: admin only, with a reason that doubles as the override. */
+  async returnSoldiers(dto: ReturnSoldiersDto, actor: AuthUser): Promise<{ signatures: number; soldiers: number }> {
+    if (actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לזכות כמה חיילים יחד');
+    const reason = dto.reason.trim();
+    const done = await this.creditSoldiers([...new Set(dto.soldierIds)], `זיכוי כל הציוד: ${reason}`, actor, reason);
+    const result = { signatures: done.length, soldiers: new Set(done.map((o) => o.signature.soldierId)).size };
+    await this.events.record(SecurityEventType.ARMORY_RETURN_EVERYONE, {
+      actorUserId: actor.id,
+      detail: `selected ${JSON.stringify(result)}; ${reason}`.slice(0, 500),
+    });
+    return result;
+  }
+
+  private creditSoldiers(soldierIds: string[], notes: string, actor: AuthUser, override?: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const ready = (await this.openForBulk(tx, soldierIds)).filter((o) => o.qty > 0);
+        for (const o of ready) await this.applyReturn(tx, o.signature, o.qty, notes, actor, override);
+        return ready;
+      },
+      { timeout: 120_000, maxWait: 30_000 },
+    );
+  }
+
   /** Every open signature with what could be credited now: its quantity less what sits in אפסון. */
-  private async openForBulk(db: Prisma.TransactionClient | PrismaService) {
+  private async openForBulk(db: Prisma.TransactionClient | PrismaService, soldierIds?: string[]) {
     const signatures = await db.signature.findMany({
-      where: { returnedAt: null },
+      where: { returnedAt: null, ...(soldierIds ? { soldierId: { in: soldierIds } } : {}) },
       include: { soldier: true, item: true, itemInstance: true },
       orderBy: { signedAt: 'asc' },
     });

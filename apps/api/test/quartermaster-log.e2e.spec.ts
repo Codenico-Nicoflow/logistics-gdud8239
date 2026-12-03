@@ -13,6 +13,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
+import { enlistEveryone } from './enlist';
 import { ownerExec, ownerExecUnguarded } from './owner';
 
 const B = '00000000-0000-4000-8000-0000000c1001';
@@ -40,7 +41,7 @@ async function cleanup(): Promise<void> {
      DELETE FROM qm_form_lines WHERE battalion_id IN (${ids});
      DELETE FROM qm_forms WHERE battalion_id IN (${ids})`,
   );
-  for (const t of ['qm_holdings', 'qm_form_counters', 'qm_items', 'soldiers', 'app_settings', 'security_events']) await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
+  for (const t of ['qm_holdings', 'qm_form_counters', 'qm_items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
   await ownerExec(`DELETE FROM users WHERE username LIKE 'e2e_ql_%'`);
   await ownerExec(`DELETE FROM companies WHERE battalion_id IN (${ids})`);
   await ownerExec(`DELETE FROM battalions WHERE id IN (${ids})`);
@@ -77,6 +78,7 @@ beforeAll(async () => {
     runAsBattalion(B, () => prisma.soldier.create({ data: { firstName, lastName: 'E2E-יומן', company, personalNumber: `44${++n}` } })).then((x) => x.id);
   s.a = await person('A', 'דנה');
   s.b = await person('B', 'בני');
+  await enlistEveryone(prisma, B);
   const make = (name: string) => runAsBattalion(B, () => prisma.qmItem.create({ data: { name } })).then((i) => i.id);
   item.vest = await make('E2E ווסט');
   item.helmet = await make('E2E קסדה');

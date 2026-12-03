@@ -4,6 +4,9 @@ import type { AuthUser } from '../auth/auth.types';
 import { canUseDomain } from '../auth/domain-access';
 import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { RequirePermission } from '../auth/decorators/permission.decorator';
+import { ModulesService } from '../modules/modules.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { qmKindsHeld } from '../quartermaster/armory-link';
 import { SoldiersService } from './soldiers.service';
 import { CreateSoldierDto } from './dto/create-soldier.dto';
 import { UpdateSoldierDto } from './dto/update-soldier.dto';
@@ -12,7 +15,11 @@ import { SetEnlistedDto } from './dto/set-enlisted.dto';
 
 @Controller('soldiers')
 export class SoldiersController {
-  constructor(private readonly soldiers: SoldiersService) {}
+  constructor(
+    private readonly soldiers: SoldiersService,
+    private readonly prisma: PrismaService,
+    private readonly modules: ModulesService,
+  ) {}
 
   /**
    * The roster is shared by both worlds, but what a soldier holds in the armory is not: a user without the armory
@@ -20,9 +27,21 @@ export class SoldiersController {
    */
   @Get()
   async findAll(@Query() query: QuerySoldiersDto, @CurrentUser() actor: AuthUser) {
-    if (canUseDomain(actor, 'armory')) return this.soldiers.findAll(query, actor.companyScope);
-    const page = await this.soldiers.findAll({ ...query, withOpenSignatures: undefined, holding: undefined }, actor.companyScope);
-    return { ...page, rows: page.rows.map((r) => ({ ...r, openSignatureCount: 0, isEnlisted: null })) };
+    const inArmory = canUseDomain(actor, 'armory');
+    const page = inArmory
+      ? await this.soldiers.findAll(query, actor.companyScope)
+      : await this.soldiers.findAll({ ...query, withOpenSignatures: undefined, holding: undefined }, actor.companyScope);
+    // Each world counts only its own equipment: the armory's signatures for the armory, the אפסנאות holdings for
+    // אפסנאות, so a search in one never shows what the other holds.
+    const qm = canUseDomain(actor, 'quartermaster') ? await qmKindsHeld(this.prisma, this.modules, page.rows.map((r) => r.id)) : new Map<string, number>();
+    return {
+      ...page,
+      rows: page.rows.map((r) => ({
+        ...r,
+        ...(inArmory ? {} : { openSignatureCount: 0, isEnlisted: null }),
+        qmKindsHeld: qm.get(r.id) ?? 0,
+      })),
+    };
   }
 
   /** Declared before `:id`, or "receipt-hint" would be read as a soldier id. */

@@ -23,6 +23,7 @@ import {
   Checkbox,
 } from '../../components/ui';
 import { AddSoldierDialog } from './AddSoldierDialog';
+import { ReturnAllDialog, ReturnPickedDialog } from './ReturnAll';
 import { ReceiptNoField } from './ReceiptNoField';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
@@ -56,6 +57,9 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
   const [editing, setEditing] = useState<SoldierSummary | null>(null);
   const [confirmingEnlist, setConfirmingEnlist] = useState<SoldierSummary | null>(null);
   const [deleting, setDeleting] = useState<SoldierSummary | null>(null);
+  const [returning, setReturning] = useState<SoldierSummary | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirmingPicked, setConfirmingPicked] = useState(false);
   const [setEnlisted, { isLoading: isTogglingEnlisted }] = useSetSoldierEnlistedMutation();
   const [deleteSoldier, { isLoading: isDeleting }] = useDeleteSoldierMutation();
   const toast = useToast();
@@ -71,6 +75,18 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
   // A company-scoped user maintains his own soldiers' details but neither adds nor deletes
   // soldiers; the server refuses it too.
   const canAdd = canEditSoldier && !scope;
+  // Crediting a soldier's whole load is an armory action: admin and logistics do it one soldier at a time, only an
+  // admin does several at once. The server enforces the same.
+  const isAdmin = user.role === 'admin';
+  const canReturnAll = inArmory && (isAdmin || user.role === 'logistics');
+  const canPick = inArmory && isAdmin;
+  const togglePicked = (id: string): void =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const canDelete = (user.role === 'admin' || user.role === 'SHLISHUT') && !scope;
 
   const { data, isLoading, isFetching } = useSoldiersQuery({
@@ -161,6 +177,11 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
             <Checkbox checked={incompleteOnly} onChange={setIncompleteOnly} label={he.soldiers.incompleteFilter} />
             <Checkbox checked={attachedOnly} onChange={setAttachedOnly} label={he.soldiers.attachedFilter} />
           </div>
+          {canPick && rows.some((s) => s.openSignatureCount > 0) && (
+            <Button variant="quiet" size="sm" onClick={() => setPicked(new Set(rows.filter((s) => s.openSignatureCount > 0).map((s) => s.id)))}>
+              {he.soldiers.returnAll.selectAll}
+            </Button>
+          )}
           {data && (
             <span className="text-meta text-graphite">
               {he.soldiers.count(rows.length, data.total)}
@@ -168,6 +189,20 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
           )}
         </div>
       </Panel>
+
+      {canPick && picked.size > 0 && (
+        <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-oxide/30 bg-card-raised/95 px-4 py-3 shadow-lift backdrop-blur">
+          <span className="text-body font-semibold">{he.soldiers.returnAll.picked(picked.size)}</span>
+          <div className="flex gap-2">
+            <Button variant="danger" size="sm" onClick={() => setConfirmingPicked(true)}>
+              {he.soldiers.returnAll.pickedAction}
+            </Button>
+            <Button variant="quiet" size="sm" onClick={() => setPicked(new Set())}>
+              {he.soldiers.returnAll.clear}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <Panel busy={isFetching && !isLoading}>
         {isLoading ? (
@@ -182,6 +217,13 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
               {rows.map((s) => (
                 <li key={s.id} className={`space-y-2 px-4 py-3 ${s.isActive ? '' : 'opacity-50'}`}>
                   <div className="flex items-start justify-between gap-2">
+                    {canPick && s.openSignatureCount > 0 && (
+                      <Checkbox
+                        checked={picked.has(s.id)}
+                        onChange={() => togglePicked(s.id)}
+                        ariaLabel={he.soldiers.returnAll.select(`${s.firstName} ${s.lastName}`)}
+                      />
+                    )}
                     <div className="min-w-0">
                       <div className="text-body font-semibold">
                         {s.firstName} {s.lastName}
@@ -221,7 +263,12 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                     ) : (
                       <span />
                     )}
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      {canReturnAll && s.openSignatureCount > 0 && (
+                        <Button variant="quiet" size="sm" onClick={() => setReturning(s)} className="text-oxide">
+                          {he.soldiers.returnAll.action}
+                        </Button>
+                      )}
                       {canEditSoldier && (
                         <Button variant="quiet" size="sm" onClick={() => setEditing(s)}>
                           {he.soldiers.edit}
@@ -246,6 +293,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                 </colgroup>
                 <thead>
                   <tr>
+                    {canPick && <Th />}
                     <SortableTh active={sort === 'name'} onClick={() => setSort('name')}>
                       {he.soldiers.name}
                     </SortableTh>
@@ -263,6 +311,17 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                 <tbody>
                   {rows.map((s) => (
                     <tr key={s.id} className={s.isActive ? undefined : 'opacity-50'}>
+                      {canPick && (
+                        <Td>
+                          {s.openSignatureCount > 0 && (
+                            <Checkbox
+                              checked={picked.has(s.id)}
+                              onChange={() => togglePicked(s.id)}
+                              ariaLabel={he.soldiers.returnAll.select(`${s.firstName} ${s.lastName}`)}
+                            />
+                          )}
+                        </Td>
+                      )}
                       <Td className="font-semibold">
                         {s.firstName} {s.lastName}
                         {!s.isActive && (
@@ -293,6 +352,11 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                       </Td>
                       <Td>
                         <span className="flex items-center gap-3">
+                          {canReturnAll && s.openSignatureCount > 0 && (
+                            <button onClick={() => setReturning(s)} className="text-meta font-semibold text-oxide hover:underline">
+                              {he.soldiers.returnAll.action}
+                            </button>
+                          )}
                           {canEditSoldier && (
                             <button
                               onClick={() => setEditing(s)}
@@ -333,6 +397,17 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
         )}
       </Panel>
 
+      {returning && <ReturnAllDialog soldier={returning} isAdmin={isAdmin} onClose={() => setReturning(null)} />}
+      {confirmingPicked && (
+        <ReturnPickedDialog
+          ids={[...picked]}
+          onClose={() => setConfirmingPicked(false)}
+          onDone={() => {
+            setConfirmingPicked(false);
+            setPicked(new Set());
+          }}
+        />
+      )}
       {adding && (
         <AddSoldierDialog onClose={() => setAdding(false)} onCreated={() => setAdding(false)} />
       )}

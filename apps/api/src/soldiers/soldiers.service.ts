@@ -61,6 +61,8 @@ export type SoldierSummary = {
   isActive: boolean;
   isAttached: boolean;
   openSignatureCount: number;
+  /** Kinds of אפסנאות equipment he holds. Filled by the controller for users in that world; 0 otherwise. */
+  qmKindsHeld: number;
   /** מחויל לתקופת השרות הפעילה. `null` when there is no active service period at all. */
   isEnlisted: boolean | null;
 };
@@ -144,6 +146,7 @@ export class SoldiersService {
         isActive: s.isActive,
         isAttached: s.isAttached,
         openSignatureCount: s._count.signatures,
+        qmKindsHeld: 0,
         isEnlisted: activePeriod ? s.enlistments.length > 0 : null,
       })),
       total,
@@ -235,6 +238,7 @@ export class SoldiersService {
       isActive: s.isActive,
       isAttached: s.isAttached,
       openSignatureCount: s._count.signatures,
+      qmKindsHeld: 0,
       isEnlisted: null,
     }));
   }

@@ -13,6 +13,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
+import { enlistEveryone } from './enlist';
 import { ownerExec, ownerExecUnguarded, ownerQuery } from './owner';
 
 const B = '00000000-0000-4000-8000-0000000c0d01';
@@ -47,7 +48,7 @@ async function cleanup(): Promise<void> {
      DELETE FROM qm_form_lines WHERE battalion_id IN (${ids});
      DELETE FROM qm_forms WHERE battalion_id IN (${ids})`,
   );
-  for (const t of ['qm_holdings', 'qm_form_counters', 'qm_items', 'soldiers', 'app_settings', 'security_events']) {
+  for (const t of ['qm_holdings', 'qm_form_counters', 'qm_items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
     await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
   }
   await ownerExec(`DELETE FROM users WHERE username LIKE 'e2e_qc_%'`);
@@ -87,6 +88,7 @@ beforeAll(async () => {
     runAsBattalion(B, () => prisma.soldier.create({ data: { firstName, lastName: 'E2E-ספירה', company, personalNumber: `66${n}` } }));
   soldier.a = (await person('A', 'דנה', 1)).id;
   soldier.b = (await person('B', 'בני', 2)).id;
+  await enlistEveryone(prisma, B);
   // Through the API, so מצבה comes from an opening movement the way it does in use.
   const make = async (name: string, openingQty: number, isActive = true) => {
     const id = (await api('post', '/items', 'admin').send({ name, openingQty }).expect(201)).body.id as string;
