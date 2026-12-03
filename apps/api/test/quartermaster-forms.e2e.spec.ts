@@ -14,6 +14,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
+import { enlistEveryone } from './enlist';
 import { ownerExec, ownerExecUnguarded, ownerQuery } from './owner';
 
 const B = '00000000-0000-4000-8000-0000000c0b01';
@@ -45,6 +46,8 @@ async function cleanup(): Promise<void> {
   await ownerExec(`DELETE FROM qm_holdings WHERE battalion_id IN (${ids})`);
   await ownerExec(`DELETE FROM qm_form_counters WHERE battalion_id IN (${ids})`);
   await ownerExec(`DELETE FROM qm_items WHERE battalion_id IN (${ids})`);
+  await ownerExec(`DELETE FROM soldier_enlistments WHERE battalion_id IN (${ids})`);
+  await ownerExec(`DELETE FROM service_periods WHERE battalion_id IN (${ids})`);
   await ownerExec(`DELETE FROM soldiers WHERE battalion_id IN (${ids})`);
   await ownerExec(`DELETE FROM app_settings WHERE battalion_id IN (${ids})`);
   await ownerExec(`DELETE FROM security_events WHERE battalion_id IN (${ids})`);
@@ -84,6 +87,7 @@ beforeAll(async () => {
   soldier.b = (await person(B, 'רון')).id;
   soldier.c = (await person(B, 'גל')).id;
   soldier.x = (await person(OTHER, 'זר')).id;
+  await enlistEveryone(prisma, B);
 
   const make = async (name: string, openingQty: number) => (await api('post', '/items', 'admin').send({ name, openingQty }).expect(201)).body.id as string;
   item.vest = await make('E2E ווסט', 10);
@@ -238,6 +242,19 @@ describe('the records agree', () => {
   it('numbers the forms 1, 2, 3 within the battalion with no gaps', async () => {
     const rows = await ownerQuery<{ form_no: number }>(`SELECT form_no FROM qm_forms WHERE battalion_id = '${B}' ORDER BY form_no`);
     expect(rows.map((r) => r.form_no)).toEqual(rows.map((_, i) => i + 1));
+  });
+});
+
+describe('who may be handed equipment', () => {
+  it('refuses a soldier who is not מחויל, like a weapon in the armory, but still takes his equipment back', async () => {
+    const outsider = (await runAsBattalion(B, () => prisma.soldier.create({ data: { firstName: 'לאמחויל', lastName: 'E2E-טפסים', company: 'A', personalNumber: '7799001' } }))).id;
+    expect((await stateOf(outsider)).enlistment).toBe('not-enlisted');
+    const res = await sign('qm', outsider, [{ itemId: item.vest, quantity: 1 }]).expect(400);
+    expect(res.body.message).toContain('אינו מחויל');
+    expect((await stateOf(soldier.a)).enlistment).toBe('enlisted');
+    // Taking back is never gated: put one on his name the way an import would, then clear it.
+    await ownerExec(`INSERT INTO qm_holdings (id, battalion_id, soldier_id, item_id, quantity) VALUES (gen_random_uuid()::text, '${B}', '${outsider}', '${item.vest}', 1)`);
+    await api('post', '/forms', 'qm').send({ soldierId: outsider, lines: [] }).expect(201);
   });
 });
 

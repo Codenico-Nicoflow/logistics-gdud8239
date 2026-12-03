@@ -13,6 +13,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
+import { enlistEveryone } from './enlist';
 import { ownerExec, ownerExecUnguarded } from './owner';
 
 const B = '00000000-0000-4000-8000-0000000c0c01';
@@ -39,7 +40,7 @@ async function cleanup(): Promise<void> {
      DELETE FROM qm_form_lines WHERE battalion_id IN (${ids});
      DELETE FROM qm_forms WHERE battalion_id IN (${ids})`,
   );
-  for (const t of ['qm_company_rasaps', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldiers', 'app_settings', 'security_events']) {
+  for (const t of ['qm_company_rasaps', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
     await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
   }
   await ownerExec(`DELETE FROM users WHERE username LIKE 'e2e_qg_%'`);
@@ -84,6 +85,7 @@ beforeAll(async () => {
   s.gone = (await person(B, 'שחרר', 'A', false)).id;
   s.bravo = (await person(B, 'בני', 'B')).id;
   s.foreign = (await person(OTHER, 'זר', 'A')).id;
+  await enlistEveryone(prisma, B);
 
   // Catalog edits are admin-only, so the fixtures go in directly.
   const create = (name: string, showInGrid: boolean) =>

@@ -13,6 +13,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
+import { enlistEveryone } from './enlist';
 import { ownerExec, ownerExecUnguarded, ownerQuery } from './owner';
 
 const B = '00000000-0000-4000-8000-0000000c1101';
@@ -40,7 +41,7 @@ async function cleanup(): Promise<void> {
      UPDATE qm_forms SET supersedes_form_id = NULL WHERE battalion_id IN (${ids});
      DELETE FROM qm_forms WHERE battalion_id IN (${ids})`,
   );
-  for (const t of ['qm_company_rasaps', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldiers', 'app_settings', 'security_events']) {
+  for (const t of ['qm_company_rasaps', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
     await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
   }
   await ownerExec(`DELETE FROM users WHERE username LIKE 'e2e_qr_%'`);
@@ -100,6 +101,8 @@ beforeAll(async () => {
     runAsBattalion(battalionId, () => prisma.soldier.create({ data: { firstName, lastName: 'E2E-איפוס', company: 'A', personalNumber: `33${n}` } })).then((x) => x.id);
   soldier.a = await person(B, 'דנה', 1);
   soldier.x = await person(OTHER, 'זר', 2);
+  await enlistEveryone(prisma, B);
+  await enlistEveryone(prisma, OTHER);
   await fill('admin', soldier.a, 'E2E ווסט');
   await fill('other', soldier.x, 'E2E אחר');
 });

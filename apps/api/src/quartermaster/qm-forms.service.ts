@@ -1,12 +1,23 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type QmItem, type Soldier } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
+import { findOperationalServicePeriod } from '../common/active-service-period';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeReceiptNo } from '../soldiers/receipt-no';
 import type { CreateQmFormDto } from './dto/qm-form.dto';
 import { planForm } from './form-plan';
 
 const UNIQUE_VIOLATION = 'P2002';
+
+type Db = Pick<Prisma.TransactionClient, 'servicePeriod' | 'soldierEnlistment'>;
+
+/** Where the soldier stands for the running תעסוקה: no period at all, enlisted, or not. */
+async function enlistmentOf(db: Db, soldierId: string): Promise<'no-period' | 'enlisted' | 'not-enlisted'> {
+  const period = await findOperationalServicePeriod(db);
+  if (!period) return 'no-period';
+  const row = await db.soldierEnlistment.findUnique({ where: { soldierId_servicePeriodId: { soldierId, servicePeriodId: period.id } } });
+  return row ? 'enlisted' : 'not-enlisted';
+}
 
 /**
  * Signed אפסנאות forms. A form states everything a soldier holds after it is signed, so issuing, changing and
@@ -31,6 +42,7 @@ export class QmFormsService {
       this.prisma.qmHolding.findMany({ where: { soldierId }, include: { item: { select: { name: true, unitOfMeasure: true } } } }),
       this.prisma.signature.count({ where: { soldierId, returnedAt: null } }),
     ]);
+    const enlistment = await enlistmentOf(this.prisma, soldierId);
     return {
       soldier: {
         id: soldier.id,
@@ -42,6 +54,8 @@ export class QmFormsService {
       },
       /** The number on his armory note: what the form's receipt number is suggested from. */
       suggestedReceiptNo: normalizeReceiptNo(soldier.receiptNo) ?? normalizeReceiptNo(latest?.receiptNo),
+      /** Where he stands for the running תעסוקה; equipment can only be handed to an enlisted soldier. */
+      enlistment,
       /** Open armory signatures, so the screen can say he also holds equipment from the armory. */
       armoryOpenCount: armoryOpen,
       latestForm: latest
@@ -151,6 +165,15 @@ export class QmFormsService {
     if (gains.length > 0 && !p.signatureImage && !p.opening) throw new BadRequestException('נדרשת חתימת החייל');
     // An opening balance records what he already has, so it does not need him to be active.
     if (gains.length > 0 && !soldier.isActive && !p.opening) throw new BadRequestException('החייל אינו פעיל');
+    // The same gate as a weapon in the armory: equipment goes only to a soldier שלישות has marked מחויל for the
+    // running תעסוקה. Taking equipment back, and an opening balance, never ask.
+    if (gains.length > 0 && !p.opening) {
+      const state = await enlistmentOf(tx, soldier.id);
+      if (state === 'no-period') throw new BadRequestException('אין תעסוקה מבצעית פעילה כעת — לא ניתן לנפק ציוד');
+      if (state === 'not-enlisted') {
+        throw new BadRequestException(`${soldier.firstName} ${soldier.lastName} אינו מחויל לתקופת השרות הנוכחית — לא ניתן לנפק ציוד`);
+      }
+    }
     for (const { itemId, delta } of gains) {
       const item = itemById.get(itemId);
       if (!item) throw new NotFoundException('אחד הפריטים אינו קיים');

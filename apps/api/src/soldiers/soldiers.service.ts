@@ -61,6 +61,8 @@ export type SoldierSummary = {
   isActive: boolean;
   isAttached: boolean;
   openSignatureCount: number;
+  /** Kinds of אפסנאות equipment he holds. Filled by the controller for users in that world; 0 otherwise. */
+  qmKindsHeld: number;
   /** מחויל לתקופת השרות הפעילה. `null` when there is no active service period at all. */
   isEnlisted: boolean | null;
 };
@@ -144,6 +146,7 @@ export class SoldiersService {
         isActive: s.isActive,
         isAttached: s.isAttached,
         openSignatureCount: s._count.signatures,
+        qmKindsHeld: 0,
         isEnlisted: activePeriod ? s.enlistments.length > 0 : null,
       })),
       total,
@@ -181,6 +184,36 @@ export class SoldiersService {
       });
     }
     return { isEnlisted: enlisted };
+  }
+
+  /** What חייל את כולם would do: the active soldiers not yet מחויל for the active תקופת שרות. */
+  async enlistAllPreview(): Promise<{ period: string | null; toEnlist: number; alreadyEnlisted: number }> {
+    const period = await this.prisma.servicePeriod.findFirst({ where: { status: 'ACTIVE' } });
+    if (!period) return { period: null, toEnlist: 0, alreadyEnlisted: 0 };
+    const [active, enlisted] = await Promise.all([
+      this.prisma.soldier.count({ where: { isActive: true } }),
+      this.prisma.soldierEnlistment.count({ where: { servicePeriodId: period.id, soldier: { isActive: true } } }),
+    ]);
+    return { period: period.name, toEnlist: active - enlisted, alreadyEnlisted: enlisted };
+  }
+
+  /**
+   * Marks every active soldier מחויל for the active תקופת שרות in one go, for the start of a תעסוקה when nearly
+   * everyone is called up and ticking them one by one is the wrong tool. Idempotent: those already enlisted are
+   * left as they are, and a soldier can still be un-enlisted one at a time afterwards.
+   */
+  async enlistAll(): Promise<{ enlisted: number }> {
+    const period = await this.prisma.servicePeriod.findFirst({ where: { status: 'ACTIVE' } });
+    if (!period) throw new BadRequestException('אין תקופת שרות פעילה');
+    const soldiers = await this.prisma.soldier.findMany({
+      where: { isActive: true, enlistments: { none: { servicePeriodId: period.id } } },
+      select: { id: true },
+    });
+    const { count } = await this.prisma.soldierEnlistment.createMany({
+      data: soldiers.map((s) => ({ soldierId: s.id, servicePeriodId: period.id })),
+      skipDuplicates: true,
+    });
+    return { enlisted: count };
   }
 
   /**
@@ -235,6 +268,7 @@ export class SoldiersService {
       isActive: s.isActive,
       isAttached: s.isAttached,
       openSignatureCount: s._count.signatures,
+      qmKindsHeld: 0,
       isEnlisted: null,
     }));
   }

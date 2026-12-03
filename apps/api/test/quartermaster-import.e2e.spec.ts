@@ -17,6 +17,7 @@ import { useBodyParsers } from '../src/common/body-parsers';
 import { AllExceptionsFilter } from '../src/common/all-exceptions.filter';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { runAsBattalion } from '../src/tenancy/tenant-context';
+import { enlistEveryone } from './enlist';
 import { ownerExec, ownerExecUnguarded, ownerQuery } from './owner';
 
 const B = '00000000-0000-4000-8000-0000000c0e01';
@@ -75,7 +76,7 @@ async function cleanup(): Promise<void> {
      DELETE FROM qm_form_lines WHERE battalion_id IN (${ids});
      DELETE FROM qm_forms WHERE battalion_id IN (${ids})`,
   );
-  for (const t of ['qm_company_rasaps', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldiers', 'app_settings', 'security_events']) {
+  for (const t of ['qm_company_rasaps', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
     await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
   }
   await ownerExec(`DELETE FROM users WHERE username LIKE 'e2e_qi_%'`);
@@ -125,6 +126,7 @@ beforeAll(async () => {
   s.ron = (await person(B, 'רון', '9102')).id;
   s.alon = (await person(B, 'אלון', '9103')).id;
   s.signed = (await person(B, 'חתום', '9104')).id;
+  await enlistEveryone(prisma, B);
 });
 
 afterAll(async () => {

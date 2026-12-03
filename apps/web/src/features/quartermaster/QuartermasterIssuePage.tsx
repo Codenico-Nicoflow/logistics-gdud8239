@@ -64,6 +64,7 @@ export function QuartermasterIssuePage() {
 
       {step === 'soldier' && (
         <SoldierSearch
+          world="quartermaster"
           onPick={(s) => {
             setSoldier(s);
             setStep('items');
@@ -165,7 +166,9 @@ function Basket({
   const handsOver = changes.some((c) => c.after > c.before);
   // A first form with nothing on it has nothing to sign.
   const nothingToSign = lines.length === 0 && holdings.length === 0;
-  const readOnly = !state.soldier.isActive && changes.some((c) => c.after > c.before);
+  // Handing equipment over needs an active soldier who is מחויל, like a weapon in the armory; taking it back never does.
+  const cannotHandOver = !state.soldier.isActive || state.enlistment !== 'enlisted';
+  const readOnly = cannotHandOver && changes.some((c) => c.after > c.before);
 
   async function submit(): Promise<void> {
     if (handsOver && !signature) return;
@@ -192,6 +195,11 @@ function Basket({
         <>
           <QmBasketEditor holdings={holdings} items={items} lines={lines} onChange={setLines} />
           {!state.soldier.isActive && <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{t.issue.inactiveSoldier}</p>}
+          {state.soldier.isActive && state.enlistment !== 'enlisted' && (
+            <p role="status" className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">
+              {state.enlistment === 'no-period' ? t.issue.noPeriodBody : t.issue.notEnlistedBody}
+            </p>
+          )}
           {apiErrorMessage(error) && (
             <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
               {apiErrorMessage(error)}
@@ -302,6 +310,7 @@ function SoldierCard({ state, onChangeSoldier }: { state: QmSoldierState; onChan
           <Tag tone={state.holdings.length > 0 ? 'field' : 'neutral'}>{t.issue.holds(state.holdings.length)}</Tag>
           {state.armoryOpenCount > 0 && <Tag tone="brass">{t.issue.holdsArmory}</Tag>}
           {!soldier.isActive && <Tag tone="oxide">{he.soldiers.inactive}</Tag>}
+          {soldier.isActive && state.enlistment !== 'enlisted' && <Tag tone="oxide">{t.issue.notEnlisted}</Tag>}
           {latestForm && <Tag>{t.issue.lastForm(latestForm.formNo, formatDateTime(latestForm.signedAt))}</Tag>}
         </div>
       </div>

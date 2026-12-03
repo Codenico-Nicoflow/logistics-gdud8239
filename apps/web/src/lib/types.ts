@@ -68,6 +68,8 @@ export type SoldierSummary = {
   /** מסופח — attached from another unit rather than organic to the battalion. */
   isAttached: boolean;
   openSignatureCount: number;
+  /** Kinds of אפסנאות equipment he holds; 0 for a user outside that world. */
+  qmKindsHeld?: number;
   /** מחויל לתקופת השרות הפעילה. `null` when there is no active service period. */
   isEnlisted: boolean | null;
 };
@@ -332,6 +334,8 @@ export type QmSoldierState = {
   suggestedReceiptNo: string | null;
   /** Open armory signatures: he also holds equipment from the armory. */
   armoryOpenCount: number;
+  /** Where he stands for the running תעסוקה: equipment goes only to an enlisted soldier. */
+  enlistment: 'enlisted' | 'not-enlisted' | 'no-period';
   latestForm: { id: string; formNo: number; kind: QmFormKind; signedAt: string; receiptNo: string | null } | null;
   holdings: QmHolding[];
 };
