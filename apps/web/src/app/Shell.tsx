@@ -383,7 +383,7 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
                 <>
                   <div className="truncate text-body font-semibold text-white">{user.displayName}</div>
                   <div className="text-micro text-white/45">
-                    {user.username === 'shunem' ? 'חייל של אפי' : he.roles[user.role]}
+                    {he.roles[user.role]}
                   </div>
                 </>
               )}

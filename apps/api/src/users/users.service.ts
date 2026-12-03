@@ -90,14 +90,6 @@ export class UsersService {
     const existing = await this.prisma.user.findUnique({ where: { username: dto.username } });
     if (existing) throw new ConflictException('שם המשתמש כבר קיים');
 
-    // שונם specifically cannot create a new admin account — any other role
-    // is fine, just not that one. Message is deliberately a jab, not a plain
-    // explanation — an inside joke, not a real security notice.
-    const actor = await this.prisma.user.findUnique({ where: { id: actingUserId } });
-    if (actor?.username === 'shunem' && dto.role === 'admin') {
-      throw new BadRequestException('סתם אפס כמוך לא מקים מנהלים, תוריד ציפיות ותבחר תפקיד אחר');
-    }
-
     // A commander without a company would be read as "unscoped" everywhere, i.e. able to see every company.
     if (dto.role === 'COMPANY_CMDR' && !dto.companyScope) {
       throw new BadRequestException('סגן מפקד פלוגה חייב להיות משויך לפלוגה');
@@ -157,14 +149,6 @@ export class UsersService {
     ) {
       throw new BadRequestException('רק סופר-מנהל יכול לשנות את שם התצוגה של מנהל אחר');
     }
-    // שונם is a special case of the above, not an exception to it: he can't
-    // rename even himself, super-admin privilege notwithstanding — only
-    // someone else (a super-admin) can change his display name. Message is
-    // deliberately a jab, same spirit as the admin-creation block above.
-    if (user.username === 'shunem' && id === actingUserId && dto.displayName !== undefined) {
-      throw new BadRequestException('לא, אתה לא שווה אפילו לשנות את השם שלך בעצמך');
-    }
-
     // An admin must not be able to lock themselves out, nor remove the last admin.
     if (id === actingUserId) {
       if (dto.isActive === false) throw new BadRequestException('לא ניתן להשבית את החשבון שלך');
