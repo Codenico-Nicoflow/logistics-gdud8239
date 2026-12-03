@@ -6,6 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { SignaturesService } from './signatures.service';
 import { IssueDto } from './dto/issue.dto';
 import { ReturnDto } from './dto/return.dto';
+import { ReturnEveryoneDto } from './dto/return-everyone.dto';
 import { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { AuthUser } from '../auth/auth.types';
 
@@ -35,6 +36,20 @@ export class SignaturesController {
   @Roles('admin', 'logistics')
   issue(@Body() dto: IssueDto, @CurrentUser() actor: AuthUser) {
     return this.signatures.issue(dto, actor);
+  }
+
+  /** What crediting everyone would touch. Declared before `:id/...` routes so the words are not read as an id. */
+  @Get('return-everyone/preview')
+  @Roles('admin')
+  returnEveryonePreview() {
+    return this.signatures.returnEveryonePreview();
+  }
+
+  /** זכה את כולם: admin only, typed phrase and a reason. */
+  @Post('return-everyone')
+  @Roles('admin')
+  returnEveryone(@Body() dto: ReturnEveryoneDto, @CurrentUser() actor: AuthUser) {
+    return this.signatures.returnEveryone(dto, actor);
   }
 
   /** זיכוי */

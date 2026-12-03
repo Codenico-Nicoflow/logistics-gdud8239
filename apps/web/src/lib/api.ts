@@ -24,6 +24,7 @@ import type {
   QmImportResult,
   QmRasapCompany,
   QmResetCounts,
+  ReturnEveryonePreview,
   QmSummary,
   QmItem,
   QmLogRow,
@@ -313,6 +314,14 @@ export const api = createApi({
     }),
     returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string }>({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
+      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+    }),
+    returnEveryonePreview: build.query<ReturnEveryonePreview, void>({
+      query: () => '/signatures/return-everyone/preview',
+      providesTags: ['Signatures'],
+    }),
+    returnEveryone: build.mutation<{ signatures: number; soldiers: number }, { confirm: string; reason: string }>({
+      query: (body) => ({ url: '/signatures/return-everyone', method: 'POST', body }),
       invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
     }),
 
@@ -1005,6 +1014,8 @@ export const {
   useSignatureHoldersQuery,
   useIssueItemMutation,
   useReturnItemMutation,
+  useReturnEveryoneMutation,
+  useReturnEveryonePreviewQuery,
   useIfsunQuery,
   useIfsunRecordQuery,
   useStoreItemMutation,
