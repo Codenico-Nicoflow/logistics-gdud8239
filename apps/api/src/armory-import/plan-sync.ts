@@ -168,6 +168,7 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
   let skipped = 0;
   const claimed = new Map<string, string>(); // itemId|serial -> soldier key
   const conflicted = new Set<string>(); // itemId|serial listed for two different soldiers
+  const conflictClaims = new Map<string, { key: string; row: SheetRow }[]>();
   const inactiveWarned = new Set<string>();
   // Every item a usable row names, even if its serial was then held back: the file still speaks for that item.
   const seenItems = new Set<string>();
@@ -254,28 +255,46 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
         });
       };
       if (conflicted.has(sk)) {
-        skipped += 1;
+        conflictClaims.get(sk)?.push({ key, row });
         conflictIssue(ref, name, row);
       } else if (owner === key) {
         skipped += 1;
         warn(`${label}: שורה כפולה, ${name} עם ${item.name} מסד ${row.serial} מופיע פעמיים. נספר פעם אחת`);
       } else if (owner) {
-        // The file cannot say who really holds it, and either guess could put a weapon on the wrong name: it goes to
-        // neither (and is taken back if the app had it on one of them) until the file is corrected.
-        skipped += 1;
+        // The file cannot say who holds the מסד, and a מסד can be on one soldier only. Each of them is still recorded as
+        // holding the item (so the count matches the file), without the מסד, and a דרוש טיפול card lets a person say who
+        // really has it. See the pass after the rows.
         conflicted.add(sk);
         const first = wants.get(owner);
         const firstRow = first?.serials.get(sk);
         if (first && firstRow) conflictIssue(first.ref, first.name, firstRow);
         conflictIssue(ref, name, row);
+        conflictClaims.set(sk, [...(firstRow ? [{ key: owner, row: firstRow }] : []), { key, row }]);
         first?.serials.delete(sk);
-        warn(`${label}: ${item.name} מסד ${row.serial} מופיע גם אצל ${wants.get(owner)?.name ?? 'חייל אחר'} וגם אצל ${name}. לא נרשם על אף אחד מהם עד שיתוקן בקובץ`);
+        warn(`${label}: ${item.name} מסד ${row.serial} מופיע גם אצל ${first?.name ?? 'חייל אחר'} וגם אצל ${name}. נרשם אצל כל אחד מהם ללא מסד, ומחכה בדרוש טיפול להחלטה למי המסד`);
       } else {
         claimed.set(sk, key);
         want.serials.set(sk, row);
       }
     } else {
       want.plain.set(item.id, [...(want.plain.get(item.id) ?? []), row]);
+    }
+  }
+
+  // A doubled מסד: whoever already holds it in the app keeps it; every other soldier it is listed for is recorded as
+  // holding the item without a מסד (a flagged unit for a serial item, one more unit for a bulk item), never dropped.
+  const instanceByKey = new Map(state.instances.map((i) => [`${i.itemId}|${i.serial}`, i]));
+  const holderByInstance = new Map(state.open.flatMap((o) => (o.itemInstanceId ? [[o.itemInstanceId, o] as const] : [])));
+  for (const [sk, claims] of conflictClaims) {
+    const itemId = sk.split('|')[0] ?? '';
+    const instance = instanceByKey.get(sk);
+    const holder = instance ? holderByInstance.get(instance.id) : undefined;
+    const keeper = holder ? claims.find((c) => c.key === `id:${holder.soldierId}`) : undefined;
+    for (const c of claims) {
+      const w = wants.get(c.key);
+      if (!w) continue;
+      if (c === keeper) w.serials.set(sk, c.row);
+      else w.plain.set(itemId, [...(w.plain.get(itemId) ?? []), c.row]);
     }
   }
 
@@ -363,8 +382,9 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
         if (!first) continue;
         const base = { soldier: want.ref, itemId, serial: null, newInstance: false, receiptNo: receipt, notes: first.notes, rowNumber: first.rowNumber, raw: `${item.name} | | ${want.name} | ${first.company}` };
         if (item.isSerialized) {
-          // A מסד item with no מסד: one flagged signature per unit, as the app refuses to create them but the file has them.
-          for (let i = 0; i < missing; i += 1) ops.adds.push({ ...base, quantity: 1, flagged: true });
+          // A מסד item with no מסד: one flagged signature for the units (a soldier has one open signature without a מסד per
+          // item), as the app refuses to create them but the file has them.
+          ops.adds.push({ ...base, quantity: missing, flagged: true });
         } else {
           ops.adds.push({ ...base, quantity: missing, flagged: false });
         }
@@ -480,7 +500,7 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
         returns: returnUnits,
         receipts: ops.receipts.length,
         unchanged,
-        flagged: ops.adds.filter((a) => a.flagged).length,
+        flagged: ops.adds.filter((a) => a.flagged).reduce((n, a) => n + a.quantity, 0),
       },
       changes: changeList,
       unknownItems,

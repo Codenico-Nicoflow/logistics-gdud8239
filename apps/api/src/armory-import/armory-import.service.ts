@@ -220,9 +220,9 @@ export class ArmoryImportService {
       }
 
       // A bulk item is one open signature per soldier and item: more units raise it, as a hand issue does.
-      const open = !a.serial && !a.flagged ? await tx.signature.findFirst({ where: { soldierId, itemId: a.itemId, itemInstanceId: null, returnedAt: null } }) : null;
+      const open = !a.serial ? await tx.signature.findFirst({ where: { soldierId, itemId: a.itemId, itemInstanceId: null, returnedAt: null } }) : null;
       const signature = open
-        ? await tx.signature.update({ where: { id: open.id }, data: { quantity: { increment: a.quantity }, ...(a.receiptNo ? { receiptNo: a.receiptNo } : {}) } })
+        ? await tx.signature.update({ where: { id: open.id }, data: { quantity: { increment: a.quantity }, ...(a.receiptNo ? { receiptNo: a.receiptNo } : {}), ...(a.flagged ? { needsAttention: true } : {}) } })
         : await tx.signature.create({
             data: { soldierId, itemId: a.itemId, itemInstanceId, quantity: a.quantity, receiptNo: a.receiptNo, notes: a.notes, needsAttention: a.flagged, signedByUserId: actor.id },
           });
@@ -264,7 +264,7 @@ export class ArmoryImportService {
       added: plan.totals.adds,
       returned: plan.totals.returns,
       receipts: ops.receipts.length,
-      flagged: ops.adds.filter((a) => a.flagged).length,
+      flagged: ops.adds.filter((a) => a.flagged).reduce((n, a) => n + a.quantity, 0),
       review: ops.issues.length,
     };
     await tx.importLog.create({
@@ -272,7 +272,7 @@ export class ArmoryImportService {
         totalRows: plan.totals.rows,
         signatures: ops.adds.length,
         soldiers: ops.newSoldiers.length,
-        flagged: ops.adds.filter((a) => a.flagged).length,
+        flagged: ops.adds.filter((a) => a.flagged).reduce((n, a) => n + a.quantity, 0),
         issues: issues.length,
         performedByUserId: actor.id,
         performedByNameSnapshot: actor.displayName,

@@ -30,9 +30,13 @@ out (so an item that vanishes from the file entirely is still credited). Anythin
 **Protected, never credited by a sync:** units in אפסון, and signatures made in the app after the last import (the app's own
 work). They stay and are listed as warnings.
 
-**A serial listed for two different soldiers goes to neither** (it is also taken back if the app had it on one of them), and the
-preview names both rows: the file cannot say who holds it, and either guess could put a weapon on the wrong name. Fix the file
-and upload again. (The same soldier twice is just a duplicate row, counted once.)
+**A serial listed for two different soldiers** cannot be on both (a מסד has one holder), but both are still recorded as holding
+the item, so the count matches the file: each gets a flagged unit **without** the מסד, and a דרוש טיפול card asks who really has
+it (see `docs/feat-needs-attention.md`). A soldier who already holds that מסד in the app keeps it; only the others get the
+unit without one. (The same soldier twice is just a duplicate row, counted once.)
+
+A soldier has **one open signature without a מסד per item** (a database rule), so several such units are one signature with a
+quantity, and a unit that later gets a מסד is split off it.
 
 **A row with no מ.א. is matched to the מ.א. the file gives the same name in the same company elsewhere** (only when that name
 has exactly one number), so a soldier who is created from the file is created once, not once with a number and once without.

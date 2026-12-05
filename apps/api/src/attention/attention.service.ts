@@ -100,9 +100,8 @@ export class AttentionService {
       const sig = await tx.signature.findUnique({ where: { id: dto.signatureId }, include: { item: true, soldier: true } });
       if (!sig || sig.returnedAt) throw new NotFoundException('החתימה אינה פעילה');
       if (sig.itemInstanceId) throw new ConflictException('לחתימה כבר יש מסד');
-      if (sig.quantity !== 1) throw new BadRequestException('אפשר להוסיף מסד רק לחתימה של יחידה אחת');
       const instance = await this.claimInstance(tx, sig.itemId, serial, sig.soldierId);
-      await tx.signature.update({ where: { id: sig.id }, data: { itemInstanceId: instance.id, needsAttention: false } });
+      await this.giveSerialToOneUnit(tx, sig, instance.id);
       await tx.importIssue.updateMany({
         where: { signatureId: sig.id, resolvedAt: null },
         data: { resolvedAt: new Date(), resolvedByUserId: actor.id, resolution: `נוסף מסד ${serial}` },
@@ -143,7 +142,19 @@ export class AttentionService {
         if (!open.some((i) => i.soldierId === dto.soldierId)) throw new BadRequestException('החייל אינו אחד מהמופיעים במסד הזה');
         const item = await tx.item.findUniqueOrThrow({ where: { id: dto.itemId } });
         const holder = open.find((i) => i.soldierId === dto.soldierId);
-        await this.sign(tx, { soldierId: dto.soldierId, item, serial, receiptNo: holder?.receiptNo ?? null }, actor);
+        // The import recorded each soldier as holding the item without a מסד: the chosen one's unit gets the מסד (the
+        // others keep theirs without one, still on the list as missing a מסד). If he has no such unit, one is signed.
+        const unit = await tx.signature.findFirst({
+          where: { soldierId: dto.soldierId, itemId: dto.itemId, itemInstanceId: null, returnedAt: null },
+          orderBy: { signedAt: 'asc' },
+        });
+        if (unit && item.isSerialized) {
+          const instance = await this.claimInstance(tx, dto.itemId, serial, dto.soldierId);
+          await this.giveSerialToOneUnit(tx, unit, instance.id);
+          await syncAuthorizedQty(tx, dto.itemId);
+        } else {
+          await this.sign(tx, { soldierId: dto.soldierId, item, serial, receiptNo: holder?.receiptNo ?? null }, actor);
+        }
         const who = await tx.soldier.findUniqueOrThrow({ where: { id: dto.soldierId } });
         resolution = `נרשם על ${who.firstName} ${who.lastName}`;
       }
@@ -178,6 +189,25 @@ export class AttentionService {
     return found;
   }
 
+  /**
+   * One unit of a signature without a מסד gets it. A signature of several units (a soldier has one per item) gives up one
+   * unit to a new signature of its own; the rest stay as they are, still missing a מסד.
+   */
+  private async giveSerialToOneUnit(
+    tx: Prisma.TransactionClient,
+    sig: { id: string; soldierId: string; itemId: string; quantity: number; receiptNo: string | null; notes: string | null; signedAt: Date; signedByUserId: string },
+    itemInstanceId: string,
+  ): Promise<void> {
+    if (sig.quantity <= 1) {
+      await tx.signature.update({ where: { id: sig.id }, data: { itemInstanceId, needsAttention: false } });
+      return;
+    }
+    await tx.signature.update({ where: { id: sig.id }, data: { quantity: { decrement: 1 } } });
+    await tx.signature.create({
+      data: { soldierId: sig.soldierId, itemId: sig.itemId, itemInstanceId, quantity: 1, receiptNo: sig.receiptNo, notes: sig.notes, signedAt: sig.signedAt, signedByUserId: sig.signedByUserId },
+    });
+  }
+
   /** Signs an item to a soldier like a hand issue does (signature plus an ISSUE movement). */
   private async sign(
     tx: Prisma.TransactionClient,
@@ -196,9 +226,10 @@ export class AttentionService {
       await syncAuthorizedQty(tx, a.item.id);
     }
     const flagged = a.item.isSerialized && !a.serial;
-    const open = !a.serial && !flagged ? await tx.signature.findFirst({ where: { soldierId: a.soldierId, itemId: a.item.id, itemInstanceId: null, returnedAt: null } }) : null;
+    // A soldier has one open signature without a מסד per item: another unit joins it.
+    const open = !a.serial ? await tx.signature.findFirst({ where: { soldierId: a.soldierId, itemId: a.item.id, itemInstanceId: null, returnedAt: null } }) : null;
     const signature = open
-      ? await tx.signature.update({ where: { id: open.id }, data: { quantity: { increment: 1 }, ...(a.receiptNo ? { receiptNo: a.receiptNo } : {}) } })
+      ? await tx.signature.update({ where: { id: open.id }, data: { quantity: { increment: 1 }, ...(a.receiptNo ? { receiptNo: a.receiptNo } : {}), ...(flagged ? { needsAttention: true } : {}) } })
       : await tx.signature.create({
           data: { soldierId: a.soldierId, itemId: a.item.id, itemInstanceId, quantity: 1, receiptNo: a.receiptNo, needsAttention: flagged, signedByUserId: actor.id },
         });

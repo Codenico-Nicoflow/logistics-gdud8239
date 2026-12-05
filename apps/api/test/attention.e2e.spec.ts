@@ -145,6 +145,34 @@ describe('דרוש טיפול', () => {
     expect(closed.every((c) => c.resolution === 'נרשם על דנה טיפול')).toBe(true);
   });
 
+  it('gives a doubled מסד to the chosen soldier\'s unit that has none, and leaves the other soldier\'s unit as it is', async () => {
+    const [a, b, itemId] = await runAsBattalion(B, async () => {
+      const item = await prisma.item.create({ data: { name: 'מאג', category: 'WEAPON', isSerialized: true } });
+      const sign = (soldierId: string) => prisma.signature.create({ data: { soldierId, itemId: item.id, quantity: 1, needsAttention: true, signedByUserId: id['user-admin'] as string } });
+      for (const [rowNumber, who, name] of [[60, id.dana, 'דנה'], [61, id.ron, 'רון']] as const) {
+        await prisma.importIssue.create({ data: { kind: 'DUPLICATE_SERIAL', rowNumber, rawRow: `מאג | 999 | ${name} טיפול | א`, detail: 'כפול', soldierId: who, itemId: item.id, serial: '999' } });
+      }
+      return [await sign(id.dana as string), await sign(id.ron as string), item.id] as const;
+    });
+    await as('armory').post('/attention/conflicts/resolve').send({ itemId, serial: '999', soldierId: id.ron }).expect(201);
+    const rows = await ownerQuery<{ id: string; serial: string | null }>(`SELECT sg.id, ii.serial FROM signatures sg LEFT JOIN item_instances ii ON ii.id = sg.item_instance_id WHERE sg.id IN ('${a.id}','${b.id}')`);
+    expect(rows.find((r) => r.id === b.id)?.serial).toBe('999');
+    expect(rows.find((r) => r.id === a.id)?.serial).toBeNull();
+    // No second signature was issued: Ron's existing unit got the מסד, Dana's still waits for one.
+    expect(await ownerQuery(`SELECT 1 FROM signatures WHERE battalion_id = '${B}' AND item_id = '${itemId}' AND returned_at IS NULL`)).toHaveLength(2);
+    expect((await list()).missingSerial.some((m: { signatureId: string }) => m.signatureId === a.id)).toBe(true);
+  });
+
+  it('adds a מסד to one unit of a signature of several units, leaving the rest waiting', async () => {
+    const sig = await runAsBattalion(B, async () => {
+      const item = await prisma.item.create({ data: { name: 'ציין', category: 'OPTICS', isSerialized: true } });
+      return prisma.signature.create({ data: { soldierId: id.dana as string, itemId: item.id, quantity: 3, needsAttention: true, signedByUserId: id['user-admin'] as string } });
+    });
+    await as('armory').post('/attention/serial').send({ signatureId: sig.id, serial: 'Z-1' }).expect(201);
+    const rows = await ownerQuery<{ quantity: number; serial: string | null }>(`SELECT sg.quantity, ii.serial FROM signatures sg LEFT JOIN item_instances ii ON ii.id = sg.item_instance_id WHERE sg.item_id = '${sig.itemId}' AND sg.returned_at IS NULL ORDER BY sg.quantity`);
+    expect(rows).toEqual([{ quantity: 1, serial: 'Z-1' }, { quantity: 2, serial: null }]);
+  });
+
   it('can leave a doubled מסד with nobody, and can dismiss a row', async () => {
     await runAsBattalion(B, () => prisma.importIssue.create({ data: { kind: 'DUPLICATE_SERIAL', rowNumber: 40, rawRow: 'נגב | 888 | דנה טיפול | א', detail: 'כפול', soldierId: id.dana, itemId: id.negev, serial: '888' } }));
     await as('armory').post('/attention/conflicts/resolve').send({ itemId: id.negev, serial: '888' }).expect(201);
