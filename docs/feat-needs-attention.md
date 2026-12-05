@@ -8,9 +8,9 @@ carries on, and each item has the action that settles it in place.
 
 | Kind | Where it comes from | Action on the card |
 |---|---|---|
-| **חסר מסד** | read live: an open signature of an item that requires a מסד (`is_serialized`) and has none | type the מסד → `POST /attention/serial`: the existing signature gets the מסד (nothing is issued again, מצבה follows the count of מסדים). A מסד another soldier holds is refused naming him |
+| **חסר מסד** | read live: an open signature of an item that requires a מסד (`is_serialized`) and has none | type the מסד → `POST /attention/serial`: the existing signature gets the מסד (nothing is issued again, מצבה follows the count of מסדים). A signature of several units gives one unit to a signature of its own. A מסד another soldier holds is refused naming him |
 | **שורה בלי פריט** | stored (`import_issues`): a row whose `סוג` is empty or not in the catalog, for a soldier the file names | pick the item → `POST /attention/issues/:id/assign`: signed to the soldier with the מסד and receipt the row had (an ISSUE movement, note `טיפול בדרוש טיפול`). Or dismiss the row |
-| **מסד כפול** | stored: one מסד the file lists for two or more soldiers (given to none of them until decided) | tap the soldier who really holds it, or "אף אחד" → `POST /attention/conflicts/resolve` |
+| **מסד כפול** | stored: one מסד the file lists for two or more soldiers. Each is recorded as holding the item **without** the מסד (so the count matches the file) and also shows under חסר מסד | tap the soldier who really holds it (his unit gets the מסד; the others keep theirs, still missing one), or "אף אחד, בינתיים" (all stay without) → `POST /attention/conflicts/resolve` |
 | **חסר מ.א.** | read live: an active soldier with no personal number | type it (the normal soldier update) |
 
 The live kinds clear themselves the moment the data is fixed anywhere (in the catalog, the soldiers screen, a hand issue).

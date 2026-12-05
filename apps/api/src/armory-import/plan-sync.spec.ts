@@ -225,21 +225,36 @@ describe('planSync', () => {
     expect(plan.problems.some((p) => p.text.includes('שורה כפולה'))).toBe(true);
   });
 
-  it('gives a serial listed for two different soldiers to neither, and says so', () => {
+  it('records both soldiers a doubled serial is listed for as holding the item, without the serial, and says so', () => {
     const rows = [row(2, { serial: '1' }), row(3, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' }), row(4, { serial: '2' })];
     const st = state({ soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
     const { ops, plan } = planSync(rows, st, { createSoldiers: false }, META);
-    expect(ops.adds.map((a) => a.serial)).toEqual(['2']);
-    expect(plan.problems.some((p) => p.text.includes('לא נרשם על אף אחד'))).toBe(true);
+    // 2 goes to דנה with its serial; the doubled serial 1 becomes one flagged unit each, so the count matches the file.
+    expect(ops.adds.filter((a) => a.serial === '2')).toHaveLength(1);
+    const flagged = ops.adds.filter((a) => a.flagged);
+    expect(flagged.map((a) => ('id' in a.soldier ? a.soldier.id : a.soldier.key)).sort()).toEqual(['s1', 's2']);
+    expect(flagged.every((a) => a.serial === null)).toBe(true);
+    expect(ops.adds.reduce((n, a) => n + a.quantity, 0)).toBe(3);
+    expect(plan.problems.some((p) => p.text.includes('ללא מסד'))).toBe(true);
   });
 
-  it('takes a conflicted serial back from the soldier the app had it on', () => {
+  it('lets the soldier who already holds a doubled serial in the app keep it, and records the other without it', () => {
     const [s, i] = heldM4('1');
     const rows = [row(2, { serial: '1' }), row(3, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' })];
     const st = state({ open: [s], instances: [i], soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
     const { ops } = planSync(rows, st, { createSoldiers: false }, META);
-    expect(ops.returns).toEqual([{ signatureId: 'sig-1', quantity: 1 }]);
+    expect(ops.returns).toEqual([]);
+    expect(ops.adds).toHaveLength(1);
+    expect(ops.adds[0]).toMatchObject({ soldier: { id: 's2' }, serial: null, flagged: true });
+  });
+
+  it('does not add the flagged units again on the next upload of the same file', () => {
+    const rows = [row(2, { serial: '1' }), row(3, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' })];
+    const flaggedHeld = [sig({ id: 'f1', soldierId: 's1' }), sig({ id: 'f2', soldierId: 's2' })];
+    const st = state({ open: flaggedHeld, soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
+    const { ops } = planSync(rows, st, { createSoldiers: false }, META);
     expect(ops.adds).toEqual([]);
+    expect(ops.returns).toEqual([]);
   });
 
   it('treats a row with no מ.א. as the person the file gives a מ.א. elsewhere, so a new soldier is made once', () => {

@@ -203,3 +203,39 @@ describe('armory import sync', () => {
     expect(res.body.plan.changes.flatMap((c: { returns: { item: string }[] }) => c.returns.map((r) => r.item))).toEqual(['M-4']);
   });
 });
+
+describe('a מסד the file lists for two soldiers', () => {
+  const rows = [
+    ['M-4', 555, 'כפול', 'ראשון', 'א', null, 7801, null],
+    ['M-4', 555, 'כפול', 'שני', 'א', null, 7802, null],
+    // One soldier with two M-4 and no מסד at all: one open signature of two units, not two signatures.
+    ['M-4', null, 'בלי', 'מסד', 'א', null, 7803, null],
+    ['M-4', null, 'בלי', 'מסד', 'א', null, 7803, null],
+  ];
+
+  it('records each of them as holding the item without the מסד, and leaves a card for who really has it', async () => {
+    const file = await workbook(rows);
+    const { body } = await send('admin', file, 'createSoldiers=true').expect(201);
+    expect(body.plan.totals.adds).toBe(4);
+    expect(body.plan.review.total).toBe(2);
+    const res = await send('admin', file, `commit=true&createSoldiers=true&fingerprint=${body.fingerprint}`);
+    expect([res.status, res.body.message]).toEqual([201, undefined]);
+
+    const held = await ownerQuery<{ who: string; qty: number; serial: string | null; flagged: boolean }>(
+      `SELECT s.first_name AS who, sg.quantity AS qty, ii.serial, sg.needs_attention AS flagged
+         FROM signatures sg JOIN soldiers s ON s.id = sg.soldier_id LEFT JOIN item_instances ii ON ii.id = sg.item_instance_id
+        WHERE sg.battalion_id = '${B}' AND sg.returned_at IS NULL AND s.last_name IN ('ראשון', 'שני', 'מסד') ORDER BY s.last_name, s.first_name`,
+    );
+    expect(held).toEqual([
+      { who: 'בלי', qty: 2, serial: null, flagged: true },
+      { who: 'כפול', qty: 1, serial: null, flagged: true },
+      { who: 'כפול', qty: 1, serial: null, flagged: true },
+    ]);
+    expect(await ownerQuery(`SELECT 1 FROM import_issues WHERE battalion_id = '${B}' AND kind = 'מסד כפול' AND resolved_at IS NULL`)).toHaveLength(2);
+    expect(await ownerQuery(`SELECT 1 FROM item_instances WHERE battalion_id = '${B}' AND serial = '555'`)).toHaveLength(0);
+
+    // The same file again changes nothing.
+    const again = await send('admin', file, 'createSoldiers=true').expect(201);
+    expect(again.body.plan.totals).toMatchObject({ adds: 0, returns: 0 });
+  });
+});
