@@ -101,6 +101,34 @@ describe('armory import page', () => {
     expect((await screen.findAllByText(t.done)).length).toBeGreaterThan(0);
   });
 
+  it('previews again only for a stale preview, and shows any other refusal as the server wrote it', async () => {
+    let refusal: { code?: string; message: string } = { message: 'ערך שחייב להיות ייחודי כבר קיים' };
+    show(PLAN);
+    respond({
+      '/api/companies': { status: 200, body: [] },
+      'POST /api/armory-import': ({ search }) => {
+        queries.push(search);
+        return search.get('commit') ? { status: 409, body: refusal } : { status: 201, body: { plan: PLAN, fingerprint: 'fp123' } };
+      },
+    });
+    pick();
+    fireEvent.click(check());
+    const confirmTwice = async (): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: t.sync }));
+      fireEvent.click((await screen.findAllByRole('button', { name: t.sync }))[1] as HTMLElement);
+    };
+    await confirmTwice();
+    expect(await screen.findByText(refusal.message)).toBeTruthy();
+    const previews = (): number => queries.filter((q) => !q.get('commit')).length;
+    expect(previews()).toBe(1);
+    expect(screen.queryByText(t.stale)).toBeNull();
+
+    refusal = { code: 'ARMORY_IMPORT_STALE', message: 'השתנה' };
+    await confirmTwice();
+    expect(await screen.findByText(t.stale)).toBeTruthy();
+    await waitFor(() => expect(previews()).toBe(2));
+  });
+
   it('asks for the typed word when the sync would credit a large share, and sends it', async () => {
     show(BIG);
     pick();

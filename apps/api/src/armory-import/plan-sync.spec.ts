@@ -201,6 +201,20 @@ describe('planSync', () => {
     expect(ops.adds[0]).toMatchObject({ itemId: 'm5', soldier: { key: 'pn:2002' } });
   });
 
+  it('creates a new soldier without a receipt number that is already on someone in the company', () => {
+    const taken = state({ soldiers: [{ id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1001', company: 'A', isActive: true, receiptNo: '70' }] });
+    const rows = [
+      row(2, { serial: '1', firstName: 'חדש', lastName: 'אחד', personalNumber: '2001', receiptNo: '70' }),
+      row(3, { serial: '2', firstName: 'חדש', lastName: 'שתיים', personalNumber: '2002', receiptNo: '71' }),
+      row(4, { serial: '3', firstName: 'חדש', lastName: 'שלוש', personalNumber: '2003', receiptNo: '71' }),
+    ];
+    const { ops, plan } = planSync(rows, taken, { createSoldiers: true }, META);
+    expect(ops.newSoldiers.map((s) => s.receiptNo)).toEqual([null, '71', null]);
+    // The equipment still carries the number the file has.
+    expect(ops.adds.map((a) => a.receiptNo)).toEqual(['70', '71', '71']);
+    expect(plan.problems.filter((p) => p.text.includes('מספר קבלה'))).toHaveLength(2);
+  });
+
   it('matches a soldier without a personal number by name inside the company', () => {
     const noPn = state({ soldiers: [{ id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: null, company: 'A', isActive: true }] });
     const { ops } = planSync([row(2, { serial: '1', personalNumber: null })], noPn, { createSoldiers: false }, META);

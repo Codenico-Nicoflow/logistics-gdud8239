@@ -18,7 +18,7 @@ export type OpenSignature = {
 export type SyncState = {
   companies: { code: string; name: string }[];
   items: { id: string; name: string; aliases: string[]; isSerialized: boolean }[];
-  soldiers: { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; isActive: boolean }[];
+  soldiers: { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; isActive: boolean; receiptNo?: string | null }[];
   instances: { id: string; itemId: string; serial: string; status: string }[];
   open: OpenSignature[];
   /** When the last import ran: a signature made in the app after it is the app's own work, not the file's. */
@@ -144,6 +144,8 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
     byName.set(k, [...(byName.get(k) ?? []), s]);
   }
   const soldierById = new Map(state.soldiers.map((s) => [s.id, s]));
+  // A soldier's receipt number is unique inside his company (a database rule): a new soldier gets the file's only while free.
+  const takenReceipts = new Set(state.soldiers.flatMap((s) => (s.receiptNo ? [`${s.company}|${s.receiptNo}`] : [])));
 
   // A row with no מ.א. for a person the file gives a מ.א. elsewhere (same name, same company, one number only) is that
   // person: otherwise a new soldier would be created twice, once with the number and once without.
@@ -208,7 +210,13 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
       ref = { key };
       company = companyCode;
       if (!newSoldiers.has(key)) {
-        newSoldiers.set(key, { key, firstName: row.firstName || '(לא ידוע)', lastName: row.lastName || '(לא ידוע)', company: companyCode, personalNumber: row.personalNumber, phone: row.phone, receiptNo: row.receiptNo });
+        let receiptNo = row.receiptNo;
+        if (receiptNo && takenReceipts.has(`${companyCode}|${receiptNo}`)) {
+          warn(`${label}: מספר קבלה ${receiptNo} כבר רשום על חייל אחר בפלוגה. ${name} ייווצר בלי מספר קבלה (הוא עדיין נרשם על הציוד)`);
+          receiptNo = null;
+        }
+        if (receiptNo) takenReceipts.add(`${companyCode}|${receiptNo}`);
+        newSoldiers.set(key, { key, firstName: row.firstName || '(לא ידוע)', lastName: row.lastName || '(לא ידוע)', company: companyCode, personalNumber: row.personalNumber, phone: row.phone, receiptNo });
       }
     } else {
       skipped += 1;
