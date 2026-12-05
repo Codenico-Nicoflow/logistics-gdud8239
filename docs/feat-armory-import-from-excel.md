@@ -41,6 +41,10 @@ quantity, and a unit that later gets a מסד is split off it.
 **A row with no מ.א. is matched to the מ.א. the file gives the same name in the same company elsewhere** (only when that name
 has exactly one number), so a soldier who is created from the file is created once, not once with a number and once without.
 
+**A receipt number is unique inside a company** (a database rule on soldiers). A soldier created from the file gets the file's
+number only while it is free; otherwise he is created without one, with a warning (the equipment still records it). Only a
+preview that went stale asks to preview again; any other refusal is shown as the server wrote it, naming the rule that was broken.
+
 Not touched: unknown item names (listed, with their row count, to add as an alias in מיפוי שמות and upload again), soldiers the
 app lacks when "ליצור חיילים" is off (listed), a מסד marked broken, a מסד held by a protected signature (warning).
 A file where more than 30% of the rows name unknown items is blocked as "probably the wrong file".

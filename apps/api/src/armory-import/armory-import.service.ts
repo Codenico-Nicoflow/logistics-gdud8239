@@ -20,7 +20,17 @@ export const SYNC_PHRASE = 'סנכרון';
 const IMPORT_NOTE = 'ייבוא מאקסל';
 const SYNC_NOTE = 'סנכרון מאקסל';
 
+/** Tells the screen that only re-previewing is needed; every other refusal is shown as it is written. */
+const STALE_PLAN = 'ARMORY_IMPORT_STALE';
+
 type Db = Prisma.TransactionClient | PrismaService;
+
+/** The name of the unique rule a write broke, as the driver reports it. */
+function uniqueRuleOf(e: Prisma.PrismaClientKnownRequestError): string {
+  const meta = e.meta as { driverAdapterError?: { cause?: { constraint?: { index?: string; fields?: string[] } } } } | undefined;
+  const constraint = meta?.driverAdapterError?.cause?.constraint;
+  return constraint?.index ?? constraint?.fields?.join(', ') ?? 'לא ידוע';
+}
 
 export type SyncResult = { soldiersCreated: number; added: number; returned: number; receipts: number; flagged: number; review: number };
 export type SyncPreview = { plan: SyncPlan; fingerprint: string };
@@ -76,7 +86,8 @@ export class ArmoryImportService {
       ));
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === UNIQUE_VIOLATION) {
-        throw new ConflictException('המצב בנשקיה השתנה בזמן הייבוא (מסד נחתם בו זמנית). נסו שוב');
+        // Not a stale preview: some value that must be unique already exists. Say which rule, so it can be fixed.
+        throw new ConflictException(`הייבוא לא בוצע ולא נשמר כלום: ערך שחייב להיות ייחודי כבר קיים (${uniqueRuleOf(e)})`);
       }
       throw e;
     }
@@ -92,7 +103,7 @@ export class ArmoryImportService {
       throw new ConflictException({ message: 'יש בעיות שחוסמות את הייבוא. תקנו אותן ונסו שוב', plan });
     }
     if (fingerprint !== expect) {
-      throw new ConflictException({ message: 'המצב בנשקיה השתנה מאז התצוגה המקדימה. בדקו שוב לפני האישור', plan });
+      throw new ConflictException({ code: STALE_PLAN, message: 'המצב בנשקיה השתנה מאז התצוגה המקדימה. בדקו שוב לפני האישור', plan });
     }
     if (plan.needsPhrase && confirm?.trim() !== SYNC_PHRASE) {
       throw new BadRequestException(`הסנכרון מחזיר ${plan.returnShare.units} יחידות. כדי לאשר יש להקליד: ${SYNC_PHRASE}`);
@@ -128,7 +139,7 @@ export class ArmoryImportService {
     const [companies, items, soldiers, instances, open, stored, lastLog, imported, issueRows] = await Promise.all([
       db.company.findMany({ select: { code: true, name: true } }),
       db.item.findMany({ select: { id: true, name: true, aliases: true, isSerialized: true } }),
-      db.soldier.findMany({ select: { id: true, firstName: true, lastName: true, personalNumber: true, company: true, isActive: true } }),
+      db.soldier.findMany({ select: { id: true, firstName: true, lastName: true, personalNumber: true, company: true, isActive: true, receiptNo: true } }),
       db.itemInstance.findMany({ select: { id: true, itemId: true, serial: true, status: true } }),
       db.signature.findMany({
         where: { returnedAt: null },

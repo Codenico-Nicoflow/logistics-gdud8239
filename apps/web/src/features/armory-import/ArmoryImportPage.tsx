@@ -89,9 +89,9 @@ export function ArmoryImportPage() {
       setPlan(null);
       toast.success({ title: t.done, detail: t.doneFigures(res.data.result.added, res.data.result.returned) });
     } else if ('error' in res) {
-      const status = (res.error as { status?: number }).status;
+      const data = (res.error as { data?: { code?: string } }).data;
       // The armory moved on since the preview: what was shown is no longer what would happen, so show it again.
-      if (status === 409) {
+      if (data?.code === 'ARMORY_IMPORT_STALE') {
         toast.error({ title: t.stale });
         void check();
       } else {
