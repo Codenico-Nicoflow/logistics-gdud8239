@@ -31,11 +31,15 @@ export class MovementsController {
   @Get('export/daily')
   @Roles('admin', 'logistics')
   async exportDaily(@Query() query: QueryMovementsDto, @Res() res: Response): Promise<void> {
-    const buffer = await this.movements.exportDaily(query);
     const stamp = israelToday();
     res.setHeader('Content-Type', XLSX_MIME);
     res.setHeader('Content-Disposition', `attachment; filename="daily-movements-${stamp}.xlsx"`);
-    res.setHeader('Content-Length', String(buffer.byteLength));
-    res.end(buffer);
+    try {
+      await this.movements.exportDaily(query, res);
+    } catch (e) {
+      // Part of the file may already be on the wire: cut it, so it can never pass for a whole report.
+      if (!res.headersSent) throw e;
+      res.destroy(e instanceof Error ? e : undefined);
+    }
   }
 }

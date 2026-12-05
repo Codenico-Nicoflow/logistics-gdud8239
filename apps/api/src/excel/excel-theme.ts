@@ -238,9 +238,10 @@ export function addTotalsRow(ws: ExcelJS.Worksheet, values: (string | number)[],
  * sets the sheet up to print as an A4 landscape page with a footer — so
  * "print" from Excel gives a usable document without fiddling.
  */
-export function finalizeSheet(ws: ExcelJS.Worksheet, headerRow: ExcelJS.Row, colCount: number, note?: string): void {
+export function finalizeSheet(ws: ExcelJS.Worksheet, headerRow: ExcelJS.Row, colCount: number, note?: string, options: { streamed?: boolean } = {}): void {
   const footer = `${note ? `${note} · ` : ''}מערכת הלוגיסטיקה של ${unitOf(ws)}`;
-  ws.views = [{ state: 'frozen', ySplit: headerRow.number, rightToLeft: true, showGridLines: false }];
+  // A streamed sheet has already written its view: it is declared when the sheet is created and cannot be set after.
+  if (!options.streamed) ws.views = [{ state: 'frozen', ySplit: headerRow.number, rightToLeft: true, showGridLines: false }];
   ws.autoFilter = {
     from: { row: headerRow.number, column: 1 },
     to: { row: headerRow.number, column: colCount },
