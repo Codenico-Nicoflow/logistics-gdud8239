@@ -7,6 +7,7 @@ import {
   useLazyDeletionCheckQuery,
   useRemoveInstanceMutation,
   useSetInstanceStatusMutation,
+  useSetInstanceStockMutation,
   useReplaceRepairedMutation,
   useSubmitIntakeMutation,
   useSummaryQuery,
@@ -249,6 +250,7 @@ function InstancesDialog({ item, onClose }: { item: Item; onClose: () => void })
                       <Serial value={inst.serial} />
                       <RemoveInstanceButton instanceId={inst.id} serial={inst.serial} held={!!holder} />
                     </div>
+                    {inst.inStock === false && <NotInStock instanceId={inst.id} serial={inst.serial} />}
                     {inst.status === 'IN_REPAIR' && <ReplaceRepairedButton item={item} oldSerial={inst.serial} />}
                     <InstanceStatusSelect instance={inst} held={!!holder} />
                     <div className="text-meta">
@@ -283,6 +285,7 @@ function InstancesDialog({ item, onClose }: { item: Item; onClose: () => void })
                       <tr key={inst.id}>
                         <Td>
                           <Serial value={inst.serial} />
+                          {inst.inStock === false && <NotInStock instanceId={inst.id} serial={inst.serial} />}
                         </Td>
                         <Td>
                           <InstanceStatusSelect instance={inst} held={!!holder} />
@@ -319,6 +322,25 @@ function InstancesDialog({ item, onClose }: { item: Item; onClose: () => void })
         </div>
         <AddInstanceForm item={item} />
     </Modal>
+  );
+}
+
+/** A מסד a soldier holds that מצבה does not count, with the one tap that counts it. */
+function NotInStock({ instanceId, serial }: { instanceId: string; serial: string }) {
+  const [setStock, { isLoading }] = useSetInstanceStockMutation();
+  const toast = useToast();
+  async function add(): Promise<void> {
+    const result = await setStock({ instanceId, inStock: true });
+    if (result.data) toast.success({ title: he.catalog.addedToStock(serial) });
+    else toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
+  }
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2">
+      <Tag tone="brass">{he.catalog.notInStock}</Tag>
+      <Button variant="quiet" size="sm" onClick={() => void add()} disabled={isLoading}>
+        {he.catalog.addToStock}
+      </Button>
+    </span>
   );
 }
 

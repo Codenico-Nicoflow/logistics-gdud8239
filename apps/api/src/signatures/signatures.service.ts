@@ -11,7 +11,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ModulesService } from '../modules/modules.service';
 import { qmKindsHeld, wouldClearArmory } from '../quartermaster/armory-link';
 import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
-import { syncAuthorizedQty } from '../items/sync-authorized-qty';
 import { findOperationalServicePeriod } from '../common/active-service-period';
 import type { AuthUser } from '../auth/auth.types';
 import type { IssueDto } from './dto/issue.dto';
@@ -270,19 +269,15 @@ export class SignaturesService {
       include: { signatures: { where: { returnedAt: null }, include: { soldier: true } } },
     });
     if (!instance) {
-      // A מסד the register has not seen is recorded rather than rejected. The
-      // armory's instance list was never complete — it is being built from the
-      // signatures as they are entered — so refusing an unknown serial would
-      // block real work to protect a register that does not yet exist. The
-      // one-active-holder index still applies the moment the serial is known,
-      // which is the guarantee that actually matters.
+      // A מסד the register has not seen is recorded rather than rejected: refusing it would block real work to protect
+      // a register that is incomplete. It is written down as held, not as new stock (`inStock: false`): issuing something
+      // never raises מצבה. The one-active-holder index still applies the moment the serial is known.
       instance = {
         ...(await this.prisma.itemInstance.create({
-          data: { itemId: item.id, serial },
+          data: { itemId: item.id, serial, inStock: false },
         })),
         signatures: [],
       };
-      await syncAuthorizedQty(this.prisma, item.id);
     }
     if (instance.status !== 'OK') {
       throw new BadRequestException(`מסד "${serial}" מסומן כ"${instance.status}" ולא ניתן לניפוק`);

@@ -7,7 +7,7 @@ import {
 import { InstanceStatus, Item, ItemCategory, Prisma } from '@prisma/client';
 import { ItemKitsService } from '../item-kits/item-kits.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { syncAuthorizedQty } from './sync-authorized-qty';
+import { moveAuthorizedQty } from './move-authorized-qty';
 import type { CreateItemDto } from './dto/create-item.dto';
 import type { ReplaceRepairedDto } from './dto/replace-repaired.dto';
 import type { UpdateItemDto } from './dto/update-item.dto';
@@ -246,7 +246,7 @@ export class ItemsService {
       const instance = await tx.itemInstance.create({
         data: { itemId, serial, status: dto.status ?? 'OK', notes: dto.notes ?? null },
       });
-      await syncAuthorizedQty(tx, itemId);
+      await moveAuthorizedQty(tx, itemId, 1);
       return instance;
     });
   }
@@ -269,6 +269,8 @@ export class ItemsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      // The new unit takes the old one's place, counted or not, so מצבה does not move.
+      let inStock = true;
       if (item.isSerialized) {
         if (!oldSerial) throw new BadRequestException('נדרש המסד שיצא לתיקון');
         const old = await tx.itemInstance.findUnique({
@@ -279,6 +281,7 @@ export class ItemsService {
         if (old.status !== 'IN_REPAIR' || old.signatures.length > 0) {
           throw new BadRequestException('אפשר להחליף רק מסד שנמצא בתיקון');
         }
+        inStock = old.inStock;
         await tx.itemInstance.delete({ where: { id: old.id } });
       } else {
         if (item.repairQty < 1) throw new BadRequestException('אין יחידות בתיקון');
@@ -298,10 +301,10 @@ export class ItemsService {
           itemId,
           serial: newSerial,
           status: 'OK',
+          inStock,
           notes: oldSerial ? `הוחלף במקום ${oldSerial}${dto.notes ? ` — ${dto.notes}` : ''}` : dto.notes ?? null,
         },
       });
-      await syncAuthorizedQty(tx, itemId);
       return tx.itemReplacement.create({
         data: {
           itemId,
@@ -367,9 +370,27 @@ export class ItemsService {
 
     return this.prisma.$transaction(async (tx) => {
       await tx.itemInstance.delete({ where: { id: instanceId } });
-      await syncAuthorizedQty(tx, instance.itemId);
+      if (instance.inStock) await moveAuthorizedQty(tx, instance.itemId, -1);
       return { removed: true };
     });
+  }
+
+  /**
+   * Counts a מסד in מצבה, or stops counting it. מצבה moves by exactly one rather than being recounted: an item may carry a
+   * number typed before its מסדים were registered, and a recount would overwrite it.
+   */
+  async setInstanceStock(instanceId: string, inStock: boolean): Promise<{ inStock: boolean }> {
+    await this.prisma.$transaction(async (tx) => {
+      const instance = await tx.itemInstance.findUnique({ where: { id: instanceId } });
+      if (!instance) throw new NotFoundException('המסד אינו קיים');
+      const changed = await tx.itemInstance.updateMany({ where: { id: instanceId, inStock: !inStock }, data: { inStock } });
+      if (changed.count === 0) return;
+      await tx.item.updateMany({
+        where: { id: instance.itemId, ...(inStock ? {} : { authorizedQty: { gt: 0 } }) },
+        data: { authorizedQty: { increment: inStock ? 1 : -1 } },
+      });
+    });
+    return { inStock };
   }
 
   /**

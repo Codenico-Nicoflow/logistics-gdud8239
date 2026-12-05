@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
-import { syncAuthorizedQty } from '../items/sync-authorized-qty';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
 import type { AssignItemDto, DismissDto, ResolveConflictDto, SetSerialDto } from './dto/attention.dto';
@@ -106,7 +105,6 @@ export class AttentionService {
         where: { signatureId: sig.id, resolvedAt: null },
         data: { resolvedAt: new Date(), resolvedByUserId: actor.id, resolution: `נוסף מסד ${serial}` },
       });
-      await syncAuthorizedQty(tx, sig.itemId);
       await this.audit(tx, actor, `מסד ${serial} נוסף ל-${sig.item.name} של ${sig.soldier.firstName} ${sig.soldier.lastName}`);
     });
     return { ok: true };
@@ -151,7 +149,6 @@ export class AttentionService {
         if (unit && item.isSerialized) {
           const instance = await this.claimInstance(tx, dto.itemId, serial, dto.soldierId);
           await this.giveSerialToOneUnit(tx, unit, instance.id);
-          await syncAuthorizedQty(tx, dto.itemId);
         } else {
           await this.sign(tx, { soldierId: dto.soldierId, item, serial, receiptNo: holder?.receiptNo ?? null }, actor);
         }
@@ -181,7 +178,8 @@ export class AttentionService {
       where: { itemId_serial: { itemId, serial } },
       include: { signatures: { where: { returnedAt: null }, include: { soldier: true } } },
     });
-    if (!found) return tx.itemInstance.create({ data: { itemId, serial } });
+    // A מסד typed here records what the soldier holds; it is not new stock.
+    if (!found) return tx.itemInstance.create({ data: { itemId, serial, inStock: false } });
     if (found.status !== 'OK') throw new BadRequestException(`מסד ${serial} מסומן "${found.status}" ולא ניתן לרשום אותו`);
     const holder = found.signatures[0];
     if (holder && holder.soldierId !== forSoldierId) throw new ConflictException(`מסד ${serial} חתום כבר על ${holder.soldier.firstName} ${holder.soldier.lastName}`);
@@ -223,7 +221,6 @@ export class AttentionService {
       });
       if (found?.signatures[0]?.soldierId === a.soldierId) return 'already';
       itemInstanceId = (await this.claimInstance(tx, a.item.id, a.serial, a.soldierId)).id;
-      await syncAuthorizedQty(tx, a.item.id);
     }
     const flagged = a.item.isSerialized && !a.serial;
     // A soldier has one open signature without a מסד per item: another unit joins it.

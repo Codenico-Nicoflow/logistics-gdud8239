@@ -22,7 +22,7 @@ export async function computeOnHand(
     return item.authorizedQty - item.yamahQty - item.repairQty;
   }
   const inRepair = await tx.itemInstance.count({
-    where: { itemId: item.id, status: 'IN_REPAIR' },
+    where: { itemId: item.id, status: 'IN_REPAIR', inStock: true },
   });
   return item.authorizedQty - item.yamahQty - inRepair;
 }

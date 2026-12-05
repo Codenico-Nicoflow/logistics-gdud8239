@@ -144,6 +144,8 @@ export type ItemInstance = {
   serial: string;
   status: InstanceStatus;
   notes: string | null;
+  /** False for a מסד written down because a soldier holds it, which מצבה does not count. */
+  inStock?: boolean;
 };
 
 /** `GET /items/:id/available`'s own shape — flags the soldier's last-held

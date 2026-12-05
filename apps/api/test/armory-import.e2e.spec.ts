@@ -149,8 +149,20 @@ describe('armory import sync', () => {
     expect(rows.find((r) => r.serial === '111')?.receipt).toBe('70');
     expect(await ownerQuery(`SELECT 1 FROM import_issues WHERE battalion_id = '${B}' AND kind = 'חסר מסד'`)).toHaveLength(1);
     expect(await ownerQuery(`SELECT 1 FROM movements WHERE battalion_id = '${B}' AND notes LIKE 'ייבוא מאקסל%'`)).toHaveLength(5);
-    // The serialized item's מצבה follows the registered מסדים.
-    expect((await ownerQuery<{ q: number }>(`SELECT authorized_qty AS q FROM items WHERE battalion_id = '${B}' AND name = 'M-4'`))[0]?.q).toBe(3);
+    // What a soldier holds is recorded, not stocked: מצבה is untouched, the new מסדים are marked as not counted.
+    const qty = async () => (await ownerQuery<{ q: number }>(`SELECT authorized_qty AS q FROM items WHERE battalion_id = '${B}' AND name = 'M-4'`))[0]?.q;
+    expect(await qty()).toBe(0);
+    const marked = await ownerQuery<{ id: string; stock: boolean }>(`SELECT id, in_stock AS stock FROM item_instances WHERE battalion_id = '${B}' ORDER BY serial`);
+    expect(marked.map((m) => m.stock)).toEqual([false, false, false]);
+
+    // An admin counts one of them: מצבה moves by exactly one, once, and back.
+    const toggle = (who: Who, inStock: boolean) => request(app.getHttpServer()).patch(`/api/items/instances/${marked[0]?.id}/stock`).set('Cookie', jars[who] as string).send({ inStock });
+    await toggle('armory', true).expect(403);
+    await toggle('admin', true).expect(200);
+    await toggle('admin', true).expect(200);
+    expect(await qty()).toBe(1);
+    await toggle('admin', false).expect(200);
+    expect(await qty()).toBe(0);
     // The other battalion is untouched, though it has a soldier with the same personal number.
     expect(await held(OTHER)).toEqual([]);
     // The row with an item name the catalog lacks is left for דרוש טיפול, with the soldier and serial it came with.
@@ -237,5 +249,43 @@ describe('a מסד the file lists for two soldiers', () => {
     // The same file again changes nothing.
     const again = await send('admin', file, 'createSoldiers=true').expect(201);
     expect(again.body.plan.totals).toMatchObject({ adds: 0, returns: 0 });
+  });
+});
+
+describe('מצבה never moves by itself', () => {
+  // A typed number with hardly any מסדים registered under it: exactly what a recount used to overwrite.
+  const call = (method: 'post' | 'delete', url: string) => request(app.getHttpServer())[method](`/api${url}`).set('Cookie', jars.admin as string);
+  const qty = async () => (await ownerQuery<{ q: number }>(`SELECT authorized_qty AS q FROM items WHERE battalion_id = '${B}' AND name = 'M-4'`))[0]?.q;
+  const idOf = async (sql: string): Promise<string> => (await ownerQuery<{ id: string }>(sql))[0]?.id as string;
+
+  it('keeps a typed number through removing an uncounted מסד, and moves by exactly one on deliberate stock actions', async () => {
+    await ownerExec(`UPDATE items SET authorized_qty = 45 WHERE battalion_id = '${B}' AND name = 'M-4'`);
+    const item = await idOf(`SELECT id FROM items WHERE battalion_id = '${B}' AND name = 'M-4'`);
+
+    const spare = await runAsBattalion(B, () => prisma.itemInstance.create({ data: { itemId: item, serial: 'ONLY-WRITTEN', inStock: false } }));
+    await call('delete', `/items/instances/${spare.id}`).expect(200);
+    expect(await qty()).toBe(45);
+
+    await call('post', `/items/${item}/instances`).send({ serial: 'NEW-STOCK' }).expect(201);
+    expect(await qty()).toBe(46);
+    await call('delete', `/items/instances/${await idOf(`SELECT id FROM item_instances WHERE battalion_id = '${B}' AND serial = 'NEW-STOCK'`)}`).expect(200);
+    expect(await qty()).toBe(45);
+
+    // An intake sheet listing a מסד that was only written down turns it into stock, once.
+    await runAsBattalion(B, () => prisma.itemInstance.create({ data: { itemId: item, serial: 'ARRIVED', inStock: false } }));
+    const sheet = { rows: [{ itemId: item, kind: 'serial', serial: 'ARRIVED' }] };
+    await call('post', '/intake').send(sheet).expect(201);
+    await call('post', '/intake').send(sheet).expect(201);
+    expect(await qty()).toBe(46);
+  });
+
+  it('does not raise it when a hand ניפוק names a מסד the register has not seen', async () => {
+    // An optic, so the ניפוק is not held back by the weapon rules.
+    const item = (await runAsBattalion(B, () => prisma.item.create({ data: { name: 'שחמ', category: 'OPTICS', isSerialized: true, authorizedQty: 67 } }))).id;
+    const soldierId = await idOf(`SELECT id FROM soldiers WHERE battalion_id = '${B}' AND personal_number = '7701'`);
+    const res = await call('post', '/signatures/issue').send({ soldierId, itemId: item, serial: 'NEVER-SEEN' });
+    expect([res.status, res.body.message]).toEqual([201, undefined]);
+    expect((await ownerQuery<{ q: number }>(`SELECT authorized_qty AS q FROM items WHERE id = '${item}'`))[0]?.q).toBe(67);
+    expect(await ownerQuery(`SELECT 1 FROM item_instances WHERE battalion_id = '${B}' AND serial = 'NEVER-SEEN' AND NOT in_stock`)).toHaveLength(1);
   });
 });

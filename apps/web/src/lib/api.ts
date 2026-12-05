@@ -753,6 +753,10 @@ export const api = createApi({
       query: (instanceId) => ({ url: `/items/instances/${instanceId}`, method: 'DELETE' }),
       invalidatesTags: ['Items'],
     }),
+    setInstanceStock: build.mutation<{ inStock: boolean }, { instanceId: string; inStock: boolean }>({
+      query: ({ instanceId, inStock }) => ({ url: `/items/instances/${instanceId}/stock`, method: 'PATCH', body: { inStock } }),
+      invalidatesTags: ['Items', 'Reports', 'Counts'],
+    }),
     setInstanceStatus: build.mutation<
       ItemInstance,
       { instanceId: string; status: InstanceStatus; notes?: string }
@@ -1164,6 +1168,7 @@ export const {
   useAddInstanceMutation,
   useRemoveInstanceMutation,
   useSetInstanceStatusMutation,
+  useSetInstanceStockMutation,
   useReplaceRepairedMutation,
   useWeekQuery,
   useSoldierQuery,

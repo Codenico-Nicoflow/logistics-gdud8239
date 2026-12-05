@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
-import { syncAuthorizedQty } from '../items/sync-authorized-qty';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
 import { SignaturesService } from '../signatures/signatures.service';
@@ -206,7 +205,6 @@ export class ArmoryImportService {
 
     const soldiers = new Map<string, { id: string; firstName: string; lastName: string; company: string }>();
     const items = new Map<string, { id: string; name: string }>();
-    const touched = new Set<string>();
     const issues: Prisma.ImportIssueCreateManyInput[] = [];
     for (const a of ops.adds) {
       const soldierId = 'id' in a.soldier ? a.soldier.id : created.get(a.soldier.key);
@@ -225,8 +223,8 @@ export class ArmoryImportService {
       let itemInstanceId: string | null = null;
       if (a.serial) {
         const found = await tx.itemInstance.findUnique({ where: { itemId_serial: { itemId: a.itemId, serial: a.serial } } });
-        const instance = found ?? (await tx.itemInstance.create({ data: { itemId: a.itemId, serial: a.serial } }));
-        if (!found) touched.add(a.itemId);
+        // Written down because the soldier holds it, not as new stock: מצבה is the armory's own and the import never moves it.
+        const instance = found ?? (await tx.itemInstance.create({ data: { itemId: a.itemId, serial: a.serial, inStock: false } }));
         itemInstanceId = instance.id;
       }
 
@@ -266,7 +264,6 @@ export class ArmoryImportService {
       await tx.importIssue.updateMany({ where: { id: { in: ops.closeIssues }, resolvedAt: null }, data: { resolvedAt: new Date(), resolution: 'תוקן בקובץ שהועלה' } });
     }
     if (issues.length > 0) await tx.importIssue.createMany({ data: issues });
-    for (const itemId of touched) await syncAuthorizedQty(tx, itemId);
 
     for (const r of ops.receipts) await tx.signature.update({ where: { id: r.signatureId }, data: { receiptNo: r.receiptNo } });
 
