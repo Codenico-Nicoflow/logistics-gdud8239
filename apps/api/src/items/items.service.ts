@@ -445,23 +445,32 @@ export class ItemsService {
     const item = await this.prisma.item.findUnique({ where: { id } });
     if (!item) throw new NotFoundException('הפריט אינו קיים');
 
-    const [issuedCount, instanceCount, historyCount, inKits] = await Promise.all([
+    // Every record the database will not let go of an item for has to be here, or the delete is offered and then fails
+    // with nothing but "linked to other data".
+    const [issuedCount, instanceCount, historyCount, inKits, returnedCount, formCount, countCount, summaryDays] = await Promise.all([
       this.prisma.signature.count({ where: { itemId: id, returnedAt: null } }),
       this.prisma.itemInstance.count({ where: { itemId: id } }),
       this.prisma.movement.count({ where: { itemId: id } }),
       this.itemKits.kitsContaining(id),
+      this.prisma.signature.count({ where: { itemId: id, returnedAt: { not: null } } }),
+      this.prisma.issueFormLine.count({ where: { itemId: id } }),
+      Promise.all([this.prisma.countLine.count({ where: { itemId: id } }), this.prisma.countSessionFigure.count({ where: { itemId: id } })]).then(([a, b]) => a + b),
+      this.prisma.dailySummaryLine.count({ where: { itemId: id } }),
     ]);
 
     const reasons: string[] = [];
     if (issuedCount > 0) reasons.push(`${issuedCount} יחידות מנופקות לחיילים`);
     if (instanceCount > 0) reasons.push(`${instanceCount} מסדים רשומים`);
     if (historyCount > 0) reasons.push(`${historyCount} תנועות בדוח התנועות`);
+    if (returnedCount > 0) reasons.push(`${returnedCount} חתימות שזוכו (היסטוריה)`);
+    if (formCount > 0) reasons.push(`${formCount} שורות בטפסי 1008 חתומים`);
+    if (countCount > 0) reasons.push(`${countCount} שורות בספירות נשקיה`);
+    if (summaryDays > 0) reasons.push(`מופיע במסכם נשקיה ב-${summaryDays} ימים`);
     if (inKits.length > 0) reasons.push(`מופיע בערכות: ${inKits.join(', ')}`);
 
     return {
-      // History alone does not block: the item can be deactivated instead, and
-      // the movement rows keep their own name snapshot.
-      canDelete: issuedCount === 0 && instanceCount === 0 && historyCount === 0 && inKits.length === 0,
+      // Anything that remembers the item blocks removing it; it is deactivated instead, which keeps the history readable.
+      canDelete: reasons.length === 0,
       issuedCount,
       instanceCount,
       historyCount,
