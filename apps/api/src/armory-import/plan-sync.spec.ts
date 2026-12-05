@@ -217,16 +217,48 @@ describe('planSync', () => {
     expect(plan.problems.some((p) => p.level === 'blocking')).toBe(true);
   });
 
-  it('counts a serial listed twice for one soldier once, and keeps a serial listed for two soldiers with the first', () => {
-    const rows = [
-      row(2, { serial: '1' }),
-      row(3, { serial: '1' }),
-      row(4, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' }),
-    ];
-    const st = state({ soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
-    const { ops } = planSync(rows, st, { createSoldiers: false }, META);
+  it('counts a serial listed twice for one soldier once', () => {
+    const { ops, plan } = planSync([row(2, { serial: '1' }), row(3, { serial: '1' })], state(), { createSoldiers: false }, META);
     expect(ops.adds).toHaveLength(1);
-    expect(ops.adds[0]?.soldier).toEqual({ id: 's1' });
+    expect(plan.problems.some((p) => p.text.includes('שורה כפולה'))).toBe(true);
+  });
+
+  it('gives a serial listed for two different soldiers to neither, and says so', () => {
+    const rows = [row(2, { serial: '1' }), row(3, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' }), row(4, { serial: '2' })];
+    const st = state({ soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
+    const { ops, plan } = planSync(rows, st, { createSoldiers: false }, META);
+    expect(ops.adds.map((a) => a.serial)).toEqual(['2']);
+    expect(plan.problems.some((p) => p.text.includes('לא נרשם על אף אחד'))).toBe(true);
+  });
+
+  it('takes a conflicted serial back from the soldier the app had it on', () => {
+    const [s, i] = heldM4('1');
+    const rows = [row(2, { serial: '1' }), row(3, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' })];
+    const st = state({ open: [s], instances: [i], soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
+    const { ops } = planSync(rows, st, { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([{ signatureId: 'sig-1', quantity: 1 }]);
+    expect(ops.adds).toEqual([]);
+  });
+
+  it('treats a row with no מ.א. as the person the file gives a מ.א. elsewhere, so a new soldier is made once', () => {
+    const rows = [
+      row(2, { itemName: 'M5', firstName: 'דוד', lastName: 'אלימלך', personalNumber: '5480115' }),
+      row(3, { itemName: 'מחסנית', firstName: 'דוד', lastName: 'אלימלך', personalNumber: null }),
+    ];
+    const { ops } = planSync(rows, state(), { createSoldiers: true }, META);
+    expect(ops.newSoldiers).toHaveLength(1);
+    expect(ops.newSoldiers[0]?.personalNumber).toBe('5480115');
+    expect(ops.adds).toHaveLength(2);
+  });
+
+  it('does not guess a מ.א. when the same name has two different numbers', () => {
+    const rows = [
+      row(2, { itemName: 'M5', firstName: 'יובל', lastName: 'רחמן', personalNumber: '1' }),
+      row(3, { itemName: 'M5', firstName: 'יובל', lastName: 'רחמן', personalNumber: '2' }),
+      row(4, { itemName: 'M5', firstName: 'יובל', lastName: 'רחמן', personalNumber: null }),
+    ];
+    const { ops } = planSync(rows, state(), { createSoldiers: true }, META);
+    expect(ops.newSoldiers).toHaveLength(3);
   });
 
   it('asks for a typed confirmation when a large share of what is held would be credited', () => {

@@ -95,7 +95,8 @@ const UNKNOWN_SHARE_BLOCK = 0.3;
 
 type Want = { rows: SheetRow[]; ref: SoldierRef; name: string; company: string; serials: Map<string, SheetRow>; plain: Map<string, SheetRow[]> };
 
-export function planSync(rows: SheetRow[], state: SyncState, options: SyncOptions, meta: { sheetName: string; hasReceiptColumn: boolean }): { plan: SyncPlan; ops: SyncOps } {
+export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncOptions, meta: { sheetName: string; hasReceiptColumn: boolean }): { plan: SyncPlan; ops: SyncOps } {
+  let rows = inputRows;
   const problems: SyncProblem[] = [];
   const warn = (text: string): void => void problems.push({ level: 'warning', text });
 
@@ -122,13 +123,32 @@ export function planSync(rows: SheetRow[], state: SyncState, options: SyncOption
   }
   const soldierById = new Map(state.soldiers.map((s) => [s.id, s]));
 
+  // A row with no מ.א. for a person the file gives a מ.א. elsewhere (same name, same company, one number only) is that
+  // person: otherwise a new soldier would be created twice, once with the number and once without.
+  const numbersOf = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (r.personalNumber) {
+      const k = `${r.firstName}|${r.lastName}|${companyKey(r.company)}`;
+      numbersOf.set(k, new Set([...(numbersOf.get(k) ?? []), r.personalNumber]));
+    }
+  }
+  rows = rows.map((r) => {
+    if (r.personalNumber) return r;
+    const numbers = numbersOf.get(`${r.firstName}|${r.lastName}|${companyKey(r.company)}`);
+    const only = numbers && numbers.size === 1 ? [...numbers][0] : undefined;
+    return only ? { ...r, personalNumber: only } : r;
+  });
+
   const unknown = new Map<string, number>();
   const unmatched = new Map<string, { name: string; company: string; rows: number }>();
   const wants = new Map<string, Want>();
   const newSoldiers = new Map<string, NewSoldierOp>();
   let skipped = 0;
   const claimed = new Map<string, string>(); // itemId|serial -> soldier key
+  const conflicted = new Set<string>(); // itemId|serial listed for two different soldiers
   const inactiveWarned = new Set<string>();
+  // Every item a usable row names, even if its serial was then held back: the file still speaks for that item.
+  const seenItems = new Set<string>();
 
   for (const row of rows) {
     const label = `שורה ${row.rowNumber}`;
@@ -184,6 +204,7 @@ export function planSync(rows: SheetRow[], state: SyncState, options: SyncOption
       continue;
     }
 
+    seenItems.add(item.id);
     const want = wants.get(key) ?? { rows: [], ref, name, company, serials: new Map<string, SheetRow>(), plain: new Map<string, SheetRow[]>() };
     wants.set(key, want);
     want.rows.push(row);
@@ -191,12 +212,18 @@ export function planSync(rows: SheetRow[], state: SyncState, options: SyncOption
     if (row.serial) {
       const sk = `${item.id}|${row.serial}`;
       const owner = claimed.get(sk);
-      if (owner === key) {
+      if (conflicted.has(sk)) {
+        skipped += 1;
+      } else if (owner === key) {
         skipped += 1;
         warn(`${label}: שורה כפולה, ${name} עם ${item.name} מסד ${row.serial} מופיע פעמיים. נספר פעם אחת`);
       } else if (owner) {
+        // The file cannot say who really holds it, and either guess could put a weapon on the wrong name: it goes to
+        // neither (and is taken back if the app had it on one of them) until the file is corrected.
         skipped += 1;
-        warn(`${label}: ${item.name} מסד ${row.serial} מופיע אצל ${wants.get(owner)?.name ?? 'חייל אחר'} וגם אצל ${name}. נשאר אצל הראשון`);
+        conflicted.add(sk);
+        wants.get(owner)?.serials.delete(sk);
+        warn(`${label}: ${item.name} מסד ${row.serial} מופיע גם אצל ${wants.get(owner)?.name ?? 'חייל אחר'} וגם אצל ${name}. לא נרשם על אף אחד מהם עד שיתוקן בקובץ`);
       } else {
         claimed.set(sk, key);
         want.serials.set(sk, row);
@@ -207,11 +234,7 @@ export function planSync(rows: SheetRow[], state: SyncState, options: SyncOption
   }
 
   // The file is the truth only for items it names (or named in an earlier import): the small gear added by hand is untouched.
-  const scope = new Set<string>(state.importedItemIds);
-  for (const w of wants.values()) {
-    for (const k of w.serials.keys()) scope.add(k.split('|')[0] ?? '');
-    for (const itemId of w.plain.keys()) scope.add(itemId);
-  }
+  const scope = new Set<string>([...state.importedItemIds, ...seenItems]);
 
   const ops: SyncOps = { newSoldiers: [...newSoldiers.values()], returns: [], adds: [], receipts: [] };
   const returnedIds = new Set<string>();
