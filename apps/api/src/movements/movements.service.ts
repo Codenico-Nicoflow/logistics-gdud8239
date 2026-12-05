@@ -2,6 +2,7 @@ import { withoutSystemNote } from '../common/system-notes';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
+import type { Writable } from 'node:stream';
 import { PrismaService } from '../prisma/prisma.service';
 import { BattalionService } from '../battalion/battalion.service';
 import { CompaniesService } from '../companies/companies.service';
@@ -49,6 +50,12 @@ export type MovementRow = {
  * delete here: rows are written only inside the transaction that performs the
  * underlying action, and the database rejects UPDATE and DELETE outright.
  */
+const MOVEMENTS_SHEET = 'דוח תנועות יומי';
+const MOVEMENT_WIDTHS = [11, 11, 24, 11, 22, 16, 9, 20];
+/** The title block and figures above the table header, which is where a streamed sheet freezes. */
+const HEADER_ROW = 7;
+const EXPORT_PAGE = 1000;
+
 @Injectable()
 export class MovementsService {
   constructor(
@@ -114,14 +121,22 @@ export class MovementsService {
     return { rows: rows.map((m) => this.toRow(m)), total };
   }
 
-  /** Same filters, no pagination — used by the Excel export of the log. */
-  async findAllForExport(query: QueryMovementsDto): Promise<MovementRow[]> {
-    const rows = await this.prisma.movement.findMany({
-      where: this.buildWhere(query),
-      include: { item: { select: { category: true, isSerialized: true } } },
-      orderBy: { occurredAt: 'desc' },
-    });
-    return rows.map((m) => this.toRow(m));
+  /** Same filters, no pagination, a page at a time and newest first, so a long history is never held in memory at once. */
+  private async *rowsForExport(query: QueryMovementsDto): AsyncGenerator<MovementRow> {
+    const where = this.buildWhere(query);
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await this.prisma.movement.findMany({
+        where,
+        include: { item: { select: { category: true, isSerialized: true } } },
+        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+        take: EXPORT_PAGE,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      for (const movement of page) yield this.toRow(movement);
+      if (page.length < EXPORT_PAGE) return;
+      cursor = page[page.length - 1]?.id;
+    }
   }
 
   /**
@@ -129,115 +144,111 @@ export class MovementsService {
    * צל"מ-only rule) the screen uses, one row per movement, grouped visually by
    * day with a band row rather than a separate sheet per day — simpler to scan
    * and to re-filter in Excel than N sheets would be.
+   *
+   * Written straight to `output` as it is read: the log only grows, and building
+   * the whole file in memory first would eventually run the server out of it.
    */
-  async exportDaily(query: QueryMovementsDto): Promise<Buffer> {
-    const wb = new ExcelJS.Workbook();
+  async exportDaily(query: QueryMovementsDto, output: Writable): Promise<void> {
+    const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: output, useStyles: true, useSharedStrings: false });
     wb.creator = 'מערכת לוגיסטיקה';
-    wb.company = (await this.battalion.unit()).name;
     wb.created = new Date();
-    await this.addMovementsSheet(wb, query);
-    const data = await wb.xlsx.writeBuffer();
-    return Buffer.from(data);
+    // The streaming workbook is used through the same helpers; they only need these members.
+    const book = wb as unknown as ExcelJS.Workbook;
+    book.company = (await this.battalion.unit()).name;
+    // A streamed sheet writes its view first, so the frozen header is declared up front.
+    const ws = book.addWorksheet(MOVEMENTS_SHEET, {
+      views: [{ state: 'frozen', ySplit: HEADER_ROW, rightToLeft: true, showGridLines: false }],
+      properties: { defaultRowHeight: 20 },
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+    ws.columns = MOVEMENT_WIDTHS.map((width) => ({ width }));
+    await this.writeMovements(ws, query, (row) => row.commit(), true);
+    await wb.commit();
   }
 
-  /** Adds the styled תנועות sheet — shared by the standalone file and the full workbook. */
+  /** Adds the styled תנועות sheet to the full workbook. */
   async addMovementsSheet(wb: ExcelJS.Workbook, query: QueryMovementsDto): Promise<void> {
-    const rows = await this.findAllForExport(query);
-    const companyNames = await this.companies.nameByCode();
+    await this.writeMovements(createSheet(wb, MOVEMENTS_SHEET, MOVEMENT_WIDTHS), query, () => undefined);
+  }
 
-    const COLS = 8;
-    const ws = createSheet(wb, 'דוח תנועות יומי', [11, 11, 24, 11, 22, 16, 9, 20]);
+  /** The sheet itself, shared by both. `done` is called for each finished row, which a streamed sheet releases there. */
+  private async writeMovements(ws: ExcelJS.Worksheet, query: QueryMovementsDto, done: (row: ExcelJS.Row) => void, streamed = false): Promise<void> {
+    const where = this.buildWhere(query);
+    const [total, issued, returned, soldiers, quantity, companyNames] = await Promise.all([
+      this.prisma.movement.count({ where }),
+      this.prisma.movement.count({ where: { AND: [where, { action: 'ISSUE' }] } }),
+      this.prisma.movement.count({ where: { AND: [where, { action: 'RETURN' }] } }),
+      this.prisma.movement.groupBy({ by: ['soldierNameSnapshot'], where }),
+      this.prisma.movement.aggregate({ where, _sum: { quantity: true } }),
+      this.companies.nameByCode(),
+    ]);
 
+    const COLS = MOVEMENT_WIDTHS.length;
     const range = [
       query.from ? `מ-${query.from.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' })}` : null,
       query.to ? `עד ${query.to.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' })}` : null,
     ]
       .filter((s): s is string => s !== null)
       .join(' ');
-    addTitleBlock(
-      ws,
-      COLS,
-      'דוח תנועות',
-      [range || 'כל התאריכים', `הופק ${generatedAtLabel()}`].join('   ·   '),
-    );
-
-    const issued = rows.filter((r) => r.action === 'ISSUE');
-    const returned = rows.filter((r) => r.action === 'RETURN');
+    addTitleBlock(ws, COLS, 'דוח תנועות', [range || 'כל התאריכים', `הופק ${generatedAtLabel()}`].join('   ·   '));
     addKpiRow(ws, COLS, [
-      { label: 'תנועות', value: rows.length, tone: 'graphite' },
-      { label: 'ניפוקים', value: issued.length, tone: 'field' },
-      { label: 'זיכויים', value: returned.length, tone: 'sky' },
-      { label: 'חיילים', value: new Set(rows.map((r) => r.soldierName)).size, tone: 'brass' },
+      { label: 'תנועות', value: total, tone: 'graphite' },
+      { label: 'ניפוקים', value: issued, tone: 'field' },
+      { label: 'זיכויים', value: returned, tone: 'sky' },
+      { label: 'חיילים', value: soldiers.length, tone: 'brass' },
     ]);
-
     const header = addHeaderRow(ws, ['שעה', 'פעולה', 'שם החייל', 'פלוגה', 'צל"מ', 'מסד', 'כמות', 'בוצע ע"י']);
 
-    const byDay = new Map<string, MovementRow[]>();
-    for (const row of rows) {
-      // Israel-local day, not the UTC date `occurredAt` is stored in — the
-      // server runs in UTC, so anything after ~22:00 local would otherwise
-      // land under the wrong, earlier day.
-      const day = row.occurredAt.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-      const list = byDay.get(day) ?? [];
-      list.push(row);
-      byDay.set(day, list);
-    }
-    const days = [...byDay.keys()].sort((a, b) => (a < b ? 1 : -1));
-
     let index = 0;
-    for (const day of days) {
-      const [y, m, d] = day.split('-').map(Number);
-      const dayRows = byDay.get(day) ?? [];
-      const dayIssued = dayRows.filter((r) => r.action === 'ISSUE').length;
-      const dayLabel = new Date(y, m - 1, d).toLocaleDateString('he-IL', {
-        weekday: 'long',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      });
-      addBandRow(
-        ws,
-        COLS,
-        `${dayLabel}   ·   ${dayRows.length} תנועות (${dayIssued} ניפוק, ${dayRows.length - dayIssued} זיכוי)`,
-      );
-
-      for (const m of [...dayRows].sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : -1))) {
-        // Excel renders a Date cell's UTC wall-clock value as-is, with no
-        // timezone conversion of its own — written as text here (Israel
-        // local time) rather than a Date + numFmt, so it isn't silently
-        // shown 2–3 hours early.
-        const time = m.occurredAt.toLocaleTimeString('he-IL', {
-          hour: '2-digit',
-          minute: '2-digit',
-          timeZone: 'Asia/Jerusalem',
-        });
+    // Israel-local day, not the UTC date `occurredAt` is stored in — the server runs in UTC, so anything after
+    // ~22:00 local would otherwise land under the wrong, earlier day.
+    const dayOf = (row: MovementRow): string => row.occurredAt.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    const writeDay = (day: string, rows: MovementRow[]): void => {
+      const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
+      const dayIssued = rows.filter((r) => r.action === 'ISSUE').length;
+      const label = new Date(y, m - 1, d).toLocaleDateString('he-IL', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+      done(addBandRow(ws, COLS, `${label}   ·   ${rows.length} תנועות (${dayIssued} ניפוק, ${rows.length - dayIssued} זיכוי)`));
+      for (const movement of rows) {
+        // Excel renders a Date cell's UTC wall-clock value as-is, with no timezone conversion of its own — written as
+        // text here (Israel local time) rather than a Date + numFmt, so it isn't silently shown 2–3 hours early.
+        const time = movement.occurredAt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
         const row = addBodyRow(
           ws,
           [
             time,
-            ACTION_HE[m.action] ?? m.action,
-            m.soldierName,
-            m.company ? companyNames.get(m.company) ?? m.company : '',
-            m.itemName,
-            m.serial ?? '',
-            m.quantity,
-            m.performedBy,
+            ACTION_HE[movement.action] ?? movement.action,
+            movement.soldierName,
+            movement.company ? companyNames.get(movement.company) ?? movement.company : '',
+            movement.itemName,
+            movement.serial ?? '',
+            movement.quantity,
+            movement.performedBy,
           ],
           index++,
           [1, 2, 4, 6, 7],
         );
-        pill(row.getCell(2), m.action === 'ISSUE' ? 'field' : 'sky');
-        if (m.serial) mono(row.getCell(6));
+        pill(row.getCell(2), movement.action === 'ISSUE' ? 'field' : 'sky');
+        if (movement.serial) mono(row.getCell(6));
         row.getCell(3).font = { name: 'Arial', size: 10.5, bold: true };
+        done(row);
       }
-    }
+    };
 
-    addTotalsRow(
-      ws,
-      ['סה"כ', `${rows.length}`, '', '', '', '', rows.reduce((s, r) => s + r.quantity, 0), ''],
-      [2, 7],
-    );
-    finalizeSheet(ws, header, COLS, 'דוח תנועות');
+    let day: string | null = null;
+    let buffered: MovementRow[] = [];
+    for await (const movement of this.rowsForExport(query)) {
+      const next = dayOf(movement);
+      if (day !== null && next !== day) {
+        writeDay(day, buffered);
+        buffered = [];
+      }
+      day = next;
+      buffered.push(movement);
+    }
+    if (day !== null) writeDay(day, buffered);
+
+    addTotalsRow(ws, ['סה"כ', `${total}`, '', '', '', '', quantity._sum.quantity ?? 0, ''], [2, 7]);
+    finalizeSheet(ws, header, COLS, 'דוח תנועות', { streamed });
   }
 
   private toRow(m: {

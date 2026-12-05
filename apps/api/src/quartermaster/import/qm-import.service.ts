@@ -5,6 +5,7 @@ import type { AuthUser } from '../../auth/auth.types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QmFormsService } from '../qm-forms.service';
 import { syncStockQty } from '../sync-stock-qty';
+import { assertXlsxSize } from './assert-xlsx-size';
 import { normalizeName } from './normalize';
 import { parseWorkbook } from './parse-workbook';
 import { planImport, type ImportPlan, type ImportState, type PlanOptions } from './plan-import';
@@ -150,6 +151,7 @@ export class QmImportService {
     if (file.length < 4 || file[0] !== ZIP_MAGIC[0] || file[1] !== ZIP_MAGIC[1]) {
       throw new BadRequestException('הקובץ אינו קובץ אקסל (xlsx)');
     }
+    await assertXlsxSize(file);
     const wb = new ExcelJS.Workbook();
     try {
       await wb.xlsx.load(Uint8Array.from(file).buffer);

@@ -75,6 +75,9 @@ function dateTimeLabel(d: Date): string {
  * exist elsewhere (מסכם, דוח תנועות) come from their own services so the
  * standalone file and the workbook can never disagree.
  */
+/** How far back the full workbook lists movements. */
+const MOVEMENT_DAYS = 90;
+
 @Injectable()
 export class ExcelExportService {
   constructor(
@@ -118,7 +121,9 @@ export class ExcelExportService {
       await this.addCompanies(wb);
       await this.addSoldiers(wb);
     }
-    await this.movements.addMovementsSheet(wb, {});
+    // Only the recent movements: the log grows forever and this workbook is built whole in memory (it also runs as the
+    // daily snapshot and before every armory import). The full history is in the movements report and the database backup.
+    await this.movements.addMovementsSheet(wb, { from: new Date(Date.now() - MOVEMENT_DAYS * 86_400_000) });
 
     await this.fillOverview(overview, day, held, on);
     return wb;
@@ -174,7 +179,7 @@ export class ExcelExportService {
             [SHEET.soldiers, 'ההקצאה לכל חייל מול מה שנופק לו'],
           ] as [string, string][])
         : []),
-      [SHEET.movements, 'כל הניפוקים והזיכויים, לפי יום'],
+      [SHEET.movements, `הניפוקים והזיכויים של ${MOVEMENT_DAYS} הימים האחרונים, לפי יום`],
     ];
     contents.forEach(([name, what], i) => {
       const row = addBodyRow(ws, [name, what, '', ''], i);
