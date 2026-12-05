@@ -457,8 +457,20 @@ export type ArmoryImportPlan = {
   returnShare: { units: number; ofUnits: number };
   needsPhrase: boolean;
   hasReceiptColumn: boolean;
+  /** Problems the file leaves for דרוש טיפול: how many it has, how many are new, how many it no longer has. */
+  review: { total: number; added: number; closed: number };
 };
-export type ArmoryImportResult = { soldiersCreated: number; added: number; returned: number; receipts: number; flagged: number };
+/** דרוש טיפול: what an import left for a person to decide. */
+export type AttentionPerson = { id: string | null; name: string; company: string | null };
+export type AttentionList = {
+  counts: { missingSerial: number; needsItem: number; serialConflict: number; missingPersonalNumber: number; total: number };
+  missingSerial: { signatureId: string; soldier: AttentionPerson; item: { id: string; name: string }; receiptNo: string | null; signedAt: string }[];
+  needsItem: { issueId: string; soldier: AttentionPerson; serial: string | null; receiptNo: string | null; detail: string; rowNumber: number }[];
+  serialConflicts: { itemId: string; itemName: string; serial: string; claimants: { issueId: string; soldier: AttentionPerson; rowNumber: number }[] }[];
+  missingPersonalNumber: { soldier: AttentionPerson & { id: string }; itemCount: number }[];
+};
+
+export type ArmoryImportResult = { soldiersCreated: number; added: number; returned: number; receipts: number; flagged: number; review: number };
 
 export type QmImportResult = { itemsCreated: number; itemsReordered: number; companiesCreated: number; soldiersCreated: number; standInsCreated: number; forms: number; rasapsSet: number; units: number };
 

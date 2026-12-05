@@ -31,6 +31,7 @@ const PLAN: ArmoryImportPlan = {
   returnShare: { units: 1, ofUnits: 10 },
   needsPhrase: false,
   hasReceiptColumn: true,
+  review: { total: 0, added: 0, closed: 0 },
 };
 const BIG: ArmoryImportPlan = { ...PLAN, needsPhrase: true, returnShare: { units: 40, ofUnits: 50 } };
 const NOTHING: ArmoryImportPlan = { ...PLAN, changes: [], totals: { ...PLAN.totals, adds: 0, returns: 0, soldiersChanged: 0 } };
@@ -45,7 +46,7 @@ function show(plan: ArmoryImportPlan): void {
     '/api/companies': { status: 200, body: [{ id: 'c1', code: 'A', name: 'פלוגה א', sortOrder: 1, isActive: true }] },
     'POST /api/armory-import': ({ search }) => {
       queries.push(search);
-      return { status: 201, body: { plan, fingerprint: 'fp123', result: { soldiersCreated: 0, added: 2, returned: 1, receipts: 0, flagged: 0 } } };
+      return { status: 201, body: { plan, fingerprint: 'fp123', result: { soldiersCreated: 0, added: 2, returned: 1, receipts: 0, flagged: 0, review: 0 } } };
     },
   });
   render(

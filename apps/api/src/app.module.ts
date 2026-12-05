@@ -27,6 +27,7 @@ import { CompaniesModule } from './companies/companies.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { IntakeModule } from './intake/intake.module';
 import { ArmoryImportModule } from './armory-import/armory-import.module';
+import { AttentionModule } from './attention/attention.module';
 import { MovementsModule } from './movements/movements.module';
 import { CountsModule } from './counts/counts.module';
 import { MesakemModule } from './mesakem/mesakem.module';
@@ -120,6 +121,7 @@ import { PlatformAdminGuard } from './auth/guards/platform-admin.guard';
     PermissionsModule,
     IntakeModule,
     ArmoryImportModule,
+    AttentionModule,
     MovementsModule,
     IfsunModule,
     CountsModule,

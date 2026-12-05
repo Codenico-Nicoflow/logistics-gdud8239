@@ -153,12 +153,18 @@ describe('armory import sync', () => {
     expect((await ownerQuery<{ q: number }>(`SELECT authorized_qty AS q FROM items WHERE battalion_id = '${B}' AND name = 'M-4'`))[0]?.q).toBe(3);
     // The other battalion is untouched, though it has a soldier with the same personal number.
     expect(await held(OTHER)).toEqual([]);
+    // The row with an item name the catalog lacks is left for דרוש טיפול, with the soldier and serial it came with.
+    const left = await ownerQuery<{ detail: string; serial: string }>(`SELECT detail, serial FROM import_issues WHERE battalion_id = '${B}' AND kind = 'פריט לא מזוהה' AND resolved_at IS NULL`);
+    expect(left).toHaveLength(1);
+    expect(left[0]?.serial).toBe('5');
   });
 
   it('does nothing when the same file is uploaded again', async () => {
     const file = await workbook(first);
     const res = await send('admin', file, 'createSoldiers=true').expect(201);
     expect(res.body.plan.totals).toMatchObject({ adds: 0, returns: 0, receipts: 0, soldiersChanged: 0 });
+    // The same row is still in the file, but it is already on the list: not raised twice.
+    expect(res.body.plan.review).toEqual({ total: 1, added: 0, closed: 0 });
   });
 
   it('syncs to a changed file: credits what vanished, moves a מסד, fixes a receipt, leaves the rest', async () => {

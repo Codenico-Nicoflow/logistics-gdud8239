@@ -53,8 +53,8 @@ describe('where the אפסנאות sits beside the armory', () => {
   });
 
   it('shows a user who has both worlds, and an admin, the נשקיה entry with all its tabs', () => {
-    expect(tabsOf('issue', viewer('logistics', true, true))).toEqual(['issue', 'documents', 'ifsun']);
-    expect(tabsOf('issue', viewer('admin', false, false))).toEqual(['issue', 'documents', 'ifsun', 'armoryImport']);
+    expect(tabsOf('issue', viewer('logistics', true, true))).toEqual(['issue', 'documents', 'ifsun', 'attention']);
+    expect(tabsOf('issue', viewer('admin', false, false))).toEqual(['issue', 'documents', 'ifsun', 'attention', 'armoryImport']);
   });
 
   it('shows a logistics user who has only the armory none of the אפסנאות tabs, and an unchanged ציוד', () => {

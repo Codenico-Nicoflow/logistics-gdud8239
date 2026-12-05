@@ -21,6 +21,7 @@ import type {
   QmFormSummary,
   QmGrid,
   ArmoryImportPlan,
+  AttentionList,
   ArmoryImportResult,
   QmImportPlan,
   QmImportResult,
@@ -138,6 +139,7 @@ export const api = createApi({
     'Kits',
     'Companies',
     'Qm',
+    'Attention',
   ],
   endpoints: (build) => ({
     // --- auth ---
@@ -202,7 +204,7 @@ export const api = createApi({
     }),
     updateSoldier: build.mutation<SoldierSummary, { id: string } & Partial<NewSoldier>>({
       query: ({ id, ...body }) => ({ url: `/soldiers/${id}`, method: 'PATCH', body }),
-      invalidatesTags: ['Soldiers'],
+      invalidatesTags: ['Soldiers', 'Attention'],
     }),
     createSoldier: build.mutation<SoldierSummary, NewSoldier>({
       query: (body) => ({ url: '/soldiers', method: 'POST', body }),
@@ -669,7 +671,28 @@ export const api = createApi({
         body: file,
         headers: { 'Content-Type': XLSX_TYPE },
       }),
-      invalidatesTags: ['Signatures', 'Soldiers', 'Items', 'Movements', 'Reports', 'Counts', 'Ifsun'],
+      invalidatesTags: ['Signatures', 'Soldiers', 'Items', 'Movements', 'Reports', 'Counts', 'Ifsun', 'Attention'],
+    }),
+    attention: build.query<AttentionList, void>({
+      query: () => '/attention',
+      providesTags: ['Attention'],
+    }),
+    // Each fix changes what is held, so the lists that show holdings refresh with it.
+    attentionSetSerial: build.mutation<{ ok: true }, { signatureId: string; serial: string }>({
+      query: (body) => ({ url: '/attention/serial', method: 'POST', body }),
+      invalidatesTags: ['Attention', 'Signatures', 'Items', 'Reports'],
+    }),
+    attentionAssign: build.mutation<{ ok: true }, { issueId: string; itemId: string; serial?: string }>({
+      query: ({ issueId, ...body }) => ({ url: `/attention/issues/${issueId}/assign`, method: 'POST', body }),
+      invalidatesTags: ['Attention', 'Signatures', 'Items', 'Reports', 'Movements'],
+    }),
+    attentionDismiss: build.mutation<{ ok: true }, { issueId: string; note?: string }>({
+      query: ({ issueId, ...body }) => ({ url: `/attention/issues/${issueId}/dismiss`, method: 'POST', body }),
+      invalidatesTags: ['Attention'],
+    }),
+    attentionResolveConflict: build.mutation<{ ok: true }, { itemId: string; serial: string; soldierId?: string }>({
+      query: (body) => ({ url: '/attention/conflicts/resolve', method: 'POST', body }),
+      invalidatesTags: ['Attention', 'Signatures', 'Items', 'Reports', 'Movements'],
     }),
     qmResetPreview: build.query<QmResetCounts, void>({
       query: () => '/quartermaster/reset',
@@ -1117,6 +1140,11 @@ export const {
   useCreateQmFormMutation,
   useQmFormsQuery,
   useQmGridQuery,
+  useAttentionQuery,
+  useAttentionSetSerialMutation,
+  useAttentionAssignMutation,
+  useAttentionDismissMutation,
+  useAttentionResolveConflictMutation,
   useArmoryImportPreviewMutation,
   useArmoryImportCommitMutation,
   useQmImportPreviewMutation,

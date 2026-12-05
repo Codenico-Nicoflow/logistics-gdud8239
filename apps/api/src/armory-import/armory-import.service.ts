@@ -9,7 +9,7 @@ import { SecurityEventsService, SecurityEventType } from '../security-events/sec
 import { SignaturesService } from '../signatures/signatures.service';
 import { SnapshotsService } from '../snapshots/snapshots.service';
 import { parseArmorySheet, type ParsedSheet } from './parse-sheet';
-import { planSync, type SyncOps, type SyncOptions, type SyncPlan, type SyncState } from './plan-sync';
+import { issueKey, planSync, type SyncOps, type SyncOptions, type SyncPlan, type SyncState } from './plan-sync';
 
 /** An .xlsx is a zip file: it starts with these two bytes. Anything else is refused before a parser sees it. */
 const ZIP_MAGIC = [0x50, 0x4b];
@@ -22,7 +22,7 @@ const SYNC_NOTE = 'סנכרון מאקסל';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
-export type SyncResult = { soldiersCreated: number; added: number; returned: number; receipts: number; flagged: number };
+export type SyncResult = { soldiersCreated: number; added: number; returned: number; receipts: number; flagged: number; review: number };
 export type SyncPreview = { plan: SyncPlan; fingerprint: string };
 
 function fingerprintOf(ops: SyncOps): string {
@@ -125,7 +125,7 @@ export class ArmoryImportService {
   }
 
   private async stateOf(db: Db): Promise<SyncState> {
-    const [companies, items, soldiers, instances, open, stored, lastLog, imported] = await Promise.all([
+    const [companies, items, soldiers, instances, open, stored, lastLog, imported, issueRows] = await Promise.all([
       db.company.findMany({ select: { code: true, name: true } }),
       db.item.findMany({ select: { id: true, name: true, aliases: true, isSerialized: true } }),
       db.soldier.findMany({ select: { id: true, firstName: true, lastName: true, personalNumber: true, company: true, isActive: true } }),
@@ -141,7 +141,12 @@ export class ArmoryImportService {
         distinct: ['itemId'],
         select: { itemId: true },
       }),
+      db.importIssue.findMany({
+        where: { kind: { in: ['UNKNOWN_ITEM', 'DUPLICATE_SERIAL'] } },
+        select: { id: true, kind: true, soldierId: true, itemId: true, serial: true, rawRow: true, resolvedAt: true },
+      }),
     ]);
+    const keyOfIssue = (i: (typeof issueRows)[number]): string => issueKey({ kind: i.kind, soldier: i.soldierId ?? '', itemId: i.itemId, serial: i.serial, raw: i.rawRow });
     const storedBy = new Map(stored.map((r) => [r.signatureId, r._sum.quantity ?? 0]));
     return {
       companies,
@@ -161,6 +166,8 @@ export class ArmoryImportService {
       })),
       lastImportAt: lastLog?.occurredAt ?? null,
       importedItemIds: imported.flatMap((m) => (m.itemId ? [m.itemId] : [])),
+      openIssues: issueRows.filter((i) => !i.resolvedAt).map((i) => ({ id: i.id, key: keyOfIssue(i) })),
+      resolvedIssueKeys: issueRows.filter((i) => i.resolvedAt).map(keyOfIssue),
     };
   }
 
@@ -240,6 +247,13 @@ export class ArmoryImportService {
         issues.push({ kind: 'MISSING_SERIAL', rowNumber: a.rowNumber, rawRow: a.raw, detail: `פריט "${item.name}" דורש מסד, והשדה ריק באקסל`, signatureId: signature.id, soldierId, itemId: a.itemId });
       }
     }
+    for (const i of ops.issues) {
+      const soldierId = 'id' in i.soldier ? i.soldier.id : created.get(i.soldier.key);
+      issues.push({ kind: i.kind, rowNumber: i.rowNumber, rawRow: i.raw, detail: i.detail, soldierId: soldierId ?? null, itemId: i.itemId, serial: i.serial, receiptNo: i.receiptNo });
+    }
+    if (ops.closeIssues.length > 0) {
+      await tx.importIssue.updateMany({ where: { id: { in: ops.closeIssues }, resolvedAt: null }, data: { resolvedAt: new Date(), resolution: 'תוקן בקובץ שהועלה' } });
+    }
     if (issues.length > 0) await tx.importIssue.createMany({ data: issues });
     for (const itemId of touched) await syncAuthorizedQty(tx, itemId);
 
@@ -250,14 +264,15 @@ export class ArmoryImportService {
       added: plan.totals.adds,
       returned: plan.totals.returns,
       receipts: ops.receipts.length,
-      flagged: issues.length,
+      flagged: ops.adds.filter((a) => a.flagged).length,
+      review: ops.issues.length,
     };
     await tx.importLog.create({
       data: {
         totalRows: plan.totals.rows,
         signatures: ops.adds.length,
         soldiers: ops.newSoldiers.length,
-        flagged: issues.length,
+        flagged: ops.adds.filter((a) => a.flagged).length,
         issues: issues.length,
         performedByUserId: actor.id,
         performedByNameSnapshot: actor.displayName,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SheetRow } from './parse-sheet';
-import { planSync, type OpenSignature, type SyncState } from './plan-sync';
+import { issueKey, planSync, type OpenSignature, type SyncState } from './plan-sync';
 
 const META = { sheetName: 'צלמ', hasReceiptColumn: true };
 const OLD = new Date('2026-01-01T00:00:00Z');
@@ -23,6 +23,8 @@ function state(o: Partial<SyncState> = {}): SyncState {
     open: [],
     lastImportAt: null,
     importedItemIds: [],
+    openIssues: [],
+    resolvedIssueKeys: [],
     ...o,
   };
 }
@@ -47,7 +49,7 @@ describe('planSync', () => {
   it('changes nothing when the same file is uploaded again', () => {
     const [s, i] = heldM4('111');
     const { ops, plan } = planSync([row(2, { serial: '111' })], state({ open: [s], instances: [i] }), { createSoldiers: false }, META);
-    expect(ops).toEqual({ newSoldiers: [], returns: [], adds: [], receipts: [] });
+    expect(ops).toEqual({ newSoldiers: [], returns: [], adds: [], receipts: [], issues: [], closeIssues: [] });
     expect(plan.totals.unchanged).toBe(1);
     expect(plan.changes).toEqual([]);
   });
@@ -272,5 +274,53 @@ describe('planSync', () => {
     const { plan } = planSync([row(2, { serial: '0' })], state({ open: held, instances }), { createSoldiers: false }, META);
     expect(plan.returnShare).toEqual({ units: 29, ofUnits: 30 });
     expect(plan.needsPhrase).toBe(true);
+  });
+});
+
+describe('what is left for דרוש טיפול', () => {
+  const blank = row(2, { itemName: '', serial: '4133' });
+  const keyOfBlank = (): string => issueKey({ kind: 'UNKNOWN_ITEM', soldier: 's1', itemId: null, serial: '4133', raw: ' | 4133 | דנה כהן | א' });
+
+  it('raises a row with no item type, for a soldier who is known, instead of dropping it', () => {
+    const { ops, plan } = planSync([blank], state(), { createSoldiers: false }, META);
+    expect(ops.issues).toHaveLength(1);
+    expect(ops.issues[0]).toMatchObject({ kind: 'UNKNOWN_ITEM', soldier: { id: 's1' }, serial: '4133', itemId: null });
+    expect(plan.review).toEqual({ total: 1, added: 1, closed: 0 });
+  });
+
+  it('raises an item name the catalog lacks, with the soldier and serial it came with', () => {
+    const { ops } = planSync([row(2, { itemName: 'לאופולד 40', serial: '9' })], state(), { createSoldiers: false }, META);
+    expect(ops.issues[0]).toMatchObject({ kind: 'UNKNOWN_ITEM', serial: '9' });
+    expect(ops.issues[0]?.detail).toContain('לאופולד 40');
+  });
+
+  it('creates the soldier a blank row names, so the row can be given an item later', () => {
+    const { ops } = planSync([row(2, { itemName: '', serial: '1', firstName: 'חדש', lastName: 'מאוד', personalNumber: '2002' })], state(), { createSoldiers: true }, META);
+    expect(ops.newSoldiers).toHaveLength(1);
+    expect(ops.issues[0]?.soldier).toEqual({ key: 'pn:2002' });
+  });
+
+  it('raises a conflicted serial once for every soldier it is listed for', () => {
+    const rows = [row(2, { serial: '1' }), row(3, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' })];
+    const st = state({ soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
+    const { ops } = planSync(rows, st, { createSoldiers: false }, META);
+    expect(ops.issues.filter((i) => i.kind === 'DUPLICATE_SERIAL').map((i) => ('id' in i.soldier ? i.soldier.id : i.soldier.key)).sort()).toEqual(['s1', 's2']);
+  });
+
+  it('does not raise again what is already open, and closes what a corrected file no longer has', () => {
+    const open = planSync([blank], state({ openIssues: [{ id: 'i1', key: keyOfBlank() }] }), { createSoldiers: false }, META);
+    expect(open.ops.issues).toEqual([]);
+    expect(open.ops.closeIssues).toEqual([]);
+    expect(open.plan.review).toEqual({ total: 1, added: 0, closed: 0 });
+
+    const fixed = planSync([row(2, { serial: '111' })], state({ openIssues: [{ id: 'i1', key: keyOfBlank() }] }), { createSoldiers: false }, META);
+    expect(fixed.ops.closeIssues).toEqual(['i1']);
+    expect(fixed.plan.review.closed).toBe(1);
+  });
+
+  it('never raises again what a person already settled', () => {
+    const { ops, plan } = planSync([blank], state({ resolvedIssueKeys: [keyOfBlank()] }), { createSoldiers: false }, META);
+    expect(ops.issues).toEqual([]);
+    expect(plan.review.total).toBe(0);
   });
 });

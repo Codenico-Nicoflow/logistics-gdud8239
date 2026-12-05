@@ -230,7 +230,9 @@ function PlanView({ plan }: { plan: ArmoryImportPlan }) {
         {totals.soldiersNew > 0 && <Figure label={t.figures.soldiersNew} value={totals.soldiersNew} />}
         {totals.skippedRows > 0 && <Figure label={t.figures.skipped} value={totals.skippedRows} tone="brass" />}
         {totals.flagged > 0 && <Figure label={t.figures.flagged} value={totals.flagged} tone="brass" />}
+        {plan.review.total > 0 && <Figure label={t.figures.review} value={plan.review.total} tone="brass" />}
       </div>
+      {plan.review.total > 0 && <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{t.reviewNote(plan.review.total)}</p>}
 
       <Panel title={t.problemsTitle}>
         {plan.problems.length === 0 ? (
@@ -334,6 +336,11 @@ function Done({ result, onAgain }: { result: ArmoryImportResult; onAgain: () => 
           {result.flagged > 0 && <Figure label={t.figures.flagged} value={result.flagged} tone="brass" />}
         </div>
         <div className="flex flex-wrap gap-2">
+          {result.review > 0 && (
+            <Link to={addressOf('attention')} className="inline-flex min-h-11 items-center rounded-ctl bg-brass px-4 text-body font-semibold text-white transition-colors hover:opacity-90">
+              {t.toAttention} ({result.review})
+            </Link>
+          )}
           <Link to={addressOf('documents')} className="inline-flex min-h-11 items-center rounded-ctl bg-field px-4 text-body font-semibold text-white transition-colors hover:bg-field-bright">
             {t.toSignatures}
           </Link>
