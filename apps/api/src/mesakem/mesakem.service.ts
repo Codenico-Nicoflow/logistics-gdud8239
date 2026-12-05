@@ -1,3 +1,4 @@
+import { repairSerialsByItem, whereabouts } from '../allocations/compute-on-hand';
 import { ITEM_ORDER } from '../common/item-order';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { BattalionService } from '../battalion/battalion.service';
@@ -35,9 +36,14 @@ export type MesakemRow = {
   issued: number;
   /** Units stored (אפסון): signed to a soldier but on the shelf, so counted in בנשקייה, not in מנופק. */
   stored: number;
+  /** Everything the item numbers, wherever it is. */
   authorizedQty: number;
+  /** What מסכם calls מצבה: the total less what is away in ימ״ח or out for repair. */
+  onHandQty: number;
+  yamahQty: number;
+  repairQty: number;
   nashkiyaQty: number | null;
-  /** מצבה − (מנופק + בנשקייה); `null` until בנשקייה is filled in for the day. */
+  /** מצבה (on hand) − (מנופק + בנשקייה); `null` until בנשקייה is filled in for the day. */
   gap: number | null;
 };
 
@@ -90,7 +96,7 @@ export class MesakemService {
   }> {
     const date = this.parseDate(sessionDate);
 
-    const [items, issuedRows, lines, exportRow, signedCounts, storedByItem] = await Promise.all([
+    const [items, issuedRows, lines, exportRow, signedCounts, storedByItem, repairSerials] = await Promise.all([
       this.prisma.item.findMany({ where: { isActive: true, inSummary: true }, orderBy: ITEM_ORDER }),
       this.prisma.signature.groupBy({
         by: ['itemId'],
@@ -101,6 +107,7 @@ export class MesakemService {
       this.prisma.dailySummaryExport.findFirst({ where: { sessionDate: date } }),
       this.signedCountsFor(date),
       storedQtyByItem(this.prisma),
+      repairSerialsByItem(this.prisma),
     ]);
 
     const issuedByItem = new Map(issuedRows.map((r) => [r.itemId, r._sum.quantity ?? 0]));
@@ -111,6 +118,7 @@ export class MesakemService {
       const issued = (issuedByItem.get(item.id) ?? 0) - stored;
       const line = lineByItem.get(item.id);
       const nashkiyaQty = line?.nashkiyaQty ?? null;
+      const away = whereabouts(item, repairSerials);
       return {
         itemId: item.id,
         itemName: item.name,
@@ -118,8 +126,9 @@ export class MesakemService {
         issued,
         stored,
         authorizedQty: item.authorizedQty,
+        ...away,
         nashkiyaQty,
-        gap: nashkiyaQty === null ? null : item.authorizedQty - (issued + nashkiyaQty),
+        gap: nashkiyaQty === null ? null : away.onHandQty - (issued + nashkiyaQty),
       };
     });
 
@@ -209,7 +218,7 @@ export class MesakemService {
     rows.forEach((r, i) => {
       const row = addBodyRow(
         ws,
-        [r.itemName, CATEGORY_HE[r.category as ItemCategory] ?? r.category, r.authorizedQty, r.issued, r.nashkiyaQty, r.gap],
+        [r.itemName, CATEGORY_HE[r.category as ItemCategory] ?? r.category, r.onHandQty, r.issued, r.nashkiyaQty, r.gap],
         i,
         [2, 3, 4, 5, 6],
       );
@@ -231,7 +240,7 @@ export class MesakemService {
       [
         'סה"כ',
         '',
-        rows.reduce((s, r) => s + r.authorizedQty, 0),
+        rows.reduce((s, r) => s + r.onHandQty, 0),
         rows.reduce((s, r) => s + r.issued, 0),
         filled.reduce((s, r) => s + (r.nashkiyaQty ?? 0), 0),
         withGap.length ? `${withGap.length} בפער` : 'הכל תקין',

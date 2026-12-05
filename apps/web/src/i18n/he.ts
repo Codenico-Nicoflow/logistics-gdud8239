@@ -619,7 +619,9 @@ export const he = {
     total: 'סה"כ',
     authorized: 'מצבה',
     gap: 'פער',
-    subtitle: 'מלא את בנשקייה בסוף כל יום. הפער מחושב מול מצבה ומנופק.',
+    subtitle: 'מלא את בנשקייה בסוף כל יום. מצבה כאן היא מה שאמור להיות אצלך: בלי ימ״ח ובלי מה שבתיקון. הפער מחושב מולה ומול מנופק.',
+    ofTotal: (total: number, yamah: number, repair: number) =>
+      [`מתוך ${total}`, yamah > 0 ? `ימ״ח ${yamah}` : '', repair > 0 ? `תיקון ${repair}` : ''].filter(Boolean).join(' · '),
     date: 'תאריך',
     save: 'שמור',
     saving: 'שומר…',

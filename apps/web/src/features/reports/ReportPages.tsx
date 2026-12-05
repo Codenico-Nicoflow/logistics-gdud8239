@@ -23,6 +23,12 @@ import { useSlack } from '../slack/useSlack';
 import { he } from '../../i18n/he';
 import { todayIso } from '../../lib/dates';
 
+/** Why מצבה here is less than the total: where the rest is. Nothing when everything is at the armory. */
+function AwayNote({ row }: { row: { authorizedQty: number; yamahQty: number; repairQty: number } }) {
+  if (row.yamahQty === 0 && row.repairQty === 0) return null;
+  return <div className="text-micro font-normal text-graphite">{he.summary.ofTotal(row.authorizedQty, row.yamahQty, row.repairQty)}</div>;
+}
+
 /**
  * `מסכם` — the once-a-day armory headcount. Only בנשקייה is typed by hand;
  * everything else (מנופק, פער) is computed so it cannot drift from the
@@ -61,7 +67,7 @@ export function SummaryPage() {
     if (raw === undefined || raw === '') return null;
     const value = Number(raw);
     if (Number.isNaN(value)) return null;
-    return row.authorizedQty - (row.issued + value);
+    return row.onHandQty - (row.issued + value);
   }
 
   const gapCount = rows.filter((r) => {
@@ -200,7 +206,8 @@ export function SummaryPage() {
                   <div className="grid grid-cols-3 items-end gap-2 text-center">
                     <div className="rounded-ctl bg-card px-2 py-1.5">
                       <div className="text-micro text-graphite">{he.summary.authorized}</div>
-                      <div className="text-body font-bold">{row.authorizedQty}</div>
+                      <div className="text-body font-bold">{row.onHandQty}</div>
+                      <AwayNote row={row} />
                     </div>
                     <div className="rounded-ctl bg-card px-2 py-1.5">
                       <div className="text-micro text-graphite">{he.summary.issued}</div>
@@ -252,7 +259,10 @@ export function SummaryPage() {
                           {row.itemName}
                         </span>
                       </Td>
-                      <Td numeric>{row.authorizedQty}</Td>
+                      <Td numeric>
+                        {row.onHandQty}
+                        <AwayNote row={row} />
+                      </Td>
                       <Td numeric className="text-field-dark">
                         {row.issued}
                         {(row.stored ?? 0) > 0 && (
