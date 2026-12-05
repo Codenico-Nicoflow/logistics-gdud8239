@@ -1,0 +1,415 @@
+import { companyKey, normalizeName } from '../quartermaster/import/normalize';
+import type { SheetRow } from './parse-sheet';
+
+/** What the armory holds right now that the plan compares the file against. Plain data: the plan never reads the database. */
+export type OpenSignature = {
+  id: string;
+  soldierId: string;
+  itemId: string;
+  itemInstanceId: string | null;
+  serial: string | null;
+  quantity: number;
+  /** Units of this signature sitting in אפסון: they stay on the soldier's name. */
+  stored: number;
+  receiptNo: string | null;
+  signedAt: Date;
+};
+
+export type SyncState = {
+  companies: { code: string; name: string }[];
+  items: { id: string; name: string; aliases: string[]; isSerialized: boolean }[];
+  soldiers: { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; isActive: boolean }[];
+  instances: { id: string; itemId: string; serial: string; status: string }[];
+  open: OpenSignature[];
+  /** When the last import ran: a signature made in the app after it is the app's own work, not the file's. */
+  lastImportAt: Date | null;
+  /** Items a previous import handed out, so the file stays the truth for them even when they vanish from it. */
+  importedItemIds: string[];
+};
+
+export type SyncOptions = { createSoldiers: boolean };
+
+export type SoldierRef = { id: string } | { key: string };
+
+export type NewSoldierOp = { key: string; firstName: string; lastName: string; company: string; personalNumber: string | null; phone: string | null; receiptNo: string | null };
+export type ReturnOp = { signatureId: string; quantity: number };
+export type AddOp = {
+  soldier: SoldierRef;
+  itemId: string;
+  serial: string | null;
+  newInstance: boolean;
+  quantity: number;
+  receiptNo: string | null;
+  notes: string | null;
+  rowNumber: number;
+  /** A מסד item with no מסד in the file: imported and flagged for "דרוש טיפול" rather than refused. */
+  flagged: boolean;
+  raw: string;
+};
+export type ReceiptOp = { signatureId: string; receiptNo: string };
+
+/** Everything the commit will write. The fingerprint of this is what ties a commit to the preview a person saw. */
+export type SyncOps = { newSoldiers: NewSoldierOp[]; returns: ReturnOp[]; adds: AddOp[]; receipts: ReceiptOp[] };
+
+export type ChangeLine = { item: string; serial: string | null; quantity: number; note?: string };
+export type SoldierChange = {
+  name: string;
+  company: string;
+  status: 'new' | 'existing' | 'not-in-file';
+  adds: ChangeLine[];
+  returns: ChangeLine[];
+  receipts: number;
+};
+export type SyncProblem = { level: 'blocking' | 'warning'; text: string };
+
+export type SyncPlan = {
+  sheetName: string;
+  totals: {
+    rows: number;
+    skippedRows: number;
+    soldiersInFile: number;
+    soldiersNew: number;
+    soldiersChanged: number;
+    adds: number;
+    returns: number;
+    receipts: number;
+    unchanged: number;
+    flagged: number;
+  };
+  changes: SoldierChange[];
+  unknownItems: { name: string; rows: number }[];
+  unmatchedSoldiers: { name: string; company: string; rows: number }[];
+  problems: SyncProblem[];
+  /** Units the file would take back out of the armory, and how many the file's items hold now: the size of the risk. */
+  returnShare: { units: number; ofUnits: number };
+  /** A sync that takes back a large share of what is held must be confirmed by typing a word. */
+  needsPhrase: boolean;
+  /** Without a receipt column the file cannot update receipt numbers: said in the preview. */
+  hasReceiptColumn: boolean;
+};
+
+const PHRASE_MIN_UNITS = 20;
+const PHRASE_SHARE = 0.2;
+/** More than this share of the rows naming an item the catalog lacks means the wrong file, not a few typos. */
+const UNKNOWN_SHARE_BLOCK = 0.3;
+
+type Want = { rows: SheetRow[]; ref: SoldierRef; name: string; company: string; serials: Map<string, SheetRow>; plain: Map<string, SheetRow[]> };
+
+export function planSync(rows: SheetRow[], state: SyncState, options: SyncOptions, meta: { sheetName: string; hasReceiptColumn: boolean }): { plan: SyncPlan; ops: SyncOps } {
+  const problems: SyncProblem[] = [];
+  const warn = (text: string): void => void problems.push({ level: 'warning', text });
+
+  const itemByName = new Map<string, SyncState['items'][number]>();
+  for (const item of state.items) {
+    itemByName.set(normalizeName(item.name), item);
+    for (const alias of item.aliases) if (!itemByName.has(normalizeName(alias))) itemByName.set(normalizeName(alias), item);
+  }
+  const itemById = new Map(state.items.map((i) => [i.id, i]));
+
+  const companyByKey = new Map<string, string | null>();
+  for (const c of state.companies) {
+    const key = companyKey(c.name);
+    // Two companies reading the same cannot be told apart by the sheet: never guess.
+    companyByKey.set(key, companyByKey.has(key) ? null : c.code);
+  }
+
+  const byPn = new Map<string, SyncState['soldiers'][number]>();
+  const byName = new Map<string, SyncState['soldiers'][number][]>();
+  for (const s of state.soldiers) {
+    if (s.personalNumber) byPn.set(s.personalNumber.replace(/\D/g, ''), s);
+    const k = `${normalizeName(s.firstName)}|${normalizeName(s.lastName)}|${s.company}`;
+    byName.set(k, [...(byName.get(k) ?? []), s]);
+  }
+  const soldierById = new Map(state.soldiers.map((s) => [s.id, s]));
+
+  const unknown = new Map<string, number>();
+  const unmatched = new Map<string, { name: string; company: string; rows: number }>();
+  const wants = new Map<string, Want>();
+  const newSoldiers = new Map<string, NewSoldierOp>();
+  let skipped = 0;
+  const claimed = new Map<string, string>(); // itemId|serial -> soldier key
+  const inactiveWarned = new Set<string>();
+
+  for (const row of rows) {
+    const label = `שורה ${row.rowNumber}`;
+    if (!row.itemName) {
+      skipped += 1;
+      warn(`${label}: עמודת "סוג" ריקה, השורה דולגה`);
+      continue;
+    }
+    const item = itemByName.get(row.itemName);
+    if (!item) {
+      skipped += 1;
+      unknown.set(row.itemName, (unknown.get(row.itemName) ?? 0) + 1);
+      continue;
+    }
+    if (!row.firstName && !row.lastName && !row.personalNumber) {
+      skipped += 1;
+      warn(`${label}: אין שם חייל ל"${item.name}", השורה דולגה`);
+      continue;
+    }
+
+    const companyCode = row.company ? companyByKey.get(companyKey(row.company)) ?? null : null;
+    const name = `${row.firstName} ${row.lastName}`.trim();
+    let existing = row.personalNumber ? byPn.get(row.personalNumber) : undefined;
+    if (!existing && companyCode) {
+      const hits = byName.get(`${row.firstName}|${row.lastName}|${companyCode}`) ?? [];
+      if (hits.length === 1) existing = hits[0];
+    }
+
+    let ref: SoldierRef;
+    let key: string;
+    let company: string;
+    if (existing) {
+      ref = { id: existing.id };
+      key = `id:${existing.id}`;
+      company = existing.company;
+      if (!existing.isActive && !inactiveWarned.has(existing.id)) {
+        inactiveWarned.add(existing.id);
+        warn(`${name} אינו פעיל באפליקציה אך מופיע בקובץ. הציוד יירשם עליו כרגיל`);
+      }
+    } else if (options.createSoldiers && companyCode) {
+      key = row.personalNumber ? `pn:${row.personalNumber}` : `nm:${row.firstName}|${row.lastName}|${companyCode}`;
+      ref = { key };
+      company = companyCode;
+      if (!newSoldiers.has(key)) {
+        newSoldiers.set(key, { key, firstName: row.firstName || '(לא ידוע)', lastName: row.lastName || '(לא ידוע)', company: companyCode, personalNumber: row.personalNumber, phone: row.phone, receiptNo: row.receiptNo });
+      }
+    } else {
+      skipped += 1;
+      const k = `${name}|${row.company}`;
+      const hit = unmatched.get(k) ?? { name, company: row.company || '—', rows: 0 };
+      hit.rows += 1;
+      unmatched.set(k, hit);
+      continue;
+    }
+
+    const want = wants.get(key) ?? { rows: [], ref, name, company, serials: new Map<string, SheetRow>(), plain: new Map<string, SheetRow[]>() };
+    wants.set(key, want);
+    want.rows.push(row);
+
+    if (row.serial) {
+      const sk = `${item.id}|${row.serial}`;
+      const owner = claimed.get(sk);
+      if (owner === key) {
+        skipped += 1;
+        warn(`${label}: שורה כפולה, ${name} עם ${item.name} מסד ${row.serial} מופיע פעמיים. נספר פעם אחת`);
+      } else if (owner) {
+        skipped += 1;
+        warn(`${label}: ${item.name} מסד ${row.serial} מופיע אצל ${wants.get(owner)?.name ?? 'חייל אחר'} וגם אצל ${name}. נשאר אצל הראשון`);
+      } else {
+        claimed.set(sk, key);
+        want.serials.set(sk, row);
+      }
+    } else {
+      want.plain.set(item.id, [...(want.plain.get(item.id) ?? []), row]);
+    }
+  }
+
+  // The file is the truth only for items it names (or named in an earlier import): the small gear added by hand is untouched.
+  const scope = new Set<string>(state.importedItemIds);
+  for (const w of wants.values()) {
+    for (const k of w.serials.keys()) scope.add(k.split('|')[0] ?? '');
+    for (const itemId of w.plain.keys()) scope.add(itemId);
+  }
+
+  const ops: SyncOps = { newSoldiers: [...newSoldiers.values()], returns: [], adds: [], receipts: [] };
+  const returnedIds = new Set<string>();
+  let unchanged = 0;
+  const appMade = (s: OpenSignature): boolean => state.lastImportAt !== null && s.signedAt > state.lastImportAt;
+
+  const openByHolder = new Map<string, OpenSignature[]>();
+  for (const s of state.open) {
+    if (!scope.has(s.itemId)) continue;
+    const k = `id:${s.soldierId}`;
+    openByHolder.set(k, [...(openByHolder.get(k) ?? []), s]);
+  }
+
+  const nameOfSoldier = (id: string): string => {
+    const s = soldierById.get(id);
+    return s ? `${s.firstName} ${s.lastName}`.trim() : id;
+  };
+  const keepNote = new Set<string>();
+  const keepWarn = (text: string): void => {
+    if (keepNote.has(text)) return;
+    keepNote.add(text);
+    warn(text);
+  };
+
+  // Pass 1: what each soldier holds against what the file says: take back the surplus, fix receipts, add serial-less units.
+  const holders = new Set<string>([...openByHolder.keys(), ...wants.keys()]);
+  for (const holderKey of holders) {
+    const want = wants.get(holderKey);
+    const sigs = openByHolder.get(holderKey) ?? [];
+    const soldierId = holderKey.slice(3);
+    const who = want?.name ?? nameOfSoldier(soldierId);
+
+    for (const sig of sigs.filter((s) => s.itemInstanceId !== null)) {
+      const itemName = itemById.get(sig.itemId)?.name ?? '';
+      const wanted = want?.serials.get(`${sig.itemId}|${sig.serial}`);
+      if (wanted) {
+        unchanged += 1;
+        if (wanted.receiptNo && wanted.receiptNo !== sig.receiptNo) ops.receipts.push({ signatureId: sig.id, receiptNo: wanted.receiptNo });
+        continue;
+      }
+      if (sig.stored > 0) keepWarn(`${who}: ${itemName} מסד ${sig.serial} מאופסן בנשקיה ואינו בקובץ, נשאר על שמו`);
+      else if (appMade(sig)) keepWarn(`${who}: ${itemName} מסד ${sig.serial} נחתם באפליקציה אחרי הייבוא האחרון ואינו בקובץ, נשאר על שמו`);
+      else {
+        ops.returns.push({ signatureId: sig.id, quantity: sig.quantity });
+        returnedIds.add(sig.id);
+      }
+    }
+
+    const plainItems = new Set<string>([...sigs.filter((s) => s.itemInstanceId === null).map((s) => s.itemId), ...(want ? [...want.plain.keys()] : [])]);
+    for (const itemId of plainItems) {
+      const item = itemById.get(itemId);
+      if (!item) continue;
+      const mine = sigs.filter((s) => s.itemInstanceId === null && s.itemId === itemId);
+      const have = mine.reduce((n, s) => n + s.quantity, 0);
+      const fileRows = want?.plain.get(itemId) ?? [];
+      const need = fileRows.length;
+
+      if (have > need) {
+        // Newest first, never the units in אפסון or what the app signed after the last import.
+        let surplus = have - need;
+        for (const sig of [...mine].sort((a, b) => b.signedAt.getTime() - a.signedAt.getTime())) {
+          if (surplus === 0) break;
+          const free = sig.quantity - sig.stored;
+          if (appMade(sig) || free <= 0) continue;
+          const take = Math.min(free, surplus);
+          ops.returns.push({ signatureId: sig.id, quantity: take });
+          if (take === sig.quantity) returnedIds.add(sig.id);
+          surplus -= take;
+        }
+        if (surplus > 0) keepWarn(`${who}: ${item.name} באפליקציה ${have}, בקובץ ${need}. ${surplus} יחידות לא הוחזרו כי הן מאופסנות או נחתמו אחרי הייבוא האחרון`);
+      }
+      unchanged += Math.min(have, need);
+
+      const receipt = fileRows.find((r) => r.receiptNo)?.receiptNo ?? null;
+      if (receipt) for (const sig of mine) if (!returnedIds.has(sig.id) && sig.receiptNo !== receipt) ops.receipts.push({ signatureId: sig.id, receiptNo: receipt });
+
+      if (need > have && want) {
+        const missing = need - have;
+        const first = fileRows[0];
+        if (!first) continue;
+        const base = { soldier: want.ref, itemId, serial: null, newInstance: false, receiptNo: receipt, notes: first.notes, rowNumber: first.rowNumber, raw: `${item.name} | | ${want.name} | ${first.company}` };
+        if (item.isSerialized) {
+          // A מסד item with no מסד: one flagged signature per unit, as the app refuses to create them but the file has them.
+          for (let i = 0; i < missing; i += 1) ops.adds.push({ ...base, quantity: 1, flagged: true });
+        } else {
+          ops.adds.push({ ...base, quantity: missing, flagged: false });
+        }
+      }
+    }
+  }
+
+  // Pass 2: serial units. After pass 1 so that a מסד moving from one soldier to another is first taken back, then given.
+  const holderOf = new Map<string, OpenSignature>();
+  for (const s of state.open) if (s.itemInstanceId) holderOf.set(s.itemInstanceId, s);
+  const instanceBy = new Map(state.instances.map((i) => [`${i.itemId}|${i.serial}`, i]));
+  for (const want of wants.values()) {
+    for (const [sk, row] of want.serials) {
+      const [itemId = '', serial = ''] = sk.split('|');
+      const item = itemById.get(itemId);
+      if (!item) continue;
+      const instance = instanceBy.get(sk);
+      const holder = instance ? holderOf.get(instance.id) : undefined;
+      const mine = holder && 'id' in want.ref && holder.soldierId === want.ref.id;
+      if (mine) continue;
+      if (instance && instance.status !== 'OK') {
+        warn(`שורה ${row.rowNumber}: ${item.name} מסד ${serial} מסומן "${instance.status}" ולכן לא נרשם על ${want.name}`);
+        continue;
+      }
+      if (holder && !returnedIds.has(holder.id)) {
+        warn(`שורה ${row.rowNumber}: ${item.name} מסד ${serial} חתום על ${nameOfSoldier(holder.soldierId)} ולא ניתן להעביר אותו ל-${want.name}`);
+        continue;
+      }
+      ops.adds.push({
+        soldier: want.ref,
+        itemId,
+        serial,
+        newInstance: !instance,
+        quantity: 1,
+        receiptNo: row.receiptNo,
+        notes: row.notes,
+        rowNumber: row.rowNumber,
+        flagged: false,
+        raw: `${item.name} | ${serial} | ${want.name} | ${row.company}`,
+      });
+    }
+  }
+
+  const unknownItems = [...unknown].map(([name, n]) => ({ name, rows: n })).sort((a, b) => b.rows - a.rows);
+  const unknownRows = unknownItems.reduce((n, u) => n + u.rows, 0);
+  if (rows.length > 0 && unknownRows / rows.length > UNKNOWN_SHARE_BLOCK) {
+    problems.push({ level: 'blocking', text: `${unknownRows} מתוך ${rows.length} שורות מציינות פריטים שאינם בקטלוג. כנראה לא הקובץ הנכון, או שחסרים שמות במיפוי שמות` });
+  }
+  if (rows.length > 0 && wants.size === 0) problems.push({ level: 'blocking', text: 'אף שורה בקובץ לא זוהתה, אין מה לייבא' });
+  if (unknownItems.length > 0) {
+    warn(`${unknownItems.length} סוגי פריטים אינם בקטלוג ולא ייובאו (${unknownRows} שורות). אפשר להוסיף אותם כשם חלופי במיפוי שמות ולהעלות שוב`);
+  }
+  if (!meta.hasReceiptColumn) warn('בקובץ אין עמודת "קבלה", מספרי הקבלה לא יתעדכנו');
+
+  // Per-soldier view for the preview.
+  const nameOfRef = (ref: SoldierRef): { name: string; company: string; status: SoldierChange['status'] } => {
+    if ('id' in ref) {
+      const s = soldierById.get(ref.id);
+      return { name: nameOfSoldier(ref.id), company: s?.company ?? '', status: wants.has(`id:${ref.id}`) ? 'existing' : 'not-in-file' };
+    }
+    const n = newSoldiers.get(ref.key);
+    return { name: n ? `${n.firstName} ${n.lastName}`.trim() : ref.key, company: n?.company ?? '', status: 'new' };
+  };
+  const changes = new Map<string, SoldierChange>();
+  const changeOf = (ref: SoldierRef): SoldierChange => {
+    const k = 'id' in ref ? `id:${ref.id}` : ref.key;
+    let c = changes.get(k);
+    if (!c) {
+      c = { ...nameOfRef(ref), adds: [], returns: [], receipts: 0 };
+      changes.set(k, c);
+    }
+    return c;
+  };
+  for (const a of ops.adds) {
+    changeOf(a.soldier).adds.push({ item: itemById.get(a.itemId)?.name ?? '', serial: a.serial, quantity: a.quantity, ...(a.flagged ? { note: 'ללא מסד בקובץ' } : {}) });
+  }
+  const sigById = new Map(state.open.map((s) => [s.id, s]));
+  for (const r of ops.returns) {
+    const sig = sigById.get(r.signatureId);
+    if (!sig) continue;
+    changeOf({ id: sig.soldierId }).returns.push({ item: itemById.get(sig.itemId)?.name ?? '', serial: sig.serial, quantity: r.quantity });
+  }
+  for (const r of ops.receipts) {
+    const sig = sigById.get(r.signatureId);
+    if (sig) changeOf({ id: sig.soldierId }).receipts += 1;
+  }
+
+  const returnUnits = ops.returns.reduce((n, r) => n + r.quantity, 0);
+  const scopeUnits = state.open.filter((s) => scope.has(s.itemId)).reduce((n, s) => n + s.quantity, 0);
+  const changeList = [...changes.values()].sort((a, b) => a.name.localeCompare(b.name, 'he'));
+
+  return {
+    ops,
+    plan: {
+      sheetName: meta.sheetName,
+      totals: {
+        rows: rows.length,
+        skippedRows: skipped,
+        soldiersInFile: wants.size,
+        soldiersNew: newSoldiers.size,
+        soldiersChanged: changeList.length,
+        adds: ops.adds.reduce((n, a) => n + a.quantity, 0),
+        returns: returnUnits,
+        receipts: ops.receipts.length,
+        unchanged,
+        flagged: ops.adds.filter((a) => a.flagged).length,
+      },
+      changes: changeList,
+      unknownItems,
+      unmatchedSoldiers: [...unmatched.values()],
+      problems,
+      returnShare: { units: returnUnits, ofUnits: scopeUnits },
+      needsPhrase: returnUnits >= PHRASE_MIN_UNITS && returnUnits > scopeUnits * PHRASE_SHARE,
+      hasReceiptColumn: meta.hasReceiptColumn,
+    },
+  };
+}

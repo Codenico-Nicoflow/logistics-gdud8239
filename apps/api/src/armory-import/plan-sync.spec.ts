@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import type { SheetRow } from './parse-sheet';
+import { planSync, type OpenSignature, type SyncState } from './plan-sync';
+
+const META = { sheetName: 'צלמ', hasReceiptColumn: true };
+const OLD = new Date('2026-01-01T00:00:00Z');
+const LAST_IMPORT = new Date('2026-06-01T00:00:00Z');
+
+function row(n: number, o: Partial<SheetRow>): SheetRow {
+  return { rowNumber: n, itemName: 'M-4', serial: null, firstName: 'דנה', lastName: 'כהן', company: 'א', phone: null, personalNumber: '1001', receiptNo: null, notes: null, ...o };
+}
+
+function state(o: Partial<SyncState> = {}): SyncState {
+  return {
+    companies: [{ code: 'A', name: 'א' }],
+    items: [
+      { id: 'm4', name: 'M-4', aliases: [], isSerialized: true },
+      { id: 'm5', name: 'M5', aliases: ['כוונת M5'], isSerialized: false },
+      { id: 'mag', name: 'מחסנית', aliases: [], isSerialized: false },
+    ],
+    soldiers: [{ id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1001', company: 'A', isActive: true }],
+    instances: [],
+    open: [],
+    lastImportAt: null,
+    importedItemIds: [],
+    ...o,
+  };
+}
+
+function sig(o: Partial<OpenSignature> & Pick<OpenSignature, 'id'>): OpenSignature {
+  return { soldierId: 's1', itemId: 'm4', itemInstanceId: null, serial: null, quantity: 1, stored: 0, receiptNo: null, signedAt: OLD, ...o };
+}
+
+const heldM4 = (serial: string, id = `sig-${serial}`, soldierId = 's1'): [OpenSignature, SyncState['instances'][number]] => [
+  sig({ id, soldierId, itemInstanceId: `i-${serial}`, serial }),
+  { id: `i-${serial}`, itemId: 'm4', serial, status: 'OK' },
+];
+
+describe('planSync', () => {
+  it('issues what the file lists and the soldier does not hold yet', () => {
+    const { ops, plan } = planSync([row(2, { serial: '111' })], state(), { createSoldiers: false }, META);
+    expect(ops.adds).toHaveLength(1);
+    expect(ops.adds[0]).toMatchObject({ itemId: 'm4', serial: '111', newInstance: true, quantity: 1 });
+    expect(plan.totals).toMatchObject({ adds: 1, returns: 0, soldiersChanged: 1 });
+  });
+
+  it('changes nothing when the same file is uploaded again', () => {
+    const [s, i] = heldM4('111');
+    const { ops, plan } = planSync([row(2, { serial: '111' })], state({ open: [s], instances: [i] }), { createSoldiers: false }, META);
+    expect(ops).toEqual({ newSoldiers: [], returns: [], adds: [], receipts: [] });
+    expect(plan.totals.unchanged).toBe(1);
+    expect(plan.changes).toEqual([]);
+  });
+
+  it('credits a מסד the new file no longer shows for that soldier', () => {
+    const [s1, i1] = heldM4('111');
+    const [s2, i2] = heldM4('222');
+    const { ops } = planSync([row(2, { serial: '111' })], state({ open: [s1, s2], instances: [i1, i2] }), { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([{ signatureId: 'sig-222', quantity: 1 }]);
+  });
+
+  it('credits the whole item when the soldier is no longer in the file at all', () => {
+    const [s, i] = heldM4('111');
+    const other = row(2, { serial: '999', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' });
+    const st = state({
+      open: [s],
+      instances: [i],
+      soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }],
+    });
+    const { ops, plan } = planSync([other], st, { createSoldiers: false }, META);
+    expect(ops.returns.map((r) => r.signatureId)).toEqual(['sig-111']);
+    expect(plan.changes.find((c) => c.name === 'דנה כהן')?.status).toBe('not-in-file');
+  });
+
+  it('moves a מסד from one soldier to another: credit, then issue', () => {
+    const [s, i] = heldM4('111');
+    const st = state({
+      open: [s],
+      instances: [i],
+      soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }],
+    });
+    const { ops } = planSync([row(2, { serial: '111', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' })], st, { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([{ signatureId: 'sig-111', quantity: 1 }]);
+    expect(ops.adds).toHaveLength(1);
+    expect(ops.adds[0]).toMatchObject({ soldier: { id: 's2' }, serial: '111', newInstance: false });
+  });
+
+  it('does not move a מסד whose holder is protected (stored or signed after the last import)', () => {
+    const [s, i] = heldM4('111');
+    const protectedSig = { ...s, signedAt: new Date('2026-07-01T00:00:00Z') };
+    const st = state({
+      open: [protectedSig],
+      instances: [i],
+      lastImportAt: LAST_IMPORT,
+      soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }],
+    });
+    const { ops, plan } = planSync([row(2, { serial: '111', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' })], st, { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([]);
+    expect(ops.adds).toEqual([]);
+    expect(plan.problems.some((p) => p.text.includes('ולא ניתן להעביר'))).toBe(true);
+  });
+
+  it('brings a bulk item down to the count in the file (M5: 1 in the file, 2 held)', () => {
+    const held = sig({ id: 'b1', itemId: 'm5', quantity: 2 });
+    const { ops } = planSync([row(2, { itemName: 'M5' })], state({ open: [held] }), { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([{ signatureId: 'b1', quantity: 1 }]);
+  });
+
+  it('raises a bulk item to the count in the file', () => {
+    const held = sig({ id: 'b1', itemId: 'm5', quantity: 1 });
+    const { ops } = planSync([row(2, { itemName: 'M5' }), row(3, { itemName: 'כוונת M5' })], state({ open: [held] }), { createSoldiers: false }, META);
+    expect(ops.adds).toHaveLength(1);
+    expect(ops.adds[0]).toMatchObject({ itemId: 'm5', quantity: 1, serial: null, flagged: false });
+  });
+
+  it('takes M5 away entirely when the file lists it for others but not for this soldier', () => {
+    const held = sig({ id: 'b1', itemId: 'm5', quantity: 1 });
+    const st = state({
+      open: [held],
+      soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }],
+    });
+    const { ops } = planSync([row(2, { itemName: 'M5', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' })], st, { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([{ signatureId: 'b1', quantity: 1 }]);
+    expect(ops.adds).toHaveLength(1);
+  });
+
+  it('imports a מסד item with no מסד as a flagged unit', () => {
+    const { ops, plan } = planSync([row(2, { serial: null })], state(), { createSoldiers: false }, META);
+    expect(ops.adds[0]).toMatchObject({ itemId: 'm4', serial: null, flagged: true, quantity: 1 });
+    expect(plan.totals.flagged).toBe(1);
+  });
+
+  it('replaces a flagged no-מסד signature once the file gives the מסד', () => {
+    const flagged = sig({ id: 'f1' });
+    const { ops } = planSync([row(2, { serial: '555' })], state({ open: [flagged] }), { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([{ signatureId: 'f1', quantity: 1 }]);
+    expect(ops.adds[0]).toMatchObject({ serial: '555' });
+  });
+
+  it('never touches an item the file does not name (small gear added by hand)', () => {
+    const mags = sig({ id: 'mag1', itemId: 'mag', quantity: 6 });
+    const [s, i] = heldM4('111');
+    const { ops } = planSync([row(2, { serial: '111' })], state({ open: [s, mags], instances: [i] }), { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([]);
+  });
+
+  it('keeps the file the truth for an item an earlier import handed out, even if it vanished from the file', () => {
+    const [s, i] = heldM4('111');
+    const mag = sig({ id: 'mag1', itemId: 'mag', quantity: 2 });
+    const { ops } = planSync([row(2, { serial: '111' })], state({ open: [s, mag], instances: [i], importedItemIds: ['mag'] }), { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([{ signatureId: 'mag1', quantity: 2 }]);
+  });
+
+  it('leaves alone what the app signed after the last import, and what sits in אפסון', () => {
+    const [s, i] = heldM4('222');
+    const appMade = { ...s, signedAt: new Date('2026-07-01T00:00:00Z') };
+    const [s3, i3] = heldM4('333');
+    const stored = { ...s3, stored: 1 };
+    const { ops, plan } = planSync([row(2, { serial: '111' })], state({ open: [appMade, stored], instances: [i, i3], lastImportAt: LAST_IMPORT }), { createSoldiers: false }, META);
+    expect(ops.returns).toEqual([]);
+    expect(plan.problems.filter((p) => p.level === 'warning').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('does not hand a מסד marked broken to anyone', () => {
+    const inst = { id: 'i-9', itemId: 'm4', serial: '9', status: 'IN_REPAIR' };
+    const { ops, plan } = planSync([row(2, { serial: '9' })], state({ instances: [inst] }), { createSoldiers: false }, META);
+    expect(ops.adds).toEqual([]);
+    expect(plan.problems[0]?.text).toContain('IN_REPAIR');
+  });
+
+  it('updates the receipt number when the file has a different one', () => {
+    const [s, i] = heldM4('111');
+    const held = { ...s, receiptNo: '5' };
+    const { ops, plan } = planSync([row(2, { serial: '111', receiptNo: '70' })], state({ open: [held], instances: [i] }), { createSoldiers: false }, META);
+    expect(ops.receipts).toEqual([{ signatureId: 'sig-111', receiptNo: '70' }]);
+    expect(plan.totals.receipts).toBe(1);
+  });
+
+  it('puts the file receipt on new signatures', () => {
+    const { ops } = planSync([row(2, { serial: '111', receiptNo: '70' })], state(), { createSoldiers: false }, META);
+    expect(ops.adds[0]?.receiptNo).toBe('70');
+  });
+
+  it('creates a soldier the app lacks only when asked, and reports it otherwise', () => {
+    const fresh = row(2, { serial: '7', firstName: 'חדש', lastName: 'מאוד', personalNumber: '2002' });
+    const off = planSync([fresh], state(), { createSoldiers: false }, META);
+    expect(off.ops.newSoldiers).toEqual([]);
+    expect(off.plan.unmatchedSoldiers).toHaveLength(1);
+    const on = planSync([fresh], state(), { createSoldiers: true }, META);
+    expect(on.ops.newSoldiers).toHaveLength(1);
+    expect(on.ops.adds[0]?.soldier).toEqual({ key: 'pn:2002' });
+    expect(on.plan.changes[0]?.status).toBe('new');
+  });
+
+  it('gives a new soldier his serial-less units too', () => {
+    const fresh = row(2, { itemName: 'M5', firstName: 'חדש', lastName: 'מאוד', personalNumber: '2002' });
+    const { ops } = planSync([fresh], state(), { createSoldiers: true }, META);
+    expect(ops.adds).toHaveLength(1);
+    expect(ops.adds[0]).toMatchObject({ itemId: 'm5', soldier: { key: 'pn:2002' } });
+  });
+
+  it('matches a soldier without a personal number by name inside the company', () => {
+    const noPn = state({ soldiers: [{ id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: null, company: 'A', isActive: true }] });
+    const { ops } = planSync([row(2, { serial: '1', personalNumber: null })], noPn, { createSoldiers: false }, META);
+    expect(ops.adds[0]?.soldier).toEqual({ id: 's1' });
+  });
+
+  it('reports unknown item names and skips those rows', () => {
+    const { plan, ops } = planSync([row(2, { serial: '1' }), row(3, { itemName: 'לאופולד 40', serial: '2' })], state(), { createSoldiers: false }, META);
+    expect(plan.unknownItems).toEqual([{ name: 'לאופולד 40', rows: 1 }]);
+    expect(ops.adds).toHaveLength(1);
+  });
+
+  it('blocks a file that is mostly unknown items (wrong file)', () => {
+    const rows = [1, 2, 3].map((n) => row(n, { itemName: `לא קיים ${n}`, serial: String(n) }));
+    const { plan } = planSync([...rows, row(9, { serial: '1' })], state(), { createSoldiers: false }, META);
+    expect(plan.problems.some((p) => p.level === 'blocking')).toBe(true);
+  });
+
+  it('counts a serial listed twice for one soldier once, and keeps a serial listed for two soldiers with the first', () => {
+    const rows = [
+      row(2, { serial: '1' }),
+      row(3, { serial: '1' }),
+      row(4, { serial: '1', firstName: 'רון', lastName: 'לוי', personalNumber: '1002' }),
+    ];
+    const st = state({ soldiers: [...state().soldiers, { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '1002', company: 'A', isActive: true }] });
+    const { ops } = planSync(rows, st, { createSoldiers: false }, META);
+    expect(ops.adds).toHaveLength(1);
+    expect(ops.adds[0]?.soldier).toEqual({ id: 's1' });
+  });
+
+  it('asks for a typed confirmation when a large share of what is held would be credited', () => {
+    const held: OpenSignature[] = [];
+    const instances: SyncState['instances'] = [];
+    for (let n = 0; n < 30; n += 1) {
+      const [s, i] = heldM4(String(n));
+      held.push(s);
+      instances.push(i);
+    }
+    const { plan } = planSync([row(2, { serial: '0' })], state({ open: held, instances }), { createSoldiers: false }, META);
+    expect(plan.returnShare).toEqual({ units: 29, ofUnits: 30 });
+    expect(plan.needsPhrase).toBe(true);
+  });
+});

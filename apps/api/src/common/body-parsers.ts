@@ -12,10 +12,9 @@ import { raw } from 'express';
 export function useBodyParsers(app: NestExpressApplication): void {
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('raw', { type: ['image/png', 'image/jpeg'], limit: '600kb' });
-  // The אפסנאות import posts the workbook itself. Its own parser on its own path, because Nest keeps one raw parser and
-  // the logo's small limit must not become the workbook's, nor the workbook's large one the logo's.
-  app.use(
-    '/api/quartermaster/import',
-    raw({ type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', limit: '8mb' }),
-  );
+  // The two Excel imports post the workbook itself. Each has its own parser on its own path, because Nest keeps one raw
+  // parser and the logo's small limit must not become the workbook's, nor the workbook's large one the logo's.
+  for (const path of ['/api/quartermaster/import', '/api/armory-import']) {
+    app.use(path, raw({ type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', limit: '8mb' }));
+  }
 }
