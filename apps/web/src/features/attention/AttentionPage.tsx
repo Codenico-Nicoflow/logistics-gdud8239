@@ -5,6 +5,9 @@ import {
   useAttentionQuery,
   useAttentionResolveConflictMutation,
   useAttentionSetSerialMutation,
+  useAttentionStockAlignMutation,
+  useAttentionStockCountMutation,
+  useAttentionStockSerialMutation,
   useItemsQuery,
   useUpdateSoldierMutation,
 } from '../../lib/api';
@@ -18,7 +21,7 @@ import { useCompanies } from '../companies/useCompanies';
 const t = he.attention;
 
 type Kind = keyof AttentionList['counts'] extends infer K ? Exclude<K, 'total'> : never;
-const KINDS: readonly Kind[] = ['missingSerial', 'needsItem', 'serialConflict', 'missingPersonalNumber'];
+const KINDS: readonly Kind[] = ['missingSerial', 'stockGap', 'needsItem', 'serialConflict', 'missingPersonalNumber'];
 
 /** One card of the list: who it is about, what is wrong, and the action that settles it right there. */
 function Card({ index, person, tag, children }: { index: number; person: AttentionPerson; tag: string; children: React.ReactNode }) {
@@ -75,6 +78,50 @@ function MissingSerialCard({ row, index }: { row: AttentionList['missingSerial']
         {row.receiptNo ? ` · ${t.receipt(row.receiptNo)}` : ''}
       </p>
       <InlineForm label={t.serialLabel} value={serial} onChange={setSerial} button={t.saveSerial} busy={isLoading} onSubmit={() => void submit()} error={error} />
+    </Card>
+  );
+}
+
+/** A serial item whose number and מסדים disagree: add the missing ones, count the ones already written down, or fix the number. */
+function StockGapCard({ row, index, isAdmin }: { row: AttentionList['stockGaps'][number]; index: number; isAdmin: boolean }) {
+  const toast = useToast();
+  const [serial, setSerial] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [add, adding] = useAttentionStockSerialMutation();
+  const [count, counting] = useAttentionStockCountMutation();
+  const [align, aligning] = useAttentionStockAlignMutation();
+  const missing = row.authorized - row.counted;
+  const busy = adding.isLoading || counting.isLoading || aligning.isLoading;
+
+  async function submit(): Promise<void> {
+    setError(null);
+    const res = await add({ itemId: row.itemId, serial: serial.trim() });
+    if ('error' in res) return void setError(apiErrorMessage(res.error) ?? t.failed);
+    setSerial('');
+    toast.success({ title: t.fixed });
+  }
+  async function run(action: typeof count | typeof align): Promise<void> {
+    const res = await action({ itemId: row.itemId });
+    if ('error' in res) toast.error({ title: t.failed, detail: apiErrorMessage(res.error) ?? undefined });
+    else toast.success({ title: t.fixed });
+  }
+
+  return (
+    <Card index={index} person={{ id: null, name: row.itemName, company: null }} tag={missing > 0 ? t.stockMissing(missing) : t.stockSurplus(-missing)}>
+      <p className="text-meta text-ink-soft">{t.stockLine(row.authorized, row.counted)}</p>
+      {missing > 0 && <InlineForm label={t.serialLabel} value={serial} onChange={setSerial} button={t.addStockSerial} busy={busy} onSubmit={() => void submit()} error={error} />}
+      <div className="flex flex-wrap gap-2">
+        {missing > 0 && row.uncounted > 0 && (
+          <Button onClick={() => void run(count)} disabled={busy}>
+            {t.countRegistered(Math.min(missing, row.uncounted))}
+          </Button>
+        )}
+        {isAdmin && (
+          <Button variant="quiet" onClick={() => void run(align)} disabled={busy}>
+            {t.alignStock(row.counted)}
+          </Button>
+        )}
+      </div>
     </Card>
   );
 }
@@ -159,7 +206,7 @@ function PersonalNumberCard({ row, index }: { row: AttentionList['missingPersona
  * kind (tap one to see only it), a search and a company narrow it further, and every card carries the action that settles
  * it in place. A settled card leaves the list; nothing here blocks the rest of the work.
  */
-export function AttentionPage() {
+export function AttentionPage({ isAdmin }: { isAdmin: boolean }) {
   const { data, isLoading } = useAttentionQuery();
   const items = useItemsQuery();
   const { options: companyOptions } = useCompanies();
@@ -176,6 +223,7 @@ export function AttentionPage() {
       (!company || person.company === company) && (!needle || [person.name, ...extra].some((v) => v && normalizeSearch(v).includes(needle)));
     return {
       missingSerial: data.missingSerial.filter((r) => hit(r.soldier, r.item.name)),
+      stockGap: data.stockGaps.filter((r) => hit({ id: null, name: r.itemName, company: null })),
       needsItem: data.needsItem.filter((r) => hit(r.soldier, r.serial, r.detail)),
       serialConflict: data.serialConflicts.filter((g) => g.claimants.some((c) => hit(c.soldier, g.itemName, g.serial))),
       missingPersonalNumber: data.missingPersonalNumber.filter((r) => hit(r.soldier)),
@@ -207,7 +255,7 @@ export function AttentionPage() {
         </Panel>
       ) : (
         <>
-          <div role="radiogroup" aria-label={t.title} className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div role="radiogroup" aria-label={t.title} className="grid grid-cols-2 gap-2 sm:grid-cols-6">
             {[{ id: '' as const, label: t.all, count: data.counts.total }, ...KINDS.map((k) => ({ id: k, label: t.kinds[k], count: data.counts[k] }))].map((o) => (
               <button
                 key={o.id || 'all'}
@@ -242,6 +290,7 @@ export function AttentionPage() {
                 <p className="px-4 pt-3 text-meta text-ink-soft">{t.kindHelp[k]}</p>
                 <ul className="divide-y divide-rule">
                   {k === 'missingSerial' && filtered.missingSerial.map((r, i) => <MissingSerialCard key={r.signatureId} row={r} index={i} />)}
+                  {k === 'stockGap' && filtered.stockGap.map((r, i) => <StockGapCard key={r.itemId} row={r} index={i} isAdmin={isAdmin} />)}
                   {k === 'needsItem' && filtered.needsItem.map((r, i) => <NeedsItemCard key={r.issueId} row={r} index={i} items={itemOptions} />)}
                   {k === 'serialConflict' && filtered.serialConflict.map((g, i) => <ConflictCard key={`${g.itemId}|${g.serial}`} group={g} index={i} />)}
                   {k === 'missingPersonalNumber' && filtered.missingPersonalNumber.map((r, i) => <PersonalNumberCard key={r.soldier.id} row={r} index={i} />)}

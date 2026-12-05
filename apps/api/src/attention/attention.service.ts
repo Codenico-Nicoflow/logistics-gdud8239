@@ -1,16 +1,19 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
+import { ITEM_ORDER } from '../common/item-order';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
-import type { AssignItemDto, DismissDto, ResolveConflictDto, SetSerialDto } from './dto/attention.dto';
+import type { AssignItemDto, DismissDto, ResolveConflictDto, SetSerialDto, StockItemDto, StockSerialDto } from './dto/attention.dto';
 
 const NOTE = 'טיפול בדרוש טיפול';
 
 export type PersonRef = { id: string | null; name: string; company: string | null };
 
 export type AttentionList = {
-  counts: { missingSerial: number; needsItem: number; serialConflict: number; missingPersonalNumber: number; total: number };
+  counts: { missingSerial: number; stockGap: number; needsItem: number; serialConflict: number; missingPersonalNumber: number; total: number };
+  /** Serial items whose מצבה is not the number of מסדים counted in it. `uncounted` are registered but not counted. */
+  stockGaps: { itemId: string; itemName: string; authorized: number; counted: number; uncounted: number }[];
   missingSerial: { signatureId: string; soldier: PersonRef; item: { id: string; name: string }; receiptNo: string | null; signedAt: string }[];
   needsItem: { issueId: string; soldier: PersonRef; serial: string | null; receiptNo: string | null; detail: string; rowNumber: number }[];
   serialConflicts: { itemId: string; itemName: string; serial: string; claimants: { issueId: string; soldier: PersonRef; rowNumber: number }[] }[];
@@ -67,7 +70,8 @@ export class AttentionService {
     }
 
     const out: AttentionList = {
-      counts: { missingSerial: 0, needsItem: 0, serialConflict: 0, missingPersonalNumber: 0, total: 0 },
+      counts: { missingSerial: 0, stockGap: 0, needsItem: 0, serialConflict: 0, missingPersonalNumber: 0, total: 0 },
+      stockGaps: await this.stockGaps(),
       missingSerial: signatures.map((s) => ({
         signatureId: s.id,
         soldier: { id: s.soldier.id, name: `${s.soldier.firstName} ${s.soldier.lastName}`, company: s.soldier.company },
@@ -83,12 +87,77 @@ export class AttentionService {
     };
     out.counts = {
       missingSerial: out.missingSerial.length,
+      stockGap: out.stockGaps.length,
       needsItem: out.needsItem.length,
       serialConflict: out.serialConflicts.length,
       missingPersonalNumber: out.missingPersonalNumber.length,
-      total: out.missingSerial.length + out.needsItem.length + out.serialConflicts.length + out.missingPersonalNumber.length,
+      total: out.missingSerial.length + out.stockGaps.length + out.needsItem.length + out.serialConflicts.length + out.missingPersonalNumber.length,
     };
     return out;
+  }
+
+  private async stockGaps(): Promise<AttentionList['stockGaps']> {
+    const [items, instances] = await Promise.all([
+      this.prisma.item.findMany({ where: { isActive: true, isSerialized: true }, select: { id: true, name: true, authorizedQty: true }, orderBy: ITEM_ORDER }),
+      this.prisma.itemInstance.groupBy({ by: ['itemId', 'inStock'], _count: { _all: true } }),
+    ]);
+    const of = (itemId: string, inStock: boolean): number => instances.find((i) => i.itemId === itemId && i.inStock === inStock)?._count._all ?? 0;
+    return items.flatMap((item) => {
+      const counted = of(item.id, true);
+      return counted === item.authorizedQty ? [] : [{ itemId: item.id, itemName: item.name, authorized: item.authorizedQty, counted, uncounted: of(item.id, false) }];
+    });
+  }
+
+  /** A unit that is already in מצבה gets its מסד: registered as counted, so the number does not move. */
+  async addStockSerial(dto: StockSerialDto, actor: AuthUser): Promise<{ ok: true }> {
+    const serial = dto.serial.trim();
+    if (!serial) throw new BadRequestException('יש להזין מסד');
+    await this.prisma.$transaction(async (tx) => {
+      const { item, missing } = await this.gapOf(tx, dto.itemId);
+      if (missing <= 0) throw new ConflictException(`אין ל-${item.name} יחידות בלי מסד. להוספת יחידה חדשה מוסיפים מסד בקטלוג`);
+      const found = await tx.itemInstance.findUnique({ where: { itemId_serial: { itemId: item.id, serial } } });
+      if (found?.inStock) throw new ConflictException(`מסד "${serial}" כבר רשום ונספר ב-${item.name}`);
+      if (found) await tx.itemInstance.update({ where: { id: found.id }, data: { inStock: true } });
+      else await tx.itemInstance.create({ data: { itemId: item.id, serial } });
+      await this.audit(tx, actor, `מסד ${serial} נוסף למצבת ${item.name}`);
+    });
+    return { ok: true };
+  }
+
+  /** Counts מסדים that are already written down (usually on soldiers) as the missing ones, up to the gap. */
+  async countRegistered(dto: StockItemDto, actor: AuthUser): Promise<{ counted: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      const { item, missing } = await this.gapOf(tx, dto.itemId);
+      if (missing <= 0) throw new ConflictException('אין יחידות בלי מסד');
+      const waiting = await tx.itemInstance.findMany({
+        where: { itemId: item.id, inStock: false },
+        include: { signatures: { where: { returnedAt: null }, select: { id: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+      // The ones a soldier holds are the surest to exist.
+      const chosen = [...waiting].sort((a, b) => b.signatures.length - a.signatures.length).slice(0, missing);
+      await tx.itemInstance.updateMany({ where: { id: { in: chosen.map((c) => c.id) } }, data: { inStock: true } });
+      await this.audit(tx, actor, `${chosen.length} מסדים רשומים שויכו למצבת ${item.name}`);
+      return { counted: chosen.length };
+    });
+  }
+
+  /** מצבה is set to the number of counted מסדים. A change to the armory's own number, so only an admin. */
+  async alignStock(dto: StockItemDto, actor: AuthUser): Promise<{ authorized: number }> {
+    if (actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לשנות מצבה');
+    return this.prisma.$transaction(async (tx) => {
+      const { item, counted } = await this.gapOf(tx, dto.itemId);
+      await tx.item.update({ where: { id: item.id }, data: { authorizedQty: counted } });
+      await this.audit(tx, actor, `מצבת ${item.name} שונתה מ-${item.authorizedQty} ל-${counted}`);
+      return { authorized: counted };
+    });
+  }
+
+  private async gapOf(tx: Prisma.TransactionClient, itemId: string) {
+    const item = await tx.item.findUnique({ where: { id: itemId } });
+    if (!item || !item.isActive || !item.isSerialized) throw new NotFoundException('הפריט אינו פריט מסד פעיל');
+    const counted = await tx.itemInstance.count({ where: { itemId, inStock: true } });
+    return { item, counted, missing: item.authorizedQty - counted };
   }
 
   /** Gives a signed item the מסד it was imported without. The signature keeps its history; nothing is issued again. */

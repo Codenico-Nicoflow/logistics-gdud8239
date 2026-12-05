@@ -188,9 +188,6 @@ export class ItemsService {
       }
     }
 
-    // מצבה for a serialized item is derived from its מסדים, never typed in —
-    // a stray authorizedQty in the body (old client, direct API call) is
-    // ignored rather than allowed to desync the two again.
     const willBeSerialized = dto.isSerialized ?? item.isSerialized;
 
     // The repair list of a serialized item is derived, so what is typed is ignored (and cleared if the item
@@ -216,9 +213,9 @@ export class ItemsService {
         ...(dto.isSerialized !== undefined ? { isSerialized: dto.isSerialized } : {}),
         ...(dto.inSummary !== undefined ? { inSummary: dto.inSummary } : {}),
         ...(dto.ifsunAllowed !== undefined ? { ifsunAllowed: dto.ifsunAllowed } : {}),
-        ...(dto.authorizedQty !== undefined && !willBeSerialized
-          ? { authorizedQty: dto.authorizedQty }
-          : {}),
+        // An admin may type מצבה for a serial item too: a unit can exist before its מסד is known. The gap between the
+        // number and the registered מסדים is listed on דרוש טיפול until it is closed.
+        ...(dto.authorizedQty !== undefined ? { authorizedQty: dto.authorizedQty } : {}),
         ...(dto.yamahQty !== undefined ? { yamahQty: dto.yamahQty } : {}),
         ...(repair ?? {}),
         ...(dto.unitPrice !== undefined ? { unitPrice: dto.unitPrice } : {}),

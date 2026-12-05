@@ -36,6 +36,18 @@ export class ResolveConflictDto {
   soldierId?: string;
 }
 
+export class StockItemDto {
+  @IsUUID('4')
+  itemId!: string;
+}
+
+export class StockSerialDto extends StockItemDto {
+  @IsString()
+  @MinLength(1, { message: 'יש להזין מסד' })
+  @MaxLength(60)
+  serial!: string;
+}
+
 export class DismissDto {
   @IsOptional()
   @IsString()

@@ -469,7 +469,8 @@ export type ArmoryImportPlan = {
 /** דרוש טיפול: what an import left for a person to decide. */
 export type AttentionPerson = { id: string | null; name: string; company: string | null };
 export type AttentionList = {
-  counts: { missingSerial: number; needsItem: number; serialConflict: number; missingPersonalNumber: number; total: number };
+  counts: { missingSerial: number; stockGap: number; needsItem: number; serialConflict: number; missingPersonalNumber: number; total: number };
+  stockGaps: { itemId: string; itemName: string; authorized: number; counted: number; uncounted: number }[];
   missingSerial: { signatureId: string; soldier: AttentionPerson; item: { id: string; name: string }; receiptNo: string | null; signedAt: string }[];
   needsItem: { issueId: string; soldier: AttentionPerson; serial: string | null; receiptNo: string | null; detail: string; rowNumber: number }[];
   serialConflicts: { itemId: string; itemName: string; serial: string; claimants: { issueId: string; soldier: AttentionPerson; rowNumber: number }[] }[];
