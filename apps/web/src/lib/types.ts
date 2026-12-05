@@ -221,6 +221,10 @@ export type MesakemRow = {
   /** Units on the shelf under אפסון — counted in בנשקייה, not in מנופק. */
   stored?: number;
   authorizedQty: number;
+  /** What מסכם calls מצבה: the total less ימ״ח and repair. */
+  onHandQty: number;
+  yamahQty: number;
+  repairQty: number;
   nashkiyaQty: number | null;
   gap: number | null;
 };

@@ -1,3 +1,4 @@
+import { repairSerialsByItem, whereabouts } from '../allocations/compute-on-hand';
 import { Injectable } from '@nestjs/common';
 import { storedQtyByItem } from '../ifsun/stored-qty';
 import { PrismaService } from '../prisma/prisma.service';
@@ -53,7 +54,7 @@ export class ReportsService {
   async summary(sessionDate?: string): Promise<SummaryRow[]> {
     const date = sessionDate ? new Date(sessionDate) : new Date();
 
-    const [items, issuedRows, lines, storedByItem] = await Promise.all([
+    const [items, issuedRows, lines, storedByItem, repairSerials] = await Promise.all([
       this.prisma.item.findMany({
         where: { isActive: true, inSummary: true },
         orderBy: ITEM_ORDER,
@@ -65,6 +66,7 @@ export class ReportsService {
       }),
       this.prisma.dailySummaryLine.findMany({ where: { sessionDate: date } }),
       storedQtyByItem(this.prisma),
+      repairSerialsByItem(this.prisma),
     ]);
 
     const issuedByItem = new Map(issuedRows.map((r) => [r.itemId, r._sum.quantity ?? 0]));
@@ -74,14 +76,16 @@ export class ReportsService {
       // Stored units are on the shelf, not out with a soldier (see ifsun/stored-qty.ts).
       const issued = (issuedByItem.get(item.id) ?? 0) - (storedByItem.get(item.id) ?? 0);
       const inArmory = nashkiyaByItem.get(item.id) ?? null;
+      // מצבה here is what should physically be around: not what is away in ימ״ח or out for repair.
+      const { onHandQty } = whereabouts(item, repairSerials);
       return {
         itemName: item.name,
         itemId: item.id,
         issued,
         inArmory,
         total: inArmory === null ? null : issued + inArmory,
-        authorized: item.authorizedQty,
-        gap: inArmory === null ? null : item.authorizedQty - (issued + inArmory),
+        authorized: onHandQty,
+        gap: inArmory === null ? null : onHandQty - (issued + inArmory),
       };
     });
   }
