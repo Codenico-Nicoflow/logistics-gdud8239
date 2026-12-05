@@ -61,7 +61,7 @@ beforeAll(async () => {
       (await prisma.soldier.create({ data: { firstName, lastName: 'סינון', company } })).id;
     const sign = async (soldierId: string, itemName: string, returned = false): Promise<void> => {
       await prisma.signature.create({
-        data: { soldierId, itemId: item[itemName] as string, quantity: 1, signedByUserId: admin.id, ...(returned ? { returnedAt: new Date() } : {}) },
+        data: { soldierId, itemId: item[itemName] as string, quantity: 1, signedByUserId: admin.id, ...(returned ? { signedAt: new Date(Date.now() - 3_600_000), returnedAt: new Date(Date.now() - 60_000) } : {}) },
       });
     };
     const a = await person('אלף', 'A');
