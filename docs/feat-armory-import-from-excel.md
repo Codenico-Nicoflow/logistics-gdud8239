@@ -11,11 +11,11 @@ It is a **sync, not a one-time load**: uploading a newer file later makes the ar
 The sheet is found by its header row (`סוג · מסד · שם · שם משפחה`, optional `פלוגה · טלפון · מ.א. · קבלה · הערה`), the tab
 called `צלמ` first. Empty rows are skipped; at most 20,000 rows; `.xlsx` only (zip magic checked), 8 MB.
 
-**The file is streamed, never loaded whole.** The battalion's צלמ tab is formatted down to a million empty rows (65 MB of
-XML in a 3 MB file); `ExcelJS` loading the workbook needed about 850 MB and crashed the 512 MB Render instance
-(`JavaScript heap out of memory`). `parseArmoryFile` reads row by row and drops empty rows as they pass (about 160 MB peak
-for the same file). `ordered-xlsx.ts` first puts the workbook index ahead of the sheets, because the streaming reader fails
-on files that order them the other way.
+**The file is read row by row, never loaded whole.** The battalion's צלמ tab is formatted down to a million empty rows (65 MB
+of XML in a 3 MB file). Loading the workbook with `ExcelJS` needed about 850 MB and crashed the 512 MB Render instance
+(`JavaScript heap out of memory`). `armory-import/xlsx-rows.ts` is a small reader of our own: it takes only the sheet names and
+cell text, unpacks a chunk at a time, drops rows that are only formatting, and reads only the צלמ tab. On the real file it
+parses the same rows as the library did, in under half a second with a heap peak of about 25 MB, and it works under a 64 MB heap.
 
 ## What a sync does (`armory-import/plan-sync.ts`, pure and unit-tested)
 
