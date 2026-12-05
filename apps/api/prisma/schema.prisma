@@ -434,6 +434,9 @@ model Item {
   /// יח', but the paper form has the column so some items are not.
   unitOfMeasure String       @default("יח'") @map("unit_of_measure")
   unitPrice     Decimal?     @map("unit_price") @db.Decimal(10, 2)
+  /// Where the item sits on every screen and sheet that lists items (the catalog, מסכם, ספירת נשקיה,
+  /// חלוקה לפלוגות, the Excel files). The admin sets it by hand; see `ITEM_ORDER`.
+  sortOrder     Int          @default(0) @map("sort_order")
   isActive      Boolean      @default(true) @map("is_active")
   createdAt     DateTime     @default(now()) @map("created_at")
 

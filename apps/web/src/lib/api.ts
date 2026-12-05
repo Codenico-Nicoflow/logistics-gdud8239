@@ -238,6 +238,16 @@ export const api = createApi({
       query: () => '/items',
       providesTags: ['Items'],
     }),
+    // Every item, inactive ones too: the order screen arranges the whole list and the server refuses a partial one.
+    itemsAll: build.query<Item[], void>({
+      query: () => '/items?includeInactive=true',
+      providesTags: ['Items'],
+    }),
+    reorderItems: build.mutation<{ count: number }, { ids: string[] } | { reset: true }>({
+      query: (body) => ({ url: '/items/order', method: 'PUT', body }),
+      // Every screen that lists items follows this order.
+      invalidatesTags: ['Items', 'Reports', 'Counts', 'Signatures', 'Soldiers'],
+    }),
     item: build.query<ItemDetail, string>({
       query: (id) => `/items/${id}`,
       providesTags: ['Items', 'Signatures'],
@@ -1038,6 +1048,8 @@ export const {
   useLogoutMutation,
   useSoldiersQuery,
   useItemsQuery,
+  useItemsAllQuery,
+  useReorderItemsMutation,
   useItemQuery,
   useAvailableInstancesQuery,
   useSignaturesQuery,
