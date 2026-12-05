@@ -1,4 +1,5 @@
-import type ExcelJS from 'exceljs';
+import ExcelJS from 'exceljs';
+import { orderedXlsx } from './ordered-xlsx';
 import { normalizeName, normalizePersonalNumber } from '../quartermaster/import/normalize';
 
 /** One line of the sheet: a soldier holds one unit of one item. */
@@ -43,12 +44,12 @@ export function cellText(cell: ExcelJS.Cell | undefined): string {
   return String(v).trim();
 }
 
-function columnsOf(sheet: ExcelJS.Worksheet): Map<Column, number> | null {
+function columnsOf(header: ExcelJS.Row): Map<Column, number> | null {
   const found = new Map<Column, number>();
-  sheet.getRow(1).eachCell((cell, col) => {
+  header.eachCell((cell, col) => {
     const text = normalizeName(cellText(cell)).replace(/\.$/, '');
-    for (const [key, header] of Object.entries(HEADERS) as [Column, string][]) {
-      if (!found.has(key) && text === header.replace(/\.$/, '')) found.set(key, col);
+    for (const [key, name] of Object.entries(HEADERS) as [Column, string][]) {
+      if (!found.has(key) && text === name.replace(/\.$/, '')) found.set(key, col);
     }
   });
   // The minimum that identifies who holds what; phone, receipt and notes are optional.
@@ -57,47 +58,72 @@ function columnsOf(sheet: ExcelJS.Worksheet): Map<Column, number> | null {
 
 export type ParsedSheet = { sheetName: string; rows: SheetRow[]; hasReceiptColumn: boolean };
 
+function readRow(row: ExcelJS.Row, cols: Map<Column, number>): SheetRow | null {
+  const text = (key: Column): string => {
+    const col = cols.get(key);
+    return col ? cellText(row.getCell(col)) : '';
+  };
+  const itemName = normalizeName(text('item'));
+  const firstName = normalizeName(text('firstName'));
+  const lastName = normalizeName(text('lastName'));
+  const serial = text('serial');
+  if (!itemName && !firstName && !lastName && !serial) return null;
+  return {
+    rowNumber: row.number,
+    itemName,
+    serial: serial || null,
+    firstName,
+    lastName,
+    company: normalizeName(text('company')),
+    phone: text('phone') || null,
+    personalNumber: normalizePersonalNumber(text('personalNumber')),
+    receiptNo: text('receipt') || null,
+    notes: text('notes') || null,
+  };
+}
+
 /**
  * The holdings sheet: the tab called צלמ (or any tab with the same header row, the first one that has it wins).
  * Empty lines are skipped; a line is kept as long as anything identifies an item or a person.
+ *
+ * Read as a stream, row by row, never as a whole workbook: the armory's own file has a צלמ tab formatted down to a
+ * million empty rows (65 MB of XML in a 3 MB file), and loading that into memory needed about 850 MB and crashed the
+ * server. Streaming it takes a small fraction of that, because empty rows are dropped as they pass.
  */
-export function parseArmorySheet(wb: ExcelJS.Workbook): ParsedSheet | null {
-  const ordered = [...wb.worksheets].sort((a, b) => Number(/^צלמ?$/.test(normalizeName(b.name))) - Number(/^צלמ?$/.test(normalizeName(a.name))));
-  for (const sheet of ordered) {
-    const cols = columnsOf(sheet);
-    if (!cols) continue;
-    const text = (row: ExcelJS.Row, key: Column): string => {
-      const col = cols.get(key);
-      return col ? cellText(row.getCell(col)) : '';
-    };
-    const rows: SheetRow[] = [];
-    let tooMany = false;
-    sheet.eachRow((row, rowNumber) => {
-      if (rowNumber === 1 || tooMany) return;
-      const itemName = normalizeName(text(row, 'item'));
-      const firstName = normalizeName(text(row, 'firstName'));
-      const lastName = normalizeName(text(row, 'lastName'));
-      const serial = text(row, 'serial');
-      if (!itemName && !firstName && !lastName && !serial) return;
+export async function parseArmoryFile(file: Buffer): Promise<ParsedSheet | null> {
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(await orderedXlsx(file), {
+    worksheets: 'emit',
+    sharedStrings: 'cache',
+    styles: 'ignore',
+    hyperlinks: 'ignore',
+    entries: 'emit',
+  });
+  let found: (ParsedSheet & { named: boolean }) | null = null;
+  let tooMany = false;
+  // Every sheet is drained, wanted or not: the stream only moves on as it is read.
+  for await (const sheet of reader) {
+    const sheetName = (sheet as unknown as { name: string }).name;
+    const named = /^צלמ?$/.test(normalizeName(sheetName));
+    let cols: Map<Column, number> | null = null;
+    let rows: SheetRow[] = [];
+    for await (const row of sheet) {
+      if (row.number === 1) {
+        // A tab with the right name beats an earlier look-alike; otherwise the first with the right headers stays.
+        cols = found && (found.named || !named) ? null : columnsOf(row);
+        continue;
+      }
+      if (!cols || tooMany) continue;
+      const read = readRow(row, cols);
+      if (!read) continue;
       if (rows.length >= MAX_ROWS) {
         tooMany = true;
-        return;
+        rows = [];
+        continue;
       }
-      rows.push({
-        rowNumber,
-        itemName,
-        serial: serial || null,
-        firstName,
-        lastName,
-        company: normalizeName(text(row, 'company')),
-        phone: text(row, 'phone') || null,
-        personalNumber: normalizePersonalNumber(text(row, 'personalNumber')),
-        receiptNo: text(row, 'receipt') || null,
-        notes: text(row, 'notes') || null,
-      });
-    });
-    if (tooMany) throw new RangeError(`הגיליון ארוך מ-${MAX_ROWS} שורות`);
-    return { sheetName: sheet.name, rows, hasReceiptColumn: cols.has('receipt') };
+      rows.push(read);
+    }
+    if (cols) found = { sheetName, rows, hasReceiptColumn: cols.has('receipt'), named };
   }
-  return null;
+  if (tooMany) throw new RangeError(`הגיליון ארוך מ-${MAX_ROWS} שורות`);
+  return found ? { sheetName: found.sheetName, rows: found.rows, hasReceiptColumn: found.hasReceiptColumn } : null;
 }
