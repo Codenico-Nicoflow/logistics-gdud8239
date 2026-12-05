@@ -25,6 +25,9 @@ export type SyncState = {
   lastImportAt: Date | null;
   /** Items a previous import handed out, so the file stays the truth for them even when they vanish from it. */
   importedItemIds: string[];
+  /** Problems already on the דרוש טיפול list (open) and ones a person already settled (never raised again). */
+  openIssues: { id: string; key: string }[];
+  resolvedIssueKeys: string[];
 };
 
 export type SyncOptions = { createSoldiers: boolean };
@@ -47,9 +50,26 @@ export type AddOp = {
   raw: string;
 };
 export type ReceiptOp = { signatureId: string; receiptNo: string };
+/** Something the file could not settle, handed to the דרוש טיפול screen to be decided by a person. */
+export type IssueOp = {
+  kind: 'UNKNOWN_ITEM' | 'DUPLICATE_SERIAL';
+  rowNumber: number;
+  /** `item | serial | soldier | company`, without the row number, so the same problem has the same text in every file. */
+  raw: string;
+  detail: string;
+  soldier: SoldierRef;
+  itemId: string | null;
+  serial: string | null;
+  receiptNo: string | null;
+};
+
+/** Identity of a problem across uploads: the row number moves when the file is edited, so it is not part of it. */
+export function issueKey(p: { kind: string; soldier: string; itemId: string | null; serial: string | null; raw: string }): string {
+  return [p.kind, p.soldier, p.itemId ?? '', p.serial ?? '', p.raw].join('|');
+}
 
 /** Everything the commit will write. The fingerprint of this is what ties a commit to the preview a person saw. */
-export type SyncOps = { newSoldiers: NewSoldierOp[]; returns: ReturnOp[]; adds: AddOp[]; receipts: ReceiptOp[] };
+export type SyncOps = { newSoldiers: NewSoldierOp[]; returns: ReturnOp[]; adds: AddOp[]; receipts: ReceiptOp[]; issues: IssueOp[]; closeIssues: string[] };
 
 export type ChangeLine = { item: string; serial: string | null; quantity: number; note?: string };
 export type SoldierChange = {
@@ -86,6 +106,8 @@ export type SyncPlan = {
   needsPhrase: boolean;
   /** Without a receipt column the file cannot update receipt numbers: said in the preview. */
   hasReceiptColumn: boolean;
+  /** Problems the file leaves for the דרוש טיפול screen: how many it has, how many are new, how many it no longer has. */
+  review: { total: number; added: number; closed: number };
 };
 
 const PHRASE_MIN_UNITS = 20;
@@ -149,23 +171,15 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
   const inactiveWarned = new Set<string>();
   // Every item a usable row names, even if its serial was then held back: the file still speaks for that item.
   const seenItems = new Set<string>();
+  const issues: IssueOp[] = [];
 
   for (const row of rows) {
     const label = `שורה ${row.rowNumber}`;
-    if (!row.itemName) {
-      skipped += 1;
-      warn(`${label}: עמודת "סוג" ריקה, השורה דולגה`);
-      continue;
-    }
-    const item = itemByName.get(row.itemName);
-    if (!item) {
-      skipped += 1;
-      unknown.set(row.itemName, (unknown.get(row.itemName) ?? 0) + 1);
-      continue;
-    }
+    const item = row.itemName ? itemByName.get(row.itemName) : undefined;
+    if (row.itemName && !item) unknown.set(row.itemName, (unknown.get(row.itemName) ?? 0) + 1);
     if (!row.firstName && !row.lastName && !row.personalNumber) {
       skipped += 1;
-      warn(`${label}: אין שם חייל ל"${item.name}", השורה דולגה`);
+      warn(`${label}: אין שם חייל${row.itemName ? ` ל"${row.itemName}"` : ''}, השורה דולגה`);
       continue;
     }
 
@@ -204,6 +218,21 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
       continue;
     }
 
+    if (!item) {
+      // The soldier is known but the file does not say what he holds: a person decides on the דרוש טיפול screen.
+      skipped += 1;
+      issues.push({
+        kind: 'UNKNOWN_ITEM',
+        rowNumber: row.rowNumber,
+        raw: `${row.itemName} | ${row.serial ?? ''} | ${name} | ${row.company}`,
+        detail: row.itemName ? `שם פריט שאינו בקטלוג: "${row.itemName}"${row.serial ? `, מסד ${row.serial}` : ''}` : `עמודת "סוג" ריקה${row.serial ? `, מסד ${row.serial}` : ''}`,
+        soldier: ref,
+        itemId: null,
+        serial: row.serial,
+        receiptNo: row.receiptNo,
+      });
+      continue;
+    }
     seenItems.add(item.id);
     const want = wants.get(key) ?? { rows: [], ref, name, company, serials: new Map<string, SheetRow>(), plain: new Map<string, SheetRow[]>() };
     wants.set(key, want);
@@ -212,8 +241,21 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
     if (row.serial) {
       const sk = `${item.id}|${row.serial}`;
       const owner = claimed.get(sk);
+      const conflictIssue = (soldierRef: SoldierRef, soldierName: string, r: SheetRow): void => {
+        issues.push({
+          kind: 'DUPLICATE_SERIAL',
+          rowNumber: r.rowNumber,
+          raw: `${item.name} | ${r.serial ?? ''} | ${soldierName} | ${r.company}`,
+          detail: `${item.name} מסד ${r.serial} מופיע בקובץ אצל יותר מחייל אחד`,
+          soldier: soldierRef,
+          itemId: item.id,
+          serial: r.serial,
+          receiptNo: r.receiptNo,
+        });
+      };
       if (conflicted.has(sk)) {
         skipped += 1;
+        conflictIssue(ref, name, row);
       } else if (owner === key) {
         skipped += 1;
         warn(`${label}: שורה כפולה, ${name} עם ${item.name} מסד ${row.serial} מופיע פעמיים. נספר פעם אחת`);
@@ -222,7 +264,11 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
         // neither (and is taken back if the app had it on one of them) until the file is corrected.
         skipped += 1;
         conflicted.add(sk);
-        wants.get(owner)?.serials.delete(sk);
+        const first = wants.get(owner);
+        const firstRow = first?.serials.get(sk);
+        if (first && firstRow) conflictIssue(first.ref, first.name, firstRow);
+        conflictIssue(ref, name, row);
+        first?.serials.delete(sk);
         warn(`${label}: ${item.name} מסד ${row.serial} מופיע גם אצל ${wants.get(owner)?.name ?? 'חייל אחר'} וגם אצל ${name}. לא נרשם על אף אחד מהם עד שיתוקן בקובץ`);
       } else {
         claimed.set(sk, key);
@@ -236,7 +282,7 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
   // The file is the truth only for items it names (or named in an earlier import): the small gear added by hand is untouched.
   const scope = new Set<string>([...state.importedItemIds, ...seenItems]);
 
-  const ops: SyncOps = { newSoldiers: [...newSoldiers.values()], returns: [], adds: [], receipts: [] };
+  const ops: SyncOps = { newSoldiers: [...newSoldiers.values()], returns: [], adds: [], receipts: [], issues: [], closeIssues: [] };
   const returnedIds = new Set<string>();
   let unchanged = 0;
   const appMade = (s: OpenSignature): boolean => state.lastImportAt !== null && s.signedAt > state.lastImportAt;
@@ -362,6 +408,16 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
     }
   }
 
+  // Problems the file leaves for a person: raised once. One already open stays as it is, one already settled is not raised
+  // again, and an open one the file no longer has is closed (the file was fixed).
+  const keyOf = (i: IssueOp): string => issueKey({ kind: i.kind, soldier: 'id' in i.soldier ? i.soldier.id : i.soldier.key, itemId: i.itemId, serial: i.serial, raw: i.raw });
+  const openKeys = new Map(state.openIssues.map((o) => [o.key, o.id]));
+  const settled = new Set(state.resolvedIssueKeys);
+  const current = new Map<string, IssueOp>();
+  for (const i of issues) if (!settled.has(keyOf(i))) current.set(keyOf(i), i);
+  ops.issues = [...current].filter(([k]) => !openKeys.has(k)).map(([, i]) => i);
+  ops.closeIssues = [...openKeys].filter(([k]) => !current.has(k)).map(([, id]) => id);
+
   const unknownItems = [...unknown].map(([name, n]) => ({ name, rows: n })).sort((a, b) => b.rows - a.rows);
   const unknownRows = unknownItems.reduce((n, u) => n + u.rows, 0);
   if (rows.length > 0 && unknownRows / rows.length > UNKNOWN_SHARE_BLOCK) {
@@ -433,6 +489,7 @@ export function planSync(inputRows: SheetRow[], state: SyncState, options: SyncO
       returnShare: { units: returnUnits, ofUnits: scopeUnits },
       needsPhrase: returnUnits >= PHRASE_MIN_UNITS && returnUnits > scopeUnits * PHRASE_SHARE,
       hasReceiptColumn: meta.hasReceiptColumn,
+      review: { total: current.size, added: ops.issues.length, closed: ops.closeIssues.length },
     },
   };
 }

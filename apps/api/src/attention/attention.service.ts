@@ -1,0 +1,229 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import type { AuthUser } from '../auth/auth.types';
+import { syncAuthorizedQty } from '../items/sync-authorized-qty';
+import { PrismaService } from '../prisma/prisma.service';
+import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
+import type { AssignItemDto, DismissDto, ResolveConflictDto, SetSerialDto } from './dto/attention.dto';
+
+const NOTE = 'טיפול בדרוש טיפול';
+
+export type PersonRef = { id: string | null; name: string; company: string | null };
+
+export type AttentionList = {
+  counts: { missingSerial: number; needsItem: number; serialConflict: number; missingPersonalNumber: number; total: number };
+  missingSerial: { signatureId: string; soldier: PersonRef; item: { id: string; name: string }; receiptNo: string | null; signedAt: string }[];
+  needsItem: { issueId: string; soldier: PersonRef; serial: string | null; receiptNo: string | null; detail: string; rowNumber: number }[];
+  serialConflicts: { itemId: string; itemName: string; serial: string; claimants: { issueId: string; soldier: PersonRef; rowNumber: number }[] }[];
+  missingPersonalNumber: { soldier: PersonRef & { id: string }; itemCount: number }[];
+};
+
+/**
+ * The דרוש טיפול list: everything an import or an old habit left that a person has to decide, each with the action
+ * that settles it. Some of it is read live (a signed item that needs a מסד but has none; a soldier with no מ.א.), so it
+ * is always the current truth and clears itself the moment the data is fixed anywhere. The rest is what a file could
+ * not settle (a row with no item type, a מסד listed for two soldiers), kept in `import_issues` until someone decides.
+ */
+@Injectable()
+export class AttentionService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: SecurityEventsService,
+  ) {}
+
+  async list(): Promise<AttentionList> {
+    const [signatures, issues, noNumber] = await Promise.all([
+      this.prisma.signature.findMany({
+        where: { returnedAt: null, itemInstanceId: null, item: { isSerialized: true, isActive: true } },
+        include: { soldier: true, item: { select: { id: true, name: true } } },
+        orderBy: [{ signedAt: 'asc' }],
+      }),
+      this.prisma.importIssue.findMany({ where: { resolvedAt: null, kind: { in: ['UNKNOWN_ITEM', 'DUPLICATE_SERIAL'] } }, orderBy: [{ rowNumber: 'asc' }] }),
+      this.prisma.soldier.findMany({
+        where: { isActive: true, OR: [{ personalNumber: null }, { personalNumber: '' }] },
+        include: { _count: { select: { signatures: { where: { returnedAt: null } } } } },
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      }),
+    ]);
+
+    const soldierIds = [...new Set(issues.flatMap((i) => (i.soldierId ? [i.soldierId] : [])))];
+    const soldiers = await this.prisma.soldier.findMany({ where: { id: { in: soldierIds } } });
+    const itemIds = [...new Set(issues.flatMap((i) => (i.itemId ? [i.itemId] : [])))];
+    const items = await this.prisma.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, name: true } });
+    const soldierOf = new Map(soldiers.map((s) => [s.id, s]));
+    const itemName = new Map(items.map((i) => [i.id, i.name]));
+    const person = (id: string | null, fallback: string): PersonRef => {
+      const s = id ? soldierOf.get(id) : undefined;
+      return s ? { id: s.id, name: `${s.firstName} ${s.lastName}`, company: s.company } : { id, name: fallback, company: null };
+    };
+    // The text a row was read as is `item | serial | soldier | company`: the soldier is the third part.
+    const nameInRaw = (raw: string): string => raw.split(' | ')[2]?.trim() || 'חייל לא מזוהה';
+
+    const conflicts = new Map<string, AttentionList['serialConflicts'][number]>();
+    for (const i of issues.filter((x) => x.kind === 'DUPLICATE_SERIAL' && x.itemId && x.serial)) {
+      const key = `${i.itemId}|${i.serial}`;
+      const group = conflicts.get(key) ?? { itemId: i.itemId as string, itemName: itemName.get(i.itemId as string) ?? '', serial: i.serial as string, claimants: [] };
+      group.claimants.push({ issueId: i.id, soldier: person(i.soldierId, nameInRaw(i.rawRow)), rowNumber: i.rowNumber });
+      conflicts.set(key, group);
+    }
+
+    const out: AttentionList = {
+      counts: { missingSerial: 0, needsItem: 0, serialConflict: 0, missingPersonalNumber: 0, total: 0 },
+      missingSerial: signatures.map((s) => ({
+        signatureId: s.id,
+        soldier: { id: s.soldier.id, name: `${s.soldier.firstName} ${s.soldier.lastName}`, company: s.soldier.company },
+        item: s.item,
+        receiptNo: s.receiptNo,
+        signedAt: s.signedAt.toISOString(),
+      })),
+      needsItem: issues
+        .filter((i) => i.kind === 'UNKNOWN_ITEM')
+        .map((i) => ({ issueId: i.id, soldier: person(i.soldierId, nameInRaw(i.rawRow)), serial: i.serial, receiptNo: i.receiptNo, detail: i.detail, rowNumber: i.rowNumber })),
+      serialConflicts: [...conflicts.values()],
+      missingPersonalNumber: noNumber.map((s) => ({ soldier: { id: s.id, name: `${s.firstName} ${s.lastName}`, company: s.company }, itemCount: s._count.signatures })),
+    };
+    out.counts = {
+      missingSerial: out.missingSerial.length,
+      needsItem: out.needsItem.length,
+      serialConflict: out.serialConflicts.length,
+      missingPersonalNumber: out.missingPersonalNumber.length,
+      total: out.missingSerial.length + out.needsItem.length + out.serialConflicts.length + out.missingPersonalNumber.length,
+    };
+    return out;
+  }
+
+  /** Gives a signed item the מסד it was imported without. The signature keeps its history; nothing is issued again. */
+  async setSerial(dto: SetSerialDto, actor: AuthUser): Promise<{ ok: true }> {
+    const serial = dto.serial.trim();
+    if (!serial) throw new BadRequestException('יש להזין מסד');
+    await this.prisma.$transaction(async (tx) => {
+      const sig = await tx.signature.findUnique({ where: { id: dto.signatureId }, include: { item: true, soldier: true } });
+      if (!sig || sig.returnedAt) throw new NotFoundException('החתימה אינה פעילה');
+      if (sig.itemInstanceId) throw new ConflictException('לחתימה כבר יש מסד');
+      if (sig.quantity !== 1) throw new BadRequestException('אפשר להוסיף מסד רק לחתימה של יחידה אחת');
+      const instance = await this.claimInstance(tx, sig.itemId, serial, sig.soldierId);
+      await tx.signature.update({ where: { id: sig.id }, data: { itemInstanceId: instance.id, needsAttention: false } });
+      await tx.importIssue.updateMany({
+        where: { signatureId: sig.id, resolvedAt: null },
+        data: { resolvedAt: new Date(), resolvedByUserId: actor.id, resolution: `נוסף מסד ${serial}` },
+      });
+      await syncAuthorizedQty(tx, sig.itemId);
+      await this.audit(tx, actor, `מסד ${serial} נוסף ל-${sig.item.name} של ${sig.soldier.firstName} ${sig.soldier.lastName}`);
+    });
+    return { ok: true };
+  }
+
+  /** A row the file left without a usable item type: a person says what it is, and it is signed to the soldier. */
+  async assign(issueId: string, dto: AssignItemDto, actor: AuthUser): Promise<{ ok: true }> {
+    await this.prisma.$transaction(async (tx) => {
+      const issue = await tx.importIssue.findUnique({ where: { id: issueId } });
+      if (!issue || issue.resolvedAt || issue.kind !== 'UNKNOWN_ITEM') throw new NotFoundException('הפריט כבר טופל');
+      if (!issue.soldierId) throw new BadRequestException('השורה לא משויכת לחייל');
+      const item = await tx.item.findUnique({ where: { id: dto.itemId } });
+      if (!item || !item.isActive) throw new BadRequestException('הפריט אינו קיים בקטלוג');
+      const serial = dto.serial?.trim() || issue.serial;
+      const result = await this.sign(tx, { soldierId: issue.soldierId, item, serial, receiptNo: issue.receiptNo }, actor);
+      await tx.importIssue.update({
+        where: { id: issue.id },
+        data: { resolvedAt: new Date(), resolvedByUserId: actor.id, resolution: result === 'already' ? `כבר רשום על החייל: ${item.name}` : `נרשם: ${item.name}${serial ? ` ${serial}` : ''}` },
+      });
+      await this.audit(tx, actor, `שורה ${issue.rowNumber} נרשמה כ-${item.name}${serial ? ` ${serial}` : ''}`);
+    });
+    return { ok: true };
+  }
+
+  /** A מסד the file lists for two soldiers: the one who really holds it gets it, or nobody for now. */
+  async resolveConflict(dto: ResolveConflictDto, actor: AuthUser): Promise<{ ok: true }> {
+    const serial = dto.serial.trim();
+    await this.prisma.$transaction(async (tx) => {
+      const open = await tx.importIssue.findMany({ where: { kind: 'DUPLICATE_SERIAL', itemId: dto.itemId, serial, resolvedAt: null } });
+      if (open.length === 0) throw new NotFoundException('המסד כבר טופל');
+      let resolution = 'לא נרשם על אף אחד';
+      if (dto.soldierId) {
+        if (!open.some((i) => i.soldierId === dto.soldierId)) throw new BadRequestException('החייל אינו אחד מהמופיעים במסד הזה');
+        const item = await tx.item.findUniqueOrThrow({ where: { id: dto.itemId } });
+        const holder = open.find((i) => i.soldierId === dto.soldierId);
+        await this.sign(tx, { soldierId: dto.soldierId, item, serial, receiptNo: holder?.receiptNo ?? null }, actor);
+        const who = await tx.soldier.findUniqueOrThrow({ where: { id: dto.soldierId } });
+        resolution = `נרשם על ${who.firstName} ${who.lastName}`;
+      }
+      await tx.importIssue.updateMany({ where: { id: { in: open.map((i) => i.id) } }, data: { resolvedAt: new Date(), resolvedByUserId: actor.id, resolution } });
+      await this.audit(tx, actor, `מסד ${serial}: ${resolution}`);
+    });
+    return { ok: true };
+  }
+
+  async dismiss(issueId: string, dto: DismissDto, actor: AuthUser): Promise<{ ok: true }> {
+    const issue = await this.prisma.importIssue.findUnique({ where: { id: issueId } });
+    if (!issue || issue.resolvedAt) throw new NotFoundException('הפריט כבר טופל');
+    await this.prisma.importIssue.update({
+      where: { id: issueId },
+      data: { resolvedAt: new Date(), resolvedByUserId: actor.id, resolution: dto.note?.trim() ? `בוטל: ${dto.note.trim()}` : 'בוטל ידנית' },
+    });
+    await this.events.record(SecurityEventType.ARMORY_ATTENTION_FIX, { actorUserId: actor.id, detail: `שורה ${issue.rowNumber} בוטלה`.slice(0, 500) });
+    return { ok: true };
+  }
+
+  /** The instance for a serial: a new one, or the existing one if nobody else holds it and it is usable. */
+  private async claimInstance(tx: Prisma.TransactionClient, itemId: string, serial: string, forSoldierId: string): Promise<{ id: string }> {
+    const found = await tx.itemInstance.findUnique({
+      where: { itemId_serial: { itemId, serial } },
+      include: { signatures: { where: { returnedAt: null }, include: { soldier: true } } },
+    });
+    if (!found) return tx.itemInstance.create({ data: { itemId, serial } });
+    if (found.status !== 'OK') throw new BadRequestException(`מסד ${serial} מסומן "${found.status}" ולא ניתן לרשום אותו`);
+    const holder = found.signatures[0];
+    if (holder && holder.soldierId !== forSoldierId) throw new ConflictException(`מסד ${serial} חתום כבר על ${holder.soldier.firstName} ${holder.soldier.lastName}`);
+    if (holder) throw new ConflictException(`מסד ${serial} כבר חתום על אותו חייל`);
+    return found;
+  }
+
+  /** Signs an item to a soldier like a hand issue does (signature plus an ISSUE movement). */
+  private async sign(
+    tx: Prisma.TransactionClient,
+    a: { soldierId: string; item: { id: string; name: string; isSerialized: boolean }; serial: string | null; receiptNo: string | null },
+    actor: AuthUser,
+  ): Promise<'signed' | 'already'> {
+    const soldier = await tx.soldier.findUniqueOrThrow({ where: { id: a.soldierId } });
+    let itemInstanceId: string | null = null;
+    if (a.serial) {
+      const found = await tx.itemInstance.findUnique({
+        where: { itemId_serial: { itemId: a.item.id, serial: a.serial } },
+        include: { signatures: { where: { returnedAt: null } } },
+      });
+      if (found?.signatures[0]?.soldierId === a.soldierId) return 'already';
+      itemInstanceId = (await this.claimInstance(tx, a.item.id, a.serial, a.soldierId)).id;
+      await syncAuthorizedQty(tx, a.item.id);
+    }
+    const flagged = a.item.isSerialized && !a.serial;
+    const open = !a.serial && !flagged ? await tx.signature.findFirst({ where: { soldierId: a.soldierId, itemId: a.item.id, itemInstanceId: null, returnedAt: null } }) : null;
+    const signature = open
+      ? await tx.signature.update({ where: { id: open.id }, data: { quantity: { increment: 1 }, ...(a.receiptNo ? { receiptNo: a.receiptNo } : {}) } })
+      : await tx.signature.create({
+          data: { soldierId: a.soldierId, itemId: a.item.id, itemInstanceId, quantity: 1, receiptNo: a.receiptNo, needsAttention: flagged, signedByUserId: actor.id },
+        });
+    await tx.movement.create({
+      data: {
+        action: 'ISSUE',
+        soldierId: a.soldierId,
+        soldierNameSnapshot: `${soldier.firstName} ${soldier.lastName}`,
+        companySnapshot: soldier.company,
+        itemId: a.item.id,
+        itemNameSnapshot: a.item.name,
+        serialSnapshot: a.serial,
+        quantity: 1,
+        receiptNo: a.receiptNo,
+        performedByUserId: actor.id,
+        performedByNameSnapshot: actor.displayName,
+        notes: NOTE,
+        signatureId: signature.id,
+      },
+    });
+    return 'signed';
+  }
+
+  private async audit(tx: Prisma.TransactionClient, actor: AuthUser, detail: string): Promise<void> {
+    void tx;
+    await this.events.record(SecurityEventType.ARMORY_ATTENTION_FIX, { actorUserId: actor.id, detail: detail.slice(0, 500) });
+  }
+}

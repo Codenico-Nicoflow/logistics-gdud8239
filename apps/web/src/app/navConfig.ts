@@ -19,6 +19,7 @@ export type HubId = 'issue' | 'quartermaster' | 'periods' | 'soldiers' | 'attend
 export type TabId =
   | 'issue'
   | 'documents'
+  | 'attention'
   | 'armoryImport'
   | 'qmIssue'
   | 'qmGrid'
@@ -94,6 +95,7 @@ export const HUBS: readonly HubDef[] = [
       { id: 'issue', path: '', label: he.nav.issue, roles: STAFF, domain: 'armory' },
       { id: 'documents', path: 'documents', label: he.nav.documents, roles: OLD_ROLES, domain: 'armory' },
       { id: 'ifsun', path: 'ifsun', label: he.nav.ifsun, roles: STAFF, domain: 'armory' },
+      { id: 'attention', path: 'attention', label: he.nav.attention, roles: STAFF, domain: 'armory' },
       { id: 'armoryImport', path: 'import', label: he.nav.armoryImport, roles: ADMIN, domain: 'armory' },
     ],
   },

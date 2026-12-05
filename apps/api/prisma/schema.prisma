@@ -277,6 +277,7 @@ model User {
   totp                UserTotp?
   importLogs          ImportLog[]
   signaturesIssued    Signature[]          @relation("signedBy")
+  issuesResolved      ImportIssue[]        @relation("issueResolvedBy")
   signaturesReturned  Signature[]          @relation("returnedBy")
   movements           Movement[]
   countSessions       CountSession[]
@@ -1031,21 +1032,28 @@ model Attendance {
 /// One row per data problem found during an Excel import. Everything is imported;
 /// these rows are what the "דרוש טיפול" tab lists so the gaps get fixed by hand.
 model ImportIssue {
-  id          String    @id @default(uuid())
+  id               String    @id @default(uuid())
   /// Tenant. Defaults to the current battalion in the DB (`current_battalion_id()`), so a create
   /// never has to pass it; see docs/feat-mt-foundation.md.
-  battalionId String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
-  battalion   Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
-  kind        IssueKind
-  rowNumber   Int       @map("row_number")
-  rawRow      String    @map("raw_row")
-  detail      String
-  signatureId String?   @map("signature_id")
-  soldierId   String?   @map("soldier_id")
-  itemId      String?   @map("item_id")
-  serial      String?
-  resolvedAt  DateTime? @map("resolved_at")
-  importedAt  DateTime  @default(now()) @map("imported_at")
+  battalionId      String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion        Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  kind             IssueKind
+  rowNumber        Int       @map("row_number")
+  rawRow           String    @map("raw_row")
+  detail           String
+  signatureId      String?   @map("signature_id")
+  soldierId        String?   @map("soldier_id")
+  itemId           String?   @map("item_id")
+  serial           String?
+  /// The receipt number the file had on the row, kept so the row can be signed with it once an item is chosen.
+  receiptNo        String?   @map("receipt_no")
+  resolvedAt       DateTime? @map("resolved_at")
+  /// Who settled it on the דרוש טיפול screen, and how (a short Hebrew sentence). Null for one closed by a later upload.
+  resolvedByUserId String?   @map("resolved_by_user_id")
+  resolution       String?
+  importedAt       DateTime  @default(now()) @map("imported_at")
+
+  resolvedBy User? @relation("issueResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
 
   @@index([kind])
   @@index([resolvedAt])
