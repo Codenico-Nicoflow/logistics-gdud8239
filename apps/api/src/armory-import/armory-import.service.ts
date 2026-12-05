@@ -1,13 +1,12 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import ExcelJS from 'exceljs';
 import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
 import { SignaturesService } from '../signatures/signatures.service';
 import { SnapshotsService } from '../snapshots/snapshots.service';
-import { parseArmorySheet, type ParsedSheet } from './parse-sheet';
+import { parseArmoryFile, type ParsedSheet } from './parse-sheet';
 import { issueKey, planSync, type SyncOps, type SyncOptions, type SyncPlan, type SyncState } from './plan-sync';
 
 /** An .xlsx is a zip file: it starts with these two bytes. Anything else is refused before a parser sees it. */
@@ -113,17 +112,11 @@ export class ArmoryImportService {
     if (file.length < 4 || file[0] !== ZIP_MAGIC[0] || file[1] !== ZIP_MAGIC[1]) {
       throw new BadRequestException('הקובץ אינו קובץ אקסל (xlsx)');
     }
-    const wb = new ExcelJS.Workbook();
-    try {
-      await wb.xlsx.load(Uint8Array.from(file).buffer);
-    } catch {
-      throw new BadRequestException('לא הצלחנו לקרוא את הקובץ. ודאו שזה קובץ xlsx תקין');
-    }
     let sheet: ParsedSheet | null;
     try {
-      sheet = parseArmorySheet(wb);
+      sheet = await parseArmoryFile(file);
     } catch (e) {
-      throw new BadRequestException(e instanceof RangeError ? e.message : 'לא הצלחנו לקרוא את הגיליון');
+      throw new BadRequestException(e instanceof RangeError ? e.message : 'לא הצלחנו לקרוא את הקובץ. ודאו שזה קובץ xlsx תקין');
     }
     if (!sheet) throw new BadRequestException('לא נמצא גיליון צלמ: נדרשות העמודות סוג, מסד, שם, שם משפחה');
     if (sheet.rows.length === 0) throw new BadRequestException('הגיליון ריק');
