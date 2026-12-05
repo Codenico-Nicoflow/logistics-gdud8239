@@ -555,6 +555,9 @@ model ItemInstance {
   serial      String
   status      InstanceStatus @default(OK)
   notes       String?
+  /// Whether this מסד is part of the item's מצבה. False for one an Excel import (or דרוש טיפול) wrote down because a
+  /// soldier holds it: recording what someone holds never creates stock. An admin adds it from the מסדים dialog.
+  inStock     Boolean        @default(true) @map("in_stock")
   createdAt   DateTime       @default(now()) @map("created_at")
 
   item       Item        @relation(fields: [itemId], references: [id], onDelete: Cascade)

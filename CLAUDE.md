@@ -51,11 +51,11 @@ cd apps/api && npx tsc --noEmit -p tsconfig.json
 cd apps/web && npx tsc --noEmit -p tsconfig.json
 ```
 
-Run both typechecks and the API test suite after any backend change touching `items`, `signatures`, or `intake` — they share the authorizedQty invariant below.
+Run both typechecks and the API test suite after any backend change touching `items`, `signatures`, or `intake` — they share the מצבה invariant below.
 
 ## Key architectural invariants
 
-**מצבה (authorizedQty) is derived, not typed, for serialized items.** For any `Item` with `isSerialized: true`, `authorizedQty` must always equal `COUNT(item_instances)` for that item — it is never a number an admin types in. The shared helper `apps/api/src/items/sync-authorized-qty.ts` (`syncAuthorizedQty(tx, itemId)`) recalculates and persists this; it's called from `intake.service.ts` (after creating serials), `items.service.ts` (`addInstance`/`removeInstance`), and `signatures.service.ts` (when an unknown serial is auto-registered during an issue). `items.service.ts#update` also silently drops any `authorizedQty` in a PATCH body when the item is/becomes serialized, so a stale client can't desync it again. Bulk (non-serialized) items are untouched by this — their `authorizedQty` is the only record of quantity and is freely editable.
+**מצבה (authorizedQty) of a serialized item moves only on a deliberate stock action, and is never recounted.** קליטה, הוספת מסד, הסרת מסד and "הוסף למצבה" move it by exactly what they add or remove, through `apps/api/src/items/move-authorized-qty.ts` (`moveAuthorizedQty(tx, itemId, delta)`). Issuing, an Excel import and דרוש טיפול write down a held מסד with `item_instances.in_stock = false` and never touch מצבה: recording what a soldier holds never creates stock. Do not reintroduce a `COUNT(item_instances)` sync: some items carry a number typed before their מסדים were registered, and a recount overwrote it in production-like data (see `docs/fix-import-never-adds-stock.md`). `items.service.ts#update` still drops any `authorizedQty` in a PATCH body when the item is/becomes serialized. Bulk items are untouched: their `authorizedQty` is freely editable.
 
 In the UI (`apps/web/src/features/catalog/CatalogPage.tsx`), the edit-item dialog shows מצבה as read-only text + a "נהל מסדים" link for serialized items, instead of an input. All adding/removing of מסדים happens through the `InstancesDialog` (opened via the catalog row's מסדים button or that link), including a confirm-before-delete dialog — removing a מסד held by an open signature is blocked server-side with a 409 naming the holder.
 

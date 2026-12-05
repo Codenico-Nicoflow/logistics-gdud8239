@@ -1373,6 +1373,9 @@ export const he = {
   },
 
   catalog: {
+    notInStock: 'לא נספר במצבה',
+    addToStock: 'הוסף למצבה',
+    addedToStock: (serial: string) => `מסד ${serial} נוסף למצבה`,
     order: {
       open: 'סדר הצגה',
       title: 'סדר הצגה של הפריטים',

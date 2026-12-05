@@ -11,6 +11,7 @@ import { SetInstanceStatusDto } from './dto/set-instance-status.dto';
 import { CreateInstanceDto } from './dto/create-instance.dto';
 import { ReplaceRepairedDto } from './dto/replace-repaired.dto';
 import { ReorderItemsDto } from './dto/reorder-items.dto';
+import { SetInstanceStockDto } from './dto/set-instance-stock.dto';
 
 @RequireDomain('armory')
 @Controller('items')
@@ -83,6 +84,12 @@ export class ItemsController {
   @Get(':id/replacements')
   replacements(@Param('id', ParseUUIDPipe) id: string) {
     return this.items.replacements(id);
+  }
+
+  @Patch('instances/:instanceId/stock')
+  @Roles('admin')
+  setInstanceStock(@Param('instanceId', ParseUUIDPipe) instanceId: string, @Body() body: SetInstanceStockDto) {
+    return this.items.setInstanceStock(instanceId, body.inStock);
   }
 
   @Patch('instances/:instanceId/status')

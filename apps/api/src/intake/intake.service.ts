@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { syncAuthorizedQty } from '../items/sync-authorized-qty';
+import { moveAuthorizedQty } from '../items/move-authorized-qty';
 import type { SubmitIntakeDto } from './dto/submit-intake.dto';
 
 /**
@@ -44,7 +44,8 @@ export class IntakeService {
       let serialsCreated = 0;
       let serialsSkipped = 0;
       const bulkTotals = new Map<string, number>();
-      const touchedSerializedItems = new Set<string>();
+      const addedPerItem = new Map<string, number>();
+      const added = (itemId: string): void => void addedPerItem.set(itemId, (addedPerItem.get(itemId) ?? 0) + 1);
 
       for (const row of dto.rows) {
         if (row.kind === 'serial') {
@@ -53,21 +54,27 @@ export class IntakeService {
             where: { itemId_serial: { itemId: row.itemId, serial } },
           });
           if (existing) {
-            serialsSkipped++;
+            // A מסד that was only written down (a soldier holds it) arriving on an intake sheet is now real stock.
+            const promoted = await tx.itemInstance.updateMany({ where: { id: existing.id, inStock: false }, data: { inStock: true } });
+            if (promoted.count === 0) serialsSkipped++;
+            else {
+              serialsCreated++;
+              added(row.itemId);
+            }
             continue;
           }
           await tx.itemInstance.create({
             data: { itemId: row.itemId, serial, status: 'OK', notes: row.notes?.trim() || null },
           });
           serialsCreated++;
-          touchedSerializedItems.add(row.itemId);
+          added(row.itemId);
         } else {
           bulkTotals.set(row.itemId, (bulkTotals.get(row.itemId) ?? 0) + row.quantity!);
         }
       }
 
-      for (const itemId of touchedSerializedItems) {
-        await syncAuthorizedQty(tx, itemId);
+      for (const [itemId, count] of addedPerItem) {
+        await moveAuthorizedQty(tx, itemId, count);
       }
 
       for (const [itemId, addQty] of bulkTotals) {

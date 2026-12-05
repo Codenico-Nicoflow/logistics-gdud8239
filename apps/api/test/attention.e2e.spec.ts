@@ -105,6 +105,9 @@ describe('דרוש טיפול', () => {
       `SELECT ii.serial, sg.needs_attention AS needs FROM signatures sg JOIN item_instances ii ON ii.id = sg.item_instance_id WHERE sg.id = '${id.sigNoSerial}'`,
     );
     expect(sig).toEqual([{ serial: '1234', needs: false }]);
+    // Typing the מסד records what he holds; it is not new stock.
+    expect(await ownerQuery(`SELECT 1 FROM item_instances WHERE battalion_id = '${B}' AND serial = '1234' AND NOT in_stock`)).toHaveLength(1);
+    expect((await ownerQuery<{ q: number }>(`SELECT authorized_qty AS q FROM items WHERE id = '${id.m4}'`))[0]?.q).toBe(0);
     expect((await list()).counts.missingSerial).toBe(0);
     await as('armory').post('/attention/serial').send({ signatureId: id.sigNoSerial, serial: '9999' }).expect(409);
   });
