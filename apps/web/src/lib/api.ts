@@ -496,7 +496,7 @@ export const api = createApi({
     updateItem: build.mutation<Item, { id: string } & Partial<Item>>({
       query: ({ id, ...body }) => ({ url: `/items/${id}`, method: 'PATCH', body }),
       // 'Signatures': holders carry their items, so a changed "אפשר לאפסן" must reach the אפסון picker without a reload.
-      invalidatesTags: ['Items', 'Reports', 'Kits', 'Signatures'],
+      invalidatesTags: ['Items', 'Reports', 'Kits', 'Signatures', 'Attention', 'Counts'],
     }),
     deletionCheck: build.query<DeletionCheck, string>({
       query: (id) => `/items/${id}/deletion-check`,
@@ -689,6 +689,18 @@ export const api = createApi({
     attentionDismiss: build.mutation<{ ok: true }, { issueId: string; note?: string }>({
       query: ({ issueId, ...body }) => ({ url: `/attention/issues/${issueId}/dismiss`, method: 'POST', body }),
       invalidatesTags: ['Attention'],
+    }),
+    attentionStockSerial: build.mutation<{ ok: true }, { itemId: string; serial: string }>({
+      query: (body) => ({ url: '/attention/stock/serial', method: 'POST', body }),
+      invalidatesTags: ['Attention', 'Items'],
+    }),
+    attentionStockCount: build.mutation<{ counted: number }, { itemId: string }>({
+      query: (body) => ({ url: '/attention/stock/count-registered', method: 'POST', body }),
+      invalidatesTags: ['Attention', 'Items'],
+    }),
+    attentionStockAlign: build.mutation<{ authorized: number }, { itemId: string }>({
+      query: (body) => ({ url: '/attention/stock/align', method: 'POST', body }),
+      invalidatesTags: ['Attention', 'Items', 'Reports', 'Counts'],
     }),
     attentionResolveConflict: build.mutation<{ ok: true }, { itemId: string; serial: string; soldierId?: string }>({
       query: (body) => ({ url: '/attention/conflicts/resolve', method: 'POST', body }),
@@ -1149,6 +1161,9 @@ export const {
   useAttentionAssignMutation,
   useAttentionDismissMutation,
   useAttentionResolveConflictMutation,
+  useAttentionStockSerialMutation,
+  useAttentionStockCountMutation,
+  useAttentionStockAlignMutation,
   useArmoryImportPreviewMutation,
   useArmoryImportCommitMutation,
   useQmImportPreviewMutation,

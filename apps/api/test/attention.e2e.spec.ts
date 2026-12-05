@@ -91,7 +91,7 @@ afterAll(async () => {
 describe('דרוש טיפול', () => {
   it('lists the four kinds with counts, and a viewer cannot see it', async () => {
     const body = await list();
-    expect(body.counts).toEqual({ missingSerial: 1, needsItem: 2, serialConflict: 1, missingPersonalNumber: 1, total: 5 });
+    expect(body.counts).toEqual({ missingSerial: 1, stockGap: 0, needsItem: 2, serialConflict: 1, missingPersonalNumber: 1, total: 5 });
     expect(body.missingSerial[0]).toMatchObject({ signatureId: id.sigNoSerial, item: { name: 'M-4' }, soldier: { name: 'דנה טיפול' } });
     expect(body.serialConflicts[0]).toMatchObject({ itemName: 'נגב', serial: '777' });
     expect(body.serialConflicts[0].claimants.map((c: { soldier: { name: string } }) => c.soldier.name).sort()).toEqual(['דנה טיפול', 'רון טיפול']);
@@ -191,5 +191,34 @@ describe('דרוש טיפול', () => {
   it('records each fix in the security log', async () => {
     const events = await ownerQuery(`SELECT 1 FROM security_events WHERE battalion_id = '${B}' AND type = 'ARMORY_ATTENTION_FIX'`);
     expect(events.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('מצבה typed ahead of its מסדים', () => {
+  const gapOf = async (itemId: string) => ((await list()).stockGaps as { itemId: string; authorized: number; counted: number; uncounted: number }[]).find((g) => g.itemId === itemId);
+  const qty = async (itemId: string) => (await ownerQuery<{ q: number }>(`SELECT authorized_qty AS q FROM items WHERE id = '${itemId}'`))[0]?.q;
+
+  it('lets an admin raise a serial item\'s number, lists the gap, and closes it without moving the number again', async () => {
+    const item = await runAsBattalion(B, () => prisma.item.create({ data: { name: 'עכבר', category: 'OPTICS', isSerialized: true } }));
+    const patch = (who: Who, authorizedQty: number) => request(app.getHttpServer()).patch(`/api/items/${item.id}`).set('Cookie', jars[who] as string).send({ authorizedQty });
+    await patch('armory', 3).expect(403);
+    await patch('admin', 3).expect(200);
+    expect(await gapOf(item.id)).toMatchObject({ authorized: 3, counted: 0, uncounted: 0 });
+
+    // A מסד a soldier already holds, written down but not counted.
+    await runAsBattalion(B, () => prisma.itemInstance.create({ data: { itemId: item.id, serial: 'HELD', inStock: false } }));
+    const counted = await as('armory').post('/attention/stock/count-registered').send({ itemId: item.id }).expect(201);
+    expect(counted.body.counted).toBe(1);
+    await as('armory').post('/attention/stock/serial').send({ itemId: item.id, serial: 'NEW-1' }).expect(201);
+    await as('armory').post('/attention/stock/serial').send({ itemId: item.id, serial: 'NEW-1' }).expect(409);
+    expect(await qty(item.id)).toBe(3);
+    expect(await gapOf(item.id)).toMatchObject({ authorized: 3, counted: 2 });
+
+    // The rest is not going to be found: only an admin changes the number.
+    await as('armory').post('/attention/stock/align').send({ itemId: item.id }).expect(403);
+    await as('admin').post('/attention/stock/align').send({ itemId: item.id }).expect(201);
+    expect(await qty(item.id)).toBe(2);
+    expect(await gapOf(item.id)).toBeUndefined();
+    await as('armory').post('/attention/stock/serial').send({ itemId: item.id, serial: 'NEW-2' }).expect(409);
   });
 });

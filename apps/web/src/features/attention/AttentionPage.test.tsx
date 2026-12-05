@@ -15,13 +15,14 @@ const dana = { id: 's1', name: 'דנה כהן', company: 'A' };
 const ron = { id: 's2', name: 'רון לוי', company: 'B' };
 
 const LIST: AttentionList = {
-  counts: { missingSerial: 1, needsItem: 1, serialConflict: 1, missingPersonalNumber: 1, total: 4 },
+  counts: { missingSerial: 1, stockGap: 1, needsItem: 1, serialConflict: 1, missingPersonalNumber: 1, total: 5 },
+  stockGaps: [{ itemId: 'i9', itemName: 'ציין לייזר', authorized: 45, counted: 10, uncounted: 22 }],
   missingSerial: [{ signatureId: 'sig1', soldier: dana, item: { id: 'i1', name: 'M-4' }, receiptNo: '70', signedAt: '2026-11-01T09:00:00.000Z' }],
   needsItem: [{ issueId: 'iss1', soldier: ron, serial: '4133', receiptNo: null, detail: 'עמודת "סוג" ריקה, מסד 4133', rowNumber: 25 }],
   serialConflicts: [{ itemId: 'i2', itemName: 'נגב', serial: '777', claimants: [{ issueId: 'c1', soldier: dana, rowNumber: 30 }, { issueId: 'c2', soldier: ron, rowNumber: 31 }] }],
   missingPersonalNumber: [{ soldier: { id: 's3', name: 'בלי מספר', company: 'A' }, itemCount: 2 }],
 };
-const EMPTY: AttentionList = { counts: { missingSerial: 0, needsItem: 0, serialConflict: 0, missingPersonalNumber: 0, total: 0 }, missingSerial: [], needsItem: [], serialConflicts: [], missingPersonalNumber: [] };
+const EMPTY: AttentionList = { counts: { missingSerial: 0, stockGap: 0, needsItem: 0, serialConflict: 0, missingPersonalNumber: 0, total: 0 }, stockGaps: [], missingSerial: [], needsItem: [], serialConflicts: [], missingPersonalNumber: [] };
 
 function show(list: AttentionList, extra: Parameters<typeof respond>[0] = {}): void {
   respond({
@@ -33,13 +34,16 @@ function show(list: AttentionList, extra: Parameters<typeof respond>[0] = {}): v
     'POST /api/attention/issues/iss1/dismiss': { status: 201, body: { ok: true } },
     'POST /api/attention/conflicts/resolve': { status: 201, body: { ok: true } },
     'PATCH /api/soldiers/s3': { status: 200, body: {} },
+    'POST /api/attention/stock/serial': { status: 201, body: { ok: true } },
+    'POST /api/attention/stock/count-registered': { status: 201, body: { counted: 22 } },
+    'POST /api/attention/stock/align': { status: 201, body: { authorized: 10 } },
     ...extra,
   });
   render(
     <Provider store={store}>
       <ToastProvider>
         <MemoryRouter>
-          <AttentionPage />
+          <AttentionPage isAdmin />
         </MemoryRouter>
       </ToastProvider>
     </Provider>,
@@ -128,5 +132,22 @@ describe('דרוש טיפול', () => {
     fireEvent.change(within(card).getByLabelText(t.personalNumber), { target: { value: '8123456' } });
     fireEvent.click(within(card).getByRole('button', { name: t.savePn }));
     await waitFor(() => expect(body('PATCH', '/api/soldiers/s3')).toEqual({ personalNumber: '8123456' }));
+  });
+
+  it('closes a gap between מצבה and מסדים: add a serial, count the registered ones, or fix the number', async () => {
+    show(LIST);
+    const card = (await screen.findByText('ציין לייזר')).closest('li') as HTMLElement;
+    expect(within(card).getByText(t.stockMissing(35))).toBeTruthy();
+    fireEvent.change(within(card).getByLabelText(t.serialLabel), { target: { value: 'Z-9' } });
+    fireEvent.click(within(card).getByRole('button', { name: t.addStockSerial }));
+    await waitFor(() => expect(body('POST', '/api/attention/stock/serial')).toEqual({ itemId: 'i9', serial: 'Z-9' }));
+    const count = within(card).getByRole('button', { name: t.countRegistered(22) }) as HTMLButtonElement;
+    await waitFor(() => expect(count.disabled).toBe(false));
+    fireEvent.click(count);
+    await waitFor(() => expect(body('POST', '/api/attention/stock/count-registered')).toEqual({ itemId: 'i9' }));
+    const align = within(card).getByRole('button', { name: t.alignStock(10) }) as HTMLButtonElement;
+    await waitFor(() => expect(align.disabled).toBe(false));
+    fireEvent.click(align);
+    await waitFor(() => expect(body('POST', '/api/attention/stock/align')).toEqual({ itemId: 'i9' }));
   });
 });

@@ -617,11 +617,9 @@ function ItemDialog({
   const isSaving = createState.isLoading || updateState.isLoading;
   const message = apiErrorMessage(createState.error ?? updateState.error);
 
-  // מצבה is never typed for a serialized item — it is the מסד count. Editing
-  // an existing one while it's serialized sends the existing value through
-  // untouched (the backend ignores it anyway); unchecking the box re-enables
-  // the field, seeded with whatever it last showed.
-  const matsevaIsDerived = isSerialized && !!item;
+  // An existing serial item's number is sent only when it was changed here, so a form left open cannot put back an old one.
+  const serialStock = isSerialized && !!item;
+  const matsevaUnchanged = serialStock && Number(authorizedQty) === item.authorizedQty;
 
   async function submit(): Promise<void> {
     const payload = {
@@ -630,7 +628,7 @@ function ItemDialog({
       isSerialized,
       inSummary,
       ifsunAllowed,
-      authorizedQty: matsevaIsDerived ? item.authorizedQty : Number(authorizedQty) || 0,
+      authorizedQty: Number(authorizedQty) || 0,
       yamahQty: Number(yamahQty) || 0,
       // A serialized item's repair list is its מסדים marked בתיקון (derived), so nothing is sent for it.
       ...(isSerialized ? {} : { repairQty: Number(repairQty) || 0, repairSerials }),
@@ -639,8 +637,9 @@ function ItemDialog({
         .map((a) => a.trim())
         .filter(Boolean),
     };
+    const { authorizedQty: typed, ...rest } = payload;
     const result = item
-      ? await update({ id: item.id, ...payload })
+      ? await update({ id: item.id, ...rest, ...(matsevaUnchanged ? {} : { authorizedQty: typed }) })
       : await create(payload);
     if (result.data) {
       toast.success({
@@ -690,30 +689,21 @@ function ItemDialog({
           setIfsunAllowed(v);
         }}
       />
-      {matsevaIsDerived ? (
-        <div className="rounded-ctl border border-rule bg-card px-3 py-2">
-          <span className="block text-meta text-graphite">{he.catalog.authorized}</span>
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="font-semibold">{he.catalog.authorizedDerived(item.authorizedQty)}</span>
-            {onManageInstances && (
-              <button
-                onClick={onManageInstances}
-                className="text-meta font-semibold text-field-dark hover:underline"
-              >
-                {he.catalog.manageInstances}
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
+      <div className="space-y-1">
         <TextField
           label={he.catalog.authorized}
           value={authorizedQty}
           onChange={setAuthorizedQty}
           type="number"
           required
+          hint={serialStock ? he.catalog.authorizedSerialHint : undefined}
         />
-      )}
+        {serialStock && onManageInstances && (
+          <button type="button" onClick={onManageInstances} className="min-h-11 text-meta font-semibold text-field-dark hover:underline">
+            {he.catalog.manageInstances}
+          </button>
+        )}
+      </div>
       <TextField
         label={he.catalog.yamahQty}
         value={yamahQty}
