@@ -104,6 +104,7 @@ export class SignaturesService {
     const where: Prisma.SignatureWhereInput = {
       ...(query.includeReturned ? {} : { returnedAt: null }),
       ...(query.itemId ? { itemId: query.itemId } : {}),
+      ...(query.itemIds?.length ? { itemId: { in: query.itemIds } } : {}),
       ...(query.soldierId ? { soldierId: query.soldierId } : {}),
       ...(query.company ? { soldier: { company: query.company } } : {}),
       ...(query.q ? { OR: searchClauses(query.q) } : {}),
@@ -136,11 +137,17 @@ export class SignaturesService {
    * one row per soldier with their items underneath.
    */
   async holders(query: QuerySignaturesDto): Promise<Paginated<unknown>> {
+    // Holding an item means holding it now: only open signatures count. With several items, `any` needs one of them
+    // and `all` needs each of them (one open signature per item), so "who has a נגב and a מאג" is a real question.
+    const wanted = [...new Set([...(query.itemId ? [query.itemId] : []), ...(query.itemIds ?? [])])];
+    const holding = (itemId: string): Prisma.SoldierWhereInput => ({ signatures: { some: { returnedAt: null, itemId } } });
     const where: Prisma.SoldierWhereInput = {
-      signatures: { some: { returnedAt: null } },
-      ...(query.company ? { company: query.company } : {}),
-      ...(query.itemId ? { signatures: { some: { returnedAt: null, itemId: query.itemId } } } : {}),
-      ...(query.q ? { OR: soldierClauses(query.q) } : {}),
+      AND: [
+        { signatures: { some: { returnedAt: null } } },
+        ...(wanted.length === 0 ? [] : query.match === 'all' ? wanted.map(holding) : [{ OR: wanted.map(holding) }]),
+        ...(query.company ? [{ company: query.company }] : []),
+        ...(query.q ? [{ OR: soldierClauses(query.q) }] : []),
+      ],
     };
 
     const [soldiers, total] = await Promise.all([

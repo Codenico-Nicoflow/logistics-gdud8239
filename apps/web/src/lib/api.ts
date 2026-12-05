@@ -273,6 +273,9 @@ export const api = createApi({
         q?: string;
         company?: Company;
         itemId?: string;
+        /** Comma-separated item ids; with `match` 'all' a soldier must hold each of them. */
+        itemIds?: string;
+        match?: 'any' | 'all';
         take?: number;
         skip?: number;
       }
