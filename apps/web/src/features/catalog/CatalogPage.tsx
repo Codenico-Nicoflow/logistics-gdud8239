@@ -30,12 +30,14 @@ import {
 } from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
+import { ItemOrderDialog } from './ItemOrderDialog';
 import { IFSUN_DEFAULT_CATEGORIES, type DeletionCheck, type Item, type ItemCategory, type ItemInstanceWithHolder } from '../../lib/types';
 
 const CATEGORIES: ItemCategory[] = ['WEAPON', 'OPTICS', 'DRONE', 'GEAR', 'AMMO'];
 
 export function CatalogPage() {
   const { data: items, isLoading } = useItemsQuery();
+  const [ordering, setOrdering] = useState(false);
   const { data: summary } = useSummaryQuery();
   const [editing, setEditing] = useState<Item | null>(null);
   const [adding, setAdding] = useState(false);
@@ -53,8 +55,14 @@ export function CatalogPage() {
           <h1 className="text-display font-bold">{he.catalog.title}</h1>
           <p className="mt-1 text-ink-soft">{he.catalog.subtitle}</p>
         </div>
-        <Button onClick={() => setAdding(true)}>{he.catalog.add}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="quiet" onClick={() => setOrdering(true)}>
+            {he.catalog.order.open}
+          </Button>
+          <Button onClick={() => setAdding(true)}>{he.catalog.add}</Button>
+        </div>
       </div>
+      {ordering && <ItemOrderDialog onClose={() => setOrdering(false)} />}
 
       <Panel>
         {/* Phone: a card per item. Ten columns cannot fit, and a table cut off inside its card hid most

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { InstanceStatus } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -10,6 +10,7 @@ import { UpdateItemDto } from './dto/update-item.dto';
 import { SetInstanceStatusDto } from './dto/set-instance-status.dto';
 import { CreateInstanceDto } from './dto/create-instance.dto';
 import { ReplaceRepairedDto } from './dto/replace-repaired.dto';
+import { ReorderItemsDto } from './dto/reorder-items.dto';
 
 @RequireDomain('armory')
 @Controller('items')
@@ -19,6 +20,13 @@ export class ItemsController {
   @Get()
   findAll(@Query('includeInactive') includeInactive?: string) {
     return this.items.findAll(includeInactive === 'true');
+  }
+
+  /** Declared before `:id` so "order" is not read as an id. */
+  @Put('order')
+  @Roles('admin')
+  reorder(@Body() dto: ReorderItemsDto) {
+    return this.items.reorder(dto);
   }
 
   @Get(':id')

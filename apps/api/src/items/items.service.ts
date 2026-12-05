@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InstanceStatus, Item, Prisma } from '@prisma/client';
+import { InstanceStatus, Item, ItemCategory, Prisma } from '@prisma/client';
 import { ItemKitsService } from '../item-kits/item-kits.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { syncAuthorizedQty } from './sync-authorized-qty';
@@ -13,6 +13,7 @@ import type { ReplaceRepairedDto } from './dto/replace-repaired.dto';
 import type { UpdateItemDto } from './dto/update-item.dto';
 import type { CreateInstanceDto } from './dto/create-instance.dto';
 import { ITEM_ORDER } from '../common/item-order';
+import { ReorderItemsDto } from './dto/reorder-items.dto';
 
 @Injectable()
 export class ItemsService {
@@ -109,8 +110,11 @@ export class ItemsService {
     const repairQty = dto.isSerialized ? 0 : (dto.repairQty ?? 0);
     const repairSerials = dto.isSerialized ? [] : this.checkRepairSerials(dto.repairSerials ?? [], repairQty);
 
+    // A new item goes to the end of the list; the admin moves it from the catalog's סדר הצגה.
+    const last = await this.prisma.item.aggregate({ _max: { sortOrder: true } });
     const created = await this.prisma.item.create({
       data: {
+        sortOrder: (last._max.sortOrder ?? 0) + 10,
         name: dto.name.trim(),
         aliases: dto.aliases ?? [],
         category: dto.category,
@@ -125,6 +129,29 @@ export class ItemsService {
       },
     });
     return (await this.withRepair([created]))[0] ?? created;
+  }
+
+  /**
+   * Saves the order the admin arranged. The client sends every item, so a list that no longer matches (someone added or
+   * deleted an item meanwhile) is refused rather than half applied: the screen reloads and the admin sees the current list.
+   */
+  async reorder(dto: ReorderItemsDto): Promise<{ count: number }> {
+    const all = await this.prisma.item.findMany({ select: { id: true, category: true, name: true } });
+    let ids: string[];
+    if (dto.reset) {
+      const categoryRank = new Map(Object.values(ItemCategory).map((c, i) => [c, i]));
+      ids = [...all]
+        .sort((a, b) => (categoryRank.get(a.category) ?? 0) - (categoryRank.get(b.category) ?? 0) || a.name.localeCompare(b.name, 'he'))
+        .map((i) => i.id);
+    } else {
+      ids = dto.ids ?? [];
+      const known = new Set(all.map((i) => i.id));
+      if (ids.length !== all.length || ids.some((id) => !known.has(id))) {
+        throw new ConflictException('רשימת הפריטים השתנתה בינתיים. הסדר לא נשמר, נטען מחדש');
+      }
+    }
+    await this.prisma.$transaction(ids.map((id, index) => this.prisma.item.update({ where: { id }, data: { sortOrder: (index + 1) * 10 } })));
+    return { count: ids.length };
   }
 
   async update(id: string, dto: UpdateItemDto): Promise<Item> {
