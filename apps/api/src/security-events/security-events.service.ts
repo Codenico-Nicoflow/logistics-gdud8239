@@ -27,6 +27,8 @@ export const SecurityEventType = {
   QM_RESET: 'QM_RESET',
   /** An admin credited every open armory signature of the battalion at once (the detail says how many). */
   ARMORY_RETURN_EVERYONE: 'ARMORY_RETURN_EVERYONE',
+  /** An admin synced the armory's holdings with an Excel file (the detail says how much was added and taken back). */
+  ARMORY_IMPORT_SYNC: 'ARMORY_IMPORT_SYNC',
   /** The platform admin set or cleared one of a battalion's Slack channels. */
   SLACK_CHANGED: 'SLACK_CHANGED',
 } as const;

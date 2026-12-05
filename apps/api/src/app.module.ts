@@ -26,6 +26,7 @@ import { BattalionModule } from './battalion/battalion.module';
 import { CompaniesModule } from './companies/companies.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { IntakeModule } from './intake/intake.module';
+import { ArmoryImportModule } from './armory-import/armory-import.module';
 import { MovementsModule } from './movements/movements.module';
 import { CountsModule } from './counts/counts.module';
 import { MesakemModule } from './mesakem/mesakem.module';
@@ -118,6 +119,7 @@ import { PlatformAdminGuard } from './auth/guards/platform-admin.guard';
     SlackModule,
     PermissionsModule,
     IntakeModule,
+    ArmoryImportModule,
     MovementsModule,
     IfsunModule,
     CountsModule,

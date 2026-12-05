@@ -20,6 +20,8 @@ import type {
   QmForm,
   QmFormSummary,
   QmGrid,
+  ArmoryImportPlan,
+  ArmoryImportResult,
   QmImportPlan,
   QmImportResult,
   QmRasapCompany,
@@ -642,6 +644,20 @@ export const api = createApi({
       query: ({ file, createMissing, createSoldiers }) => ({ url: `/quartermaster/import?commit=true&createMissing=${createMissing}&createSoldiers=${createSoldiers}`, method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
       invalidatesTags: ['Qm'],
     }),
+    // Same raw-body upload as the אפסנאות import. The commit carries the preview's fingerprint: the server refuses it if
+    // what the armory holds changed since, so what is applied is exactly what was shown.
+    armoryImportPreview: build.mutation<{ plan: ArmoryImportPlan; fingerprint: string }, { file: File; createSoldiers: boolean }>({
+      query: ({ file, createSoldiers }) => ({ url: `/armory-import?createSoldiers=${createSoldiers}`, method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
+    }),
+    armoryImportCommit: build.mutation<{ plan: ArmoryImportPlan; result: ArmoryImportResult }, { file: File; createSoldiers: boolean; fingerprint: string; confirm?: string }>({
+      query: ({ file, createSoldiers, fingerprint, confirm }) => ({
+        url: `/armory-import?commit=true&createSoldiers=${createSoldiers}&fingerprint=${fingerprint}${confirm ? `&confirm=${encodeURIComponent(confirm)}` : ''}`,
+        method: 'POST',
+        body: file,
+        headers: { 'Content-Type': XLSX_TYPE },
+      }),
+      invalidatesTags: ['Signatures', 'Soldiers', 'Items', 'Movements', 'Reports', 'Counts', 'Ifsun'],
+    }),
     qmResetPreview: build.query<QmResetCounts, void>({
       query: () => '/quartermaster/reset',
       providesTags: ['Qm'],
@@ -1086,6 +1102,8 @@ export const {
   useCreateQmFormMutation,
   useQmFormsQuery,
   useQmGridQuery,
+  useArmoryImportPreviewMutation,
+  useArmoryImportCommitMutation,
   useQmImportPreviewMutation,
   useQmResetPreviewQuery,
   useQmResetMutation,

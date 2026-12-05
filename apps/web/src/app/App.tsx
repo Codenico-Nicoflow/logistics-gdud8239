@@ -30,6 +30,7 @@ import { QuartermasterGridPage } from '../features/quartermaster/QuartermasterGr
 import { QuartermasterIssuePage } from '../features/quartermaster/QuartermasterIssuePage';
 import { QuartermasterMovementsPage } from '../features/quartermaster/QuartermasterMovementsPage';
 import { QuartermasterSummaryPage } from '../features/quartermaster/QuartermasterSummaryPage';
+import { ArmoryImportPage } from '../features/armory-import/ArmoryImportPage';
 import { QuartermasterImportPage } from '../features/quartermaster/QuartermasterImportPage';
 import { QuartermasterRasapsPage } from '../features/quartermaster/QuartermasterRasapsPage';
 import { useModules } from '../features/modules/useModules';
@@ -62,6 +63,8 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
       return <QuartermasterMovementsPage />;
     case 'qmSummary':
       return <QuartermasterSummaryPage />;
+    case 'armoryImport':
+      return <ArmoryImportPage />;
     case 'qmImport':
       return <QuartermasterImportPage />;
     case 'qmCatalog':

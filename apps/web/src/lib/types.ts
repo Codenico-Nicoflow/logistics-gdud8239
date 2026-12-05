@@ -444,6 +444,22 @@ export type QmImportPlan = {
   totals: { itemsNew: number; itemsExisting: number; itemsReordered: number; companiesCreated: number; soldiersCreated: number; standInsCreated: number; soldiersImport: number; soldiersSkipped: number; soldiersUnmatched: number; units: number };
 };
 
+/** The armory import (sync with the צלמ sheet): what a preview says would be added and taken back. */
+export type ArmoryChangeLine = { item: string; serial: string | null; quantity: number; note?: string };
+export type ArmorySoldierChange = { name: string; company: string; status: 'new' | 'existing' | 'not-in-file'; adds: ArmoryChangeLine[]; returns: ArmoryChangeLine[]; receipts: number };
+export type ArmoryImportPlan = {
+  sheetName: string;
+  totals: { rows: number; skippedRows: number; soldiersInFile: number; soldiersNew: number; soldiersChanged: number; adds: number; returns: number; receipts: number; unchanged: number; flagged: number };
+  changes: ArmorySoldierChange[];
+  unknownItems: { name: string; rows: number }[];
+  unmatchedSoldiers: { name: string; company: string; rows: number }[];
+  problems: { level: 'blocking' | 'warning'; text: string }[];
+  returnShare: { units: number; ofUnits: number };
+  needsPhrase: boolean;
+  hasReceiptColumn: boolean;
+};
+export type ArmoryImportResult = { soldiersCreated: number; added: number; returned: number; receipts: number; flagged: number };
+
 export type QmImportResult = { itemsCreated: number; itemsReordered: number; companiesCreated: number; soldiersCreated: number; standInsCreated: number; forms: number; rasapsSet: number; units: number };
 
 /** One row of the אפסנאות movement report. */

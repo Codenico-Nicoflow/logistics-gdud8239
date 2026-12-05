@@ -497,13 +497,14 @@ export class SignaturesService {
     quantity: number,
     notes: string,
     actor: AuthUser,
+    qmOverrideReason?: string,
   ): Promise<Signature> {
     const signature = await tx.signature.findUnique({
       where: { id: signatureId },
       include: { soldier: true, item: true, itemInstance: true },
     });
     if (!signature || signature.returnedAt) throw new NotFoundException('החתימה אינה פעילה');
-    return this.applyReturn(tx, signature, quantity, notes, actor);
+    return this.applyReturn(tx, signature, quantity, notes, actor, qmOverrideReason);
   }
 
   private async applyReturn(
