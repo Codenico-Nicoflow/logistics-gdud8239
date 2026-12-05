@@ -31,6 +31,7 @@ import {
 import { useToast } from '../../components/toast';
 import { StoreDialog, storedQty, type StorableSignature } from '../ifsun/StoreDialog';
 import { he } from '../../i18n/he';
+import { HolderItemFilter, type ItemMatch } from './HolderItemFilter';
 import {
   type AuthUser,
   type Company,
@@ -58,6 +59,14 @@ function asDocumentsState(value: unknown): DocumentsLocationState | null {
   return typeof soldierId === 'string' && typeof q === 'string' ? { soldierId, q } : null;
 }
 
+/** The filtered items this soldier holds, with quantities, so the list says why he is in it. */
+function matchingItems(holder: SignatureHolder, itemIds: readonly string[]): string {
+  const wanted = new Set(itemIds);
+  const byName = new Map<string, number>();
+  for (const s of holder.signatures) if (wanted.has(s.itemId)) byName.set(s.item.name, (byName.get(s.item.name) ?? 0) + s.quantity);
+  return [...byName].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(', ');
+}
+
 /**
  * חתימות — one screen for everything about what a soldier has signed for:
  * pick him from the roster, then switch between "what he holds right now"
@@ -72,14 +81,15 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
   const arrivedWith = asDocumentsState(useLocation().state);
   const [q, setQ] = useState(arrivedWith?.q ?? '');
   const [company, setCompany] = useState<Company | ''>('');
-  const [itemId, setItemId] = useState('');
+  const [itemIds, setItemIds] = useState<string[]>([]);
+  const [match, setMatch] = useState<ItemMatch>('any');
   const [selectedId, setSelectedId] = useState<string | null>(arrivedWith?.soldierId ?? null);
 
   const items = useItemsQuery();
   const { data, isLoading, isFetching } = useSignatureHoldersQuery({
     ...(q ? { q } : {}),
     ...(company ? { company } : {}),
-    ...(itemId ? { itemId } : {}),
+    ...(itemIds.length > 0 ? { itemIds: itemIds.join(','), match } : {}),
     take: PAGE_SIZE,
   });
 
@@ -112,13 +122,14 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
               ...companyOptions,
             ]}
           />
-          <Select
-            value={itemId}
-            onChange={setItemId}
-            options={[
-              { value: '', label: he.signatures.allItems },
-              ...(items.data ?? []).map((i) => ({ value: i.id, label: i.name })),
-            ]}
+          <HolderItemFilter
+            items={items.data ?? []}
+            selected={itemIds}
+            match={match}
+            onChange={(next, nextMatch) => {
+              setItemIds(next);
+              setMatch(nextMatch);
+            }}
           />
         </div>
       </Panel>
@@ -153,6 +164,9 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
                       >
                         <Td className="font-semibold">
                           {h.firstName} {h.lastName}
+                          {itemIds.length > 0 && (
+                            <span className="block text-micro font-normal text-field-dark">{he.signatures.filter.holds(matchingItems(h, itemIds))}</span>
+                          )}
                         </Td>
                         <Td>{nameOf(h.company)}</Td>
                         <Td numeric>{h.itemCount}</Td>
