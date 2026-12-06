@@ -1,16 +1,7 @@
-import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import type { AttendanceStatus } from '@prisma/client';
 import type { Week } from './attendance.service';
-
-/**
- * The Noto Sans Hebrew files ship as two subsets (Hebrew letters, Latin + digits),
- * so a line is drawn in runs, each in the face that actually has its glyphs.
- */
-const FILE = (subset: 'hebrew' | 'latin', weight: 400 | 700): string =>
-  require.resolve(`@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-${subset}-${weight}-normal.woff`);
-
-const HE = /[֐-׿]/;
+import { drawText, registerHebrewFonts, type DrawOpts } from '../common/pdf-text';
 
 const STATUS_HE: Record<AttendanceStatus, { m: string; f: string }> = {
   PRESENT: { m: 'נוכח', f: 'נוכחת' },
@@ -34,33 +25,6 @@ const STATUS_COLOR: Record<AttendanceStatus, { bg: string; fg: string }> = {
 
 const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
 
-type Run = { text: string; hebrew: boolean; space: boolean };
-
-/**
- * Splits logical text into runs by the face that has the glyphs: Hebrew letters in
- * the Hebrew subset, everything else (digits, spaces, punctuation, Latin) in the Latin
- * one. PDFKit's font layout already sets a Hebrew run right-to-left, so a run is handed
- * over in logical order — it is the runs themselves that are placed right to left.
- */
-function runsOf(text: string): Run[] {
-  const hasHebrew = HE.test(text);
-  const runs: Run[] = [];
-  for (const ch of text) {
-    const hebrew = HE.test(ch);
-    // Whitespace is a run of its own: attached to a neighbour it would end up on that
-    // neighbour's far side once runs are placed right to left.
-    const space = /\s/.test(ch);
-    // Brackets flip inside right-to-left text; a plain glyph would point the wrong way.
-    const out = !hebrew && hasHebrew ? (MIRROR[ch] ?? ch) : ch;
-    const last = runs[runs.length - 1];
-    if (last && last.hebrew === hebrew && last.space === space) last.text += out;
-    else runs.push({ text: out, hebrew, space });
-  }
-  return runs;
-}
-
-const MIRROR: Record<string, string> = { '(': ')', ')': '(', '[': ']', ']': '[', '<': '>', '>': '<' };
-
 function ddmm(iso: string): string {
   const [, m, d] = iso.split('-');
   return `${d}.${m}`;
@@ -75,39 +39,8 @@ export function buildWeekPdf(week: Week, unitName: string, generatedAt: string):
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const files = {
-      he400: readFileSync(FILE('hebrew', 400)),
-      he700: readFileSync(FILE('hebrew', 700)),
-      la400: readFileSync(FILE('latin', 400)),
-      la700: readFileSync(FILE('latin', 700)),
-    };
-    doc.registerFont('he400', files.he400);
-    doc.registerFont('he700', files.he700);
-    doc.registerFont('la400', files.la400);
-    doc.registerFont('la700', files.la700);
-
-    /** Draws `text` right-aligned to `right` (x of its right edge), or centred in [left,right]. */
-    const draw = (
-      text: string,
-      opts: { right: number; left?: number; y: number; size: number; bold?: boolean; color?: string; center?: boolean },
-    ): void => {
-      const w = opts.bold ? 700 : 400;
-      // Text with no Hebrew in it ("Dan Cohen 2", "10 (+1)") reads left to right, so its
-      // runs are laid out in reverse of the right-to-left placement below.
-      const logical = runsOf(text);
-      const ordered = HE.test(text) ? logical : [...logical].reverse();
-      const runs = ordered.map((r) => ({ ...r, font: `${r.hebrew ? 'he' : 'la'}${w}` }));
-      doc.fontSize(opts.size);
-      const widths = runs.map((r) => doc.font(r.font).widthOfString(r.text));
-      const total = widths.reduce((a, b) => a + b, 0);
-      // Logical order runs right to left: the first run sits at the right edge.
-      let x = opts.center && opts.left !== undefined ? opts.left + (opts.right - opts.left + total) / 2 : opts.right;
-      doc.fillColor(opts.color ?? '#14181c');
-      runs.forEach((r, i) => {
-        x -= widths[i] as number;
-        doc.font(r.font).text(r.text, x, opts.y, { lineBreak: false });
-      });
-    };
+    registerHebrewFonts(doc);
+    const draw = (text: string, opts: DrawOpts): void => drawText(doc, text, opts);
 
     const pageW = doc.page.width;
     const margin = 28;

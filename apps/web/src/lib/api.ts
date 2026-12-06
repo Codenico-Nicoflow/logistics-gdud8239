@@ -56,6 +56,8 @@ import type {
   MesakemSheet,
   SoldierEraseCounts,
   SoldierErasePreview,
+  MesakemHistoryEntry,
+  MesakemSnapshot,
   RecentCountSession,
   NewSoldier,
   SoldierDetail,
@@ -189,6 +191,7 @@ export const api = createApi({
         holding?: 'with' | 'without';
         incompleteOnly?: boolean;
         attachedOnly?: boolean;
+        includeInactive?: boolean;
         sort?: 'name' | 'company';
       }
     >({
@@ -385,6 +388,13 @@ export const api = createApi({
     >({
       query: (body) => ({ url: '/mesakem', method: 'POST', body }),
       invalidatesTags: ['Mesakem', 'Reports', 'Counts'],
+    }),
+    mesakemHistory: build.query<MesakemHistoryEntry[], void>({
+      query: () => '/mesakem/history',
+      providesTags: ['Mesakem'],
+    }),
+    mesakemSnapshot: build.query<MesakemSnapshot, string>({
+      query: (id) => `/mesakem/history/${id}`,
     }),
     finishMesakemDay: build.mutation<{ sent: boolean; error?: string }, { sessionDate: string }>({
       query: (body) => ({ url: '/mesakem/finish-day', method: 'POST', body }),
@@ -1126,6 +1136,8 @@ export const {
   useMesakemSheetQuery,
   useSaveMesakemMutation,
   useFinishMesakemDayMutation,
+  useMesakemHistoryQuery,
+  useMesakemSnapshotQuery,
   useCompanyMatrixQuery,
   useMovementsQuery,
   useSnapshotsQuery,

@@ -53,6 +53,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
   const [holding, setHolding] = useState<'' | 'with' | 'without'>('');
   const [incompleteOnly, setIncompleteOnly] = useState(false);
   const [attachedOnly, setAttachedOnly] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
   const [sort, setSort] = useState<'name' | 'company'>('name');
   const [take, setTake] = useState(PAGE_SIZE);
   const [adding, setAdding] = useState(false);
@@ -83,6 +84,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
     ...(holding ? { holding } : {}),
     ...(incompleteOnly ? { incompleteOnly: true } : {}),
     ...(attachedOnly ? { attachedOnly: true } : {}),
+    ...(showInactive ? { includeInactive: true } : {}),
     sort,
     take,
   });
@@ -167,6 +169,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
           <div className="flex flex-wrap gap-4">
             <Checkbox checked={incompleteOnly} onChange={setIncompleteOnly} label={he.soldiers.incompleteFilter} />
             <Checkbox checked={attachedOnly} onChange={setAttachedOnly} label={he.soldiers.attachedFilter} />
+            <Checkbox checked={showInactive} onChange={setShowInactive} label={he.soldiers.showInactive} />
           </div>
           {data && (
             <span className="text-meta text-graphite">
@@ -647,6 +650,7 @@ function EditSoldierDialog({
   const [receiptNo, setReceiptNo] = useState(soldier.receiptNo ?? '');
   const [company, setCompany] = useState<Company>(soldier.company);
   const [isAttached, setIsAttached] = useState(soldier.isAttached);
+  const [deactivated, setDeactivated] = useState(!soldier.isActive);
   const [update, { isLoading, error }] = useUpdateSoldierMutation();
   const toast = useToast();
 
@@ -657,6 +661,8 @@ function EditSoldierDialog({
       lastName: lastName.trim(),
       company,
       isAttached,
+      // Only a change is sent, so editing an already-inactive soldier does not re-run the holds-equipment check.
+      ...(deactivated === soldier.isActive ? { isActive: !deactivated } : {}),
       // Always sent: an empty box clears the number, unlike the optional fields above.
       receiptNo: receiptNo.trim(),
       ...(personalNumber.trim() ? { personalNumber: personalNumber.trim() } : {}),
@@ -710,6 +716,8 @@ function EditSoldierDialog({
           </div>
           <ReceiptNoField company={company} value={receiptNo} onChange={setReceiptNo} />
           <Checkbox checked={isAttached} onChange={setIsAttached} label={he.soldiers.attachedHint} />
+          <Checkbox checked={deactivated} onChange={setDeactivated} label={he.soldiers.deactivate} />
+          <p className="text-micro text-graphite">{he.soldiers.deactivateHint}</p>
 
           {message && (
             <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">

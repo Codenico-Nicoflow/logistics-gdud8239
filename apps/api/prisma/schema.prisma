@@ -166,6 +166,7 @@ model Battalion {
   countSessionReopens        CountSessionReopen[]
   dailySummaryLines          DailySummaryLine[]
   dailySummaryExports        DailySummaryExport[]
+  dailySummarySnapshots      DailySummarySnapshot[]
   attendance                 Attendance[]
   importIssues               ImportIssue[]
   importLogs                 ImportLog[]
@@ -1011,6 +1012,29 @@ model DailySummaryExport {
   @@unique([battalionId, sessionDate])
   @@index([battalionId])
   @@map("daily_summary_exports")
+}
+
+/// What the מסכם looked like when a day was finished ("סיים יום"), one row per send (a correction adds another).
+/// The live sheet is computed from today's signatures and stock, so an old date read back would show today's
+/// numbers; this keeps the day as it was sent. `rows` is the list of `MesakemRow`.
+model DailySummarySnapshot {
+  id           String    @id @default(uuid())
+  /// Tenant. Defaults to the current battalion in the DB (`current_battalion_id()`), so a create
+  /// never has to pass it; see docs/feat-mt-foundation.md.
+  battalionId  String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion    Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  sessionDate  DateTime  @map("session_date") @db.Date
+  takenAt      DateTime  @default(now()) @map("taken_at")
+  takenByName  String    @map("taken_by_name")
+  /// True when the day had already been sent once.
+  isCorrection Boolean   @default(false) @map("is_correction")
+  rows         Json
+  itemCount    Int       @map("item_count")
+  gapCount     Int       @map("gap_count")
+  sentToSlack  Boolean   @default(false) @map("sent_to_slack")
+
+  @@index([battalionId, sessionDate])
+  @@map("daily_summary_snapshots")
 }
 
 model Attendance {

@@ -116,6 +116,8 @@ export type NewSoldier = {
   /** An empty string clears it. */
   receiptNo?: string;
   isAttached?: boolean;
+  /** False takes him off the lists; refused while he holds equipment. */
+  isActive?: boolean;
 };
 
 /** What a company has used so far, so the next note can be numbered without counting the shelf. */
@@ -246,6 +248,21 @@ export type MesakemSheet = {
   /** Closed counts that signed this day's figures — changing them reopens these. */
   signedCounts: { id: string; shift: CountShift; date: string }[];
 };
+
+/** One finished day ("סיים יום"), as it was when it was sent. */
+export type MesakemHistoryEntry = {
+  id: string;
+  /** The day the figures are for (yyyy-mm-dd). */
+  date: string;
+  takenAt: string;
+  takenByName: string;
+  isCorrection: boolean;
+  itemCount: number;
+  gapCount: number;
+  sentToSlack: boolean;
+};
+
+export type MesakemSnapshot = MesakemHistoryEntry & { rows: MesakemRow[] };
 
 export type CountShift = 'EVENING' | 'MORNING';
 
