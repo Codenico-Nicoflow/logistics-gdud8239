@@ -27,9 +27,10 @@ control is now an ✕ inside the field; the search button never changes place.
 
 ## 4. The keyboard covered the item picker on a phone
 
-iOS floats the keyboard over the page without resizing it, so a bottom sheet ended up behind the keys. `Modal` follows
-`visualViewport` while the keyboard covers more than 80px and shrinks its backdrop and its max height to the visible
-part. Nothing changes on a desktop or with the keyboard closed.
+iOS floats the keyboard over the page without resizing it. A first attempt tracked `visualViewport` and resized the
+sheet live; on a real phone it lagged and pushed the search field out of view, so it was dropped. Dialogs with a text
+field (the item picker, the אפסון picker) now use `<Modal anchor="top">` and a fixed height that fits above the
+keyboard: the field and the list stay on screen and the list scrolls inside.
 
 ## 5. No way to clear the item search
 
