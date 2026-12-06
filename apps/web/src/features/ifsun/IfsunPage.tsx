@@ -374,7 +374,7 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal onClose={onClose} anchor="top" className="flex h-[min(60dvh,30rem)] w-full max-w-md flex-col sm:h-[min(70dvh,34rem)]">
+    <Modal onClose={onClose} anchor="top" scroll={false} className="flex h-[min(60dvh,30rem)] w-full max-w-md flex-col sm:h-[min(70dvh,34rem)]">
       <div className="space-y-3 border-b border-rule px-5 py-4">
         <h2 className="text-lead font-semibold">{he.ifsun.newAction}</h2>
         {!holder && <SearchField value={q} onSearch={setQ} placeholder={he.ifsun.pickSoldier} autoFocus />}

@@ -405,7 +405,7 @@ function ItemPicker({
       </button>
 
       {open && (
-        <Modal onClose={close} anchor="top" className="flex w-full max-w-lg flex-col">
+        <Modal onClose={close} anchor="top" scroll={false} className="flex w-full max-w-lg flex-col">
           <div
             // A fixed height that fits above a phone keyboard; the list scrolls inside it.
             className="flex h-[min(52dvh,26rem)] min-h-0 flex-col sm:h-[min(70dvh,34rem)]"

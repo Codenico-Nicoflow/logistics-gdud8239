@@ -58,3 +58,10 @@ paths): issuing never raises מצבה.
 On a phone the item list inside a dialog did not scroll; the page behind it did. `Modal` now pins the body
 (`position: fixed`, scroll position restored on close, counted for stacked dialogs), and the lists inside the two search
 dialogs use `overscroll-contain touch-pan-y`.
+
+## Follow-up 2: iOS Safari and `backdrop-filter`
+
+A list inside a dialog stopped scrolling (and lagged) on iPhone because its ancestors carried a `backdrop-filter`, and
+the dialog panel was a second, outer scroller. On a phone the blur is now off (backdrop and panel; kept from `sm:` up),
+the animation no longer holds its end state (`backwards`, not `both`, so no permanent transformed layer), and the
+two search dialogs use `<Modal scroll={false}>` so the list is the only scroller.
