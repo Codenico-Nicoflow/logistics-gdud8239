@@ -384,7 +384,7 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
           </p>
         )}
       </div>
-      <div className="scroll-slim min-h-0 flex-1 overflow-y-auto">
+      <div className="scroll-slim min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain">
         {!holder ? (
           isFetching ? (
             <Spinner />

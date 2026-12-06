@@ -444,7 +444,7 @@ function ItemPicker({
               id="item-picker-list"
               role="listbox"
               aria-multiselectable="true"
-              className="min-h-0 flex-1 overflow-y-auto"
+              className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain"
             >
               {results.length === 0 && (
                 <li className="px-3 py-6 text-center text-meta text-graphite">{he.common.noResults}</li>
