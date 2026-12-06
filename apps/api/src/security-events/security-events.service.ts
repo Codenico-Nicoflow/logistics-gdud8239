@@ -31,6 +31,8 @@ export const SecurityEventType = {
   ARMORY_IMPORT_SYNC: 'ARMORY_IMPORT_SYNC',
   /** Someone settled a דרוש טיפול item: added a missing מסד, gave a row an item, or chose who holds a doubled מסד. */
   ARMORY_ATTENTION_FIX: 'ARMORY_ATTENTION_FIX',
+  /** An admin erased a soldier together with his whole history (the detail says who and how much). */
+  SOLDIER_ERASED: 'SOLDIER_ERASED',
   /** The platform admin set or cleared one of a battalion's Slack channels. */
   SLACK_CHANGED: 'SLACK_CHANGED',
 } as const;

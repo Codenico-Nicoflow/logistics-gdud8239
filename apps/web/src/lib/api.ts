@@ -54,6 +54,8 @@ import type {
   Snapshot,
   SummaryRow,
   MesakemSheet,
+  SoldierEraseCounts,
+  SoldierErasePreview,
   RecentCountSession,
   NewSoldier,
   SoldierDetail,
@@ -229,6 +231,14 @@ export const api = createApi({
     enlistAll: build.mutation<{ enlisted: number }, void>({
       query: () => ({ url: '/soldiers/enlist-all', method: 'POST' }),
       invalidatesTags: ['Soldiers'],
+    }),
+    soldierErasePreview: build.query<SoldierErasePreview, string>({
+      query: (id) => `/soldiers/${id}/erase-preview`,
+      keepUnusedDataFor: 0,
+    }),
+    eraseSoldier: build.mutation<SoldierEraseCounts, { id: string; confirm: string }>({
+      query: ({ id, confirm }) => ({ url: `/soldiers/${id}/erase`, method: 'POST', body: { confirm } }),
+      invalidatesTags: ['Soldiers', 'Signatures', 'Movements', 'Reports', 'Attention', 'Mesakem'],
     }),
     deleteSoldier: build.mutation<void, string>({
       query: (id) => ({ url: `/soldiers/${id}`, method: 'DELETE' }),
@@ -1174,6 +1184,8 @@ export const {
   useArmoryImportCommitMutation,
   useQmImportPreviewMutation,
   useQmResetPreviewQuery,
+  useSoldierErasePreviewQuery,
+  useEraseSoldierMutation,
   useQmResetMutation,
   useQmImportCommitMutation,
   useQmSummaryQuery,

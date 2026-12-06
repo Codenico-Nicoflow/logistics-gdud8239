@@ -9,6 +9,8 @@ import { ModulesService } from '../modules/modules.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { qmKindsHeld } from '../quartermaster/armory-link';
 import { SoldiersService } from './soldiers.service';
+import { SoldierEraseService } from './soldier-erase.service';
+import { EraseSoldierDto } from './dto/erase-soldier.dto';
 import { CreateSoldierDto } from './dto/create-soldier.dto';
 import { UpdateSoldierDto } from './dto/update-soldier.dto';
 import { QuerySoldiersDto } from './dto/query-soldiers.dto';
@@ -18,13 +20,15 @@ import { SetEnlistedDto } from './dto/set-enlisted.dto';
 export class SoldiersController {
   constructor(
     private readonly soldiers: SoldiersService,
+    private readonly erase: SoldierEraseService,
     private readonly prisma: PrismaService,
     private readonly modules: ModulesService,
   ) {}
 
   /**
    * The roster is shared by both worlds, but what a soldier holds in the armory is not: a user without the armory
-   * gets the people, with no signature counts, no enlistment and no armory-holding filters.
+   * gets the people, with no signature counts and no armory-holding filters. Enlistment (מחויל) is the battalion's, not the
+   * armory's, so both worlds see it and both may change a single soldier's.
    */
   @Get()
   async findAll(@Query() query: QuerySoldiersDto, @CurrentUser() actor: AuthUser) {
@@ -39,7 +43,7 @@ export class SoldiersController {
       ...page,
       rows: page.rows.map((r) => ({
         ...r,
-        ...(inArmory ? {} : { openSignatureCount: 0, isEnlisted: null }),
+        ...(inArmory ? {} : { openSignatureCount: 0 }),
         qmKindsHeld: qm.get(r.id) ?? 0,
       })),
     };
@@ -70,7 +74,7 @@ export class SoldiersController {
   @Get(':id')
   async findOne(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
     const soldier = await this.soldiers.findOne(id, actor.companyScope);
-    return canUseDomain(actor, 'armory') ? soldier : { ...soldier, signatures: [], isEnlisted: null };
+    return canUseDomain(actor, 'armory') ? soldier : { ...soldier, signatures: [] };
   }
 
   /** Called by the UI before creating, to warn about a likely duplicate. */
@@ -93,11 +97,25 @@ export class SoldiersController {
     return this.soldiers.update(id, dto, actor.companyScope);
   }
 
+  /** One soldier, for either world. Enlisting everyone at once stays admin only (`enlist-all`). */
   @Patch(':id/enlistment')
-  @RequireDomain('armory')
   @RequirePermission('soldiers', 'WRITE', ['logistics'])
   setEnlisted(@Param('id') id: string, @Body() dto: SetEnlistedDto, @CurrentUser() actor: AuthUser) {
     return this.soldiers.setEnlisted(id, dto.enlisted, actor.companyScope);
+  }
+
+  /** What erasing him would remove, shown before the admin types the phrase. */
+  @Get(':id/erase-preview')
+  @Roles('admin')
+  erasePreview(@Param('id') id: string) {
+    return this.erase.preview(id);
+  }
+
+  /** Erases the soldier and all his history. Admin only, not company-scoped, confirmed by a typed phrase. */
+  @Post(':id/erase')
+  @Roles('admin')
+  eraseSoldier(@Param('id') id: string, @Body() dto: EraseSoldierDto, @CurrentUser() actor: AuthUser) {
+    return this.erase.erase(id, dto.confirm, actor);
   }
 
   @Delete(':id')

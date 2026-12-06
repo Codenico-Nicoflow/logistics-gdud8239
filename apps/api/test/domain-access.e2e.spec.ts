@@ -91,19 +91,30 @@ describe('armory routes', () => {
 
   it('show a quartermaster-only user the people but nothing of what they hold in the armory', async () => {
     const list = await call('get', '/soldiers?holding=with&take=20', QM_ONLY).expect(200);
-    const rows = list.body.rows as { id: string; openSignatureCount: number; isEnlisted: boolean | null }[];
+    const rows = list.body.rows as { id: string; openSignatureCount: number }[];
     // The armory-holding filter is ignored for him, so the list is the roster and not "who holds armory equipment".
     const roster = await call('get', '/soldiers?take=20', QM_ONLY).expect(200);
     expect(list.body.total).toBe(roster.body.total);
     for (const r of rows) {
       expect(r.openSignatureCount).toBe(0);
-      expect(r.isEnlisted).toBeNull();
+      // Enlistment is the battalion's, not the armory's: he sees it.
+      expect(r).toHaveProperty('isEnlisted');
     }
     const [first] = rows;
     if (first) {
       const one = await call('get', `/soldiers/${first.id}`, QM_ONLY).expect(200);
       expect(one.body.signatures).toEqual([]);
     }
+  });
+
+  it('let a quartermaster-only user change one soldier\'s enlistment, but not enlist everyone', async () => {
+    const [first] = (await call('get', '/soldiers?take=1', QM_ONLY).expect(200)).body.rows as { id: string }[];
+    if (first) {
+      // 200, or 400 when the battalion has no active service period: never the domain/role refusal.
+      const res = await call('patch', `/soldiers/${first.id}/enlistment`, QM_ONLY).send({ enlisted: true });
+      expect([200, 400]).toContain(res.status);
+    }
+    await call('post', '/soldiers/enlist-all', QM_ONLY).expect(403);
   });
 
   it('still shows the armory user his own soldiers\' holdings', async () => {
