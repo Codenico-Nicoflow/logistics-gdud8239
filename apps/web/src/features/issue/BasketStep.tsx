@@ -405,9 +405,10 @@ function ItemPicker({
       </button>
 
       {open && (
-        <Modal onClose={close} className="flex max-h-[85dvh] w-full max-w-lg flex-col">
+        <Modal onClose={close} anchor="top" className="flex w-full max-w-lg flex-col">
           <div
-            className="flex min-h-0 flex-1 flex-col"
+            // A fixed height that fits above a phone keyboard; the list scrolls inside it.
+            className="flex h-[min(52dvh,26rem)] min-h-0 flex-col sm:h-[min(70dvh,34rem)]"
             onKeyDown={(e) => e.key === 'Escape' && close()}
           >
             <header className="space-y-2 border-b border-rule px-4 py-3">
