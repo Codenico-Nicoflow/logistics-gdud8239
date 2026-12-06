@@ -665,12 +665,19 @@ input[type='date']::-webkit-date-and-time-value {
 
 /* Dialogs rise out of the blur: a sheet from the bottom on a phone, a spring pop on a desk. */
 .modal-backdrop {
-  -webkit-backdrop-filter: blur(8px) saturate(1.2);
-  backdrop-filter: blur(8px) saturate(1.2);
-  animation: modal-fade 220ms ease both;
+  animation: modal-fade 220ms ease backwards;
 }
+/* Blur only where there is a pointer: iOS Safari stops a list inside a dialog from scrolling (and lags) when an
+ * ancestor has a backdrop-filter. */
+@media (min-width: 640px) {
+  .modal-backdrop {
+    -webkit-backdrop-filter: blur(8px) saturate(1.2);
+    backdrop-filter: blur(8px) saturate(1.2);
+  }
+}
+/* `backwards`, not `both`: holding the end state keeps the sheet on its own transformed layer for good. */
 .modal-sheet {
-  animation: modal-rise 420ms cubic-bezier(0.2, 1.1, 0.3, 1) both;
+  animation: modal-rise 420ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
 }
 @keyframes modal-fade {
   from { opacity: 0; }

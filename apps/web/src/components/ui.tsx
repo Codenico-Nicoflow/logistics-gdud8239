@@ -79,11 +79,14 @@ export function Modal({
   role = 'dialog',
   className = 'w-full max-w-md',
   anchor = 'bottom',
+  scroll = true,
   children,
 }: {
   onClose: () => void;
   /** A dialog with a text field sticks to the top on a phone: the keyboard covers the bottom half of the screen. */
   anchor?: 'top' | 'bottom';
+  /** False when the content has its own scrolling list: two nested scrollers fight on iOS and the inner one loses. */
+  scroll?: boolean;
   role?: 'dialog' | 'alertdialog';
   className?: string;
   children: ReactNode;
@@ -132,7 +135,7 @@ export function Modal({
         aria-modal="true"
         // Never taller than the screen, and scrollable: with the keyboard open a phone has very little
         // height, and a form that cannot scroll leaves its buttons unreachable.
-        className={`${className} max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-panel border border-white/60 bg-[rgba(255,255,255,0.94)] shadow-lift backdrop-blur-xl modal-sheet`}
+        className={`${className} max-h-[calc(100dvh-2rem)] ${scroll ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} rounded-panel border border-white/60 bg-[rgba(255,255,255,0.97)] shadow-lift sm:bg-[rgba(255,255,255,0.94)] sm:backdrop-blur-xl modal-sheet`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}
