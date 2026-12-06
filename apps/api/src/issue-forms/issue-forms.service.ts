@@ -143,7 +143,8 @@ export class IssueFormsService {
             const instance = await tx.itemInstance.upsert({
               where: { itemId_serial: { itemId: item.id, serial } },
               update: {},
-              create: { itemId: item.id, serial },
+              // Written down as held, never as new stock: issuing something never raises מצבה.
+              create: { itemId: item.id, serial, inStock: false },
             });
             if (instance.status !== 'OK') {
               throw new BadRequestException(
@@ -261,13 +262,19 @@ export class IssueFormsService {
    * would double-count a carried-forward or reduced quantity here. Every
    * line below sets its signature to the new quantity directly instead.
    */
-  async reissue(originalFormId: string, dto: CreateIssueFormDto, actor: AuthUser) {
-    const original = await this.prisma.issueForm.findUniqueOrThrow({
-      where: { id: originalFormId },
-    });
+  /**
+   * `originalFormId` is null for a soldier who holds equipment but has no 1008 at all (an Excel import records what
+   * he holds without a form): the edit is then the first form he ever signs. Either way the basket the operator edits
+   * is everything he holds now, imported lines included, so whatever the new lines leave out is returned: a line
+   * that was never on the old form is no less his than one that was.
+   */
+  async reissue(originalFormId: string | null, dto: CreateIssueFormDto, actor: AuthUser) {
+    const original = originalFormId
+      ? await this.prisma.issueForm.findUniqueOrThrow({ where: { id: originalFormId } })
+      : null;
     const soldier = await this.prisma.soldier.findUnique({ where: { id: dto.soldierId } });
     if (!soldier) throw new NotFoundException('החייל אינו קיים');
-    if (original.soldierId !== soldier.id) {
+    if (original && original.soldierId !== soldier.id) {
       throw new BadRequestException('לא ניתן להחליף טופס בין חיילים שונים');
     }
     if (!soldier.isActive) throw new BadRequestException('החייל אינו פעיל');
@@ -332,7 +339,7 @@ export class IssueFormsService {
 
     // Which form this replaces is recorded on the movements it writes (the audit trail), not in the form's own
     // notes: those are printed and are for what the operator wrote, not for the system's bookkeeping.
-    const supersedeNote = `מחליף טופס 1008 מספר ${original.formNo}`;
+    const supersedeNote = original ? `מחליף טופס 1008 מספר ${original.formNo}` : 'ציוד שנרשם ללא טופס 1008';
     const notes = dto.notes ?? null;
 
     try {
@@ -350,7 +357,7 @@ export class IssueFormsService {
             issuedByNameSnapshot: actor.displayName,
             receiptNo,
             notes,
-            supersedesFormId: original.id,
+            supersedesFormId: original?.id ?? null,
           },
         });
         await this.saveReceiptNo(tx, soldier, receiptNo);
@@ -367,7 +374,8 @@ export class IssueFormsService {
             const instance = await tx.itemInstance.upsert({
               where: { itemId_serial: { itemId: item.id, serial } },
               update: {},
-              create: { itemId: item.id, serial },
+              // Written down as held, never as new stock: issuing something never raises מצבה.
+              create: { itemId: item.id, serial, inStock: false },
             });
             if (instance.status !== 'OK') {
               throw new BadRequestException(
@@ -471,12 +479,7 @@ export class IssueFormsService {
           where: { soldierId: soldier.id, returnedAt: null, id: { notIn: [...touchedSignatureIds] } },
           include: { itemInstance: true },
         });
-        const originalLines = await tx.issueFormLine.findMany({ where: { issueFormId: original.id } });
-        const originalSignatureIds = new Set(
-          originalLines.map((l) => l.signatureId).filter((id): id is string => id !== null),
-        );
         for (const sig of stillOpenFromBefore) {
-          if (!originalSignatureIds.has(sig.id)) continue;
           await tx.signature.update({
             where: { id: sig.id },
             data: { returnedAt: new Date(), returnedByUserId: actor.id },

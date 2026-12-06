@@ -146,7 +146,9 @@ export function BasketStep({
       // is edited on the existing row instead.
       const existing = latest.current.filter((l) => l.item.id === item.id);
       if (existing.length > 0) {
-        if (!item.isSerialized) continue;
+        // A plain item collapses into one serial-less signature server-side, but any number of its units can carry
+        // their own מסד: another row is only refused while the existing one has none.
+        if (!item.isSerialized && existing.some((l) => !l.serial.trim())) continue;
         if (!(await ask({ kind: 'duplicate', item, existing }))) continue;
       }
 
@@ -193,7 +195,16 @@ export function BasketStep({
   ]
     .map(([name, n]) => (n > 1 ? `${name} ×${n}` : name))
     .join(', ');
-  const ready = lines.length > 0 && !missingSerial;
+  // Two rows of the same plain item without a מסד would be one signature; the quantity belongs on a single row.
+  const plainTwice = [
+    ...lines
+      .filter((l) => !l.item.isSerialized && !l.serial.trim())
+      .reduce((counts, l) => counts.set(l.item.name, (counts.get(l.item.name) ?? 0) + 1), new Map<string, number>())
+      .entries(),
+  ]
+    .filter(([, n]) => n > 1)
+    .map(([name]) => name);
+  const ready = lines.length > 0 && !missingSerial && plainTwice.length === 0;
 
   return (
     <div className="space-y-4">
@@ -247,6 +258,12 @@ export function BasketStep({
           {missingSerial && (
             <p className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
               {he.issue.serialRequired(missingSerialNames)}
+            </p>
+          )}
+
+          {plainTwice.length > 0 && (
+            <p className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
+              {he.issue.plainTwice(plainTwice.join(', '))}
             </p>
           )}
 
@@ -395,16 +412,31 @@ function ItemPicker({
           >
             <header className="space-y-2 border-b border-rule px-4 py-3">
               <h2 className="text-lead font-semibold">{he.form1008.addItem}</h2>
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={he.form1008.searchItem}
-                role="combobox"
-                aria-expanded="true"
-                aria-controls="item-picker-list"
-                className="h-11 w-full rounded-ctl border border-rule-strong bg-card-raised px-3 text-body"
-              />
+              <div className="relative">
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={he.form1008.searchItem}
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-controls="item-picker-list"
+                  className="h-11 w-full rounded-ctl border border-rule-strong bg-card-raised ps-3 pe-11 text-[16px] sm:text-body"
+                />
+                {query && (
+                  // Several items are signed one after another: the previous search has to go in one tap.
+                  <button
+                    type="button"
+                    aria-label={he.common.clear}
+                    onClick={() => setQuery('')}
+                    className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-graphite hover:text-ink"
+                  >
+                    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
+                      <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             </header>
 
             <ul
@@ -419,7 +451,7 @@ function ItemPicker({
               {results.map((i) => {
                 const on = picked.includes(i.id);
                 const count = inBasket.get(i.id) ?? 0;
-                const blocked = count > 0 && !i.isSerialized;
+                const blocked = !i.isSerialized && lines.some((l) => l.item.id === i.id && !l.serial.trim());
                 return (
                   <li key={i.id} role="option" aria-selected={on} aria-disabled={blocked}>
                     <button
@@ -640,14 +672,11 @@ function BasketRow({
   onRemove: () => void;
 }) {
   const { item } = line;
-  // A non-serialized נשק/אופטיקה item (e.g. מטולון) can still happen to carry
-  // its own מסד — not every unit of these is tracked that way, so it's
-  // offered rather than required. Toggled on, it replaces the quantity field
-  // the same way a catalog-serialized item's always does; off, it's a plain
-  // quantity row. Bulk accessories (מחסניות, מק פורק, …) never get this
-  // option — a מסד on a box of magazines makes no sense.
-  const canOptIntoSerial =
-    !item.isSerialized && (item.category === 'WEAPON' || item.category === 'OPTICS');
+  // Any item that does not require a מסד can still happen to carry one (a מטולון, a כמכפל: a unit that has a
+  // number written on it, or an Excel that got it wrong), so it is offered rather than required. Toggled on, it
+  // replaces the quantity field the same way a catalog-serialized item's always does; off, it's a plain
+  // quantity row. Offered for every item, not by category: which units are numbered is the battalion's call.
+  const canOptIntoSerial = !item.isSerialized;
   // A restored draft can already carry a מסד on a plain weapon row; the field must show it.
   const [optedIntoSerial, setOptedIntoSerial] = useState(!item.isSerialized && line.serial.trim() !== '');
   const usesSerialField = item.isSerialized || optedIntoSerial;

@@ -345,23 +345,33 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
   const { nameOf } = useCompanies();
   const [q, setQ] = useState('');
   const [holder, setHolder] = useState<SignatureHolder | null>(null);
-  const [picked, setPicked] = useState<StorableSignature | null>(null);
-  const { data, isFetching } = useSignatureHoldersQuery({ q: q || undefined, take: 20 }, { skip: !q });
-
-  if (picked && holder) {
-    return (
-      <StoreDialog
-        signature={picked}
-        soldierName={`${holder.firstName} ${holder.lastName}`}
-        onClose={onClose}
-      />
-    );
-  }
+  // Signature ids ticked for the deposit; they all go in one signed אפסון.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [confirming, setConfirming] = useState(false);
+  const { data, isFetching } = useSignatureHoldersQuery({ q: q || undefined, take: 200 }, { skip: !q });
 
   const free =
     holder?.signatures.filter(
       (s) => s.item.ifsunAllowed && storedQty(s) < s.quantity,
     ) ?? [];
+
+  if (confirming && holder) {
+    const chosen: StorableSignature[] = free
+      .filter((s) => picked.includes(s.id))
+      .map((s) => ({
+        id: s.id,
+        itemName: s.item.name,
+        quantity: s.quantity - storedQty(s),
+        serial: s.itemInstance?.serial ?? null,
+      }));
+    return (
+      <StoreDialog
+        signatures={chosen}
+        soldierName={`${holder.firstName} ${holder.lastName}`}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <Modal onClose={onClose} className="flex max-h-[85dvh] w-full max-w-md flex-col">
@@ -370,7 +380,7 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
         {!holder && <SearchField value={q} onSearch={setQ} placeholder={he.ifsun.pickSoldier} autoFocus />}
         {holder && (
           <p className="text-meta text-ink-soft">
-            {he.ifsun.pickItem} — {holder.firstName} {holder.lastName}
+            {he.ifsun.pickItems} — {holder.firstName} {holder.lastName}
           </p>
         )}
       </div>
@@ -386,7 +396,10 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
                 <li key={h.id}>
                   <button
                     type="button"
-                    onClick={() => setHolder(h)}
+                    onClick={() => {
+                      setHolder(h);
+                      setPicked([]);
+                    }}
                     className="flex w-full items-center justify-between px-5 py-3 text-start hover:bg-card"
                   >
                     <span className="font-semibold">
@@ -406,17 +419,25 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
               <li key={s.id}>
                 <button
                   type="button"
-                  onClick={() =>
-                    setPicked({
-                      id: s.id,
-                      itemName: s.item.name,
-                      quantity: s.quantity - storedQty(s),
-                      serial: s.itemInstance?.serial ?? null,
-                    })
-                  }
-                  className="flex w-full items-center justify-between gap-2 px-5 py-3 text-start hover:bg-card"
+                  role="checkbox"
+                  aria-checked={picked.includes(s.id)}
+                  onClick={() => setPicked((p) => (p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id]))}
+                  className={`flex w-full items-center gap-2.5 px-5 py-3 text-start transition-colors ${
+                    picked.includes(s.id) ? 'bg-field-wash' : 'hover:bg-card'
+                  }`}
                 >
-                  <span className="font-semibold">
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border-2 ${
+                      picked.includes(s.id) ? 'border-field bg-field text-white' : 'border-rule-strong bg-card-raised'
+                    }`}
+                  >
+                    {picked.includes(s.id) && (
+                      <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden="true">
+                        <path d="M3.5 8.5l3 3 6-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 font-semibold">
                     {s.item.name}
                     {s.quantity - storedQty(s) > 1 && <span className="ms-1 text-graphite">×{s.quantity - storedQty(s)}</span>}
                   </span>
@@ -428,6 +449,11 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="flex gap-2 border-t border-rule px-5 py-3">
+        {holder && free.length > 0 && (
+          <Button onClick={() => setConfirming(true)} disabled={picked.length === 0}>
+            {he.ifsun.storePicked(picked.length)}
+          </Button>
+        )}
         {holder && (
           <Button variant="quiet" onClick={() => setHolder(null)}>
             {he.common.back}

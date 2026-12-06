@@ -411,6 +411,57 @@ describe('reissue', () => {
   });
 });
 
+describe('editing a soldier whose equipment was recorded without a form', () => {
+  it('signs his first form, can add to what he holds, and writes a new serial as held rather than as stock', async () => {
+    // What an Excel import leaves behind: an open signature and no 1008.
+    const staff = await prisma.user.findFirstOrThrow({ where: { username: STAFF.username } });
+    await prisma.signature.create({
+      data: {
+        soldier: { connect: { id: soldierB } },
+        item: { connect: { id: accessoryId } },
+        signedBy: { connect: { id: staff.id } },
+        quantity: 4,
+      },
+    });
+    expect(await prisma.issueForm.count({ where: { soldierId: soldierB } })).toBe(0);
+
+    const res = await request(app.getHttpServer())
+      .post(`/api/issue-forms/soldier/${soldierB}/reissue`)
+      .set('Cookie', jar)
+      .send({
+        soldierId: soldierB,
+        signatureImage: SIGNATURE,
+        lines: [
+          { itemId: accessoryId, quantity: 4 },
+          // A plain item may carry a number too.
+          { itemId: accessoryId, quantity: 1, serial: 'E2E-PLAIN-1' },
+        ],
+      })
+      .expect(201);
+
+    expect(res.body.supersedesFormId).toBeNull();
+    const open = await prisma.signature.findMany({ where: { soldierId: soldierB, returnedAt: null }, include: { itemInstance: true } });
+    expect(open.map((o) => `${o.quantity}|${o.itemInstance?.serial ?? ''}`).sort()).toEqual(['1|E2E-PLAIN-1', '4|']);
+    expect(open.find((o) => o.itemInstance)?.itemInstance?.inStock).toBe(false);
+
+    // Dropping a line that no form ever listed returns it, because the editor showed it.
+    await request(app.getHttpServer())
+      .post(`/api/issue-forms/soldier/${soldierB}/reissue`)
+      .set('Cookie', jar)
+      .send({ soldierId: soldierB, signatureImage: SIGNATURE, lines: [{ itemId: accessoryId, quantity: 4 }] })
+      .expect(201);
+    expect(await prisma.signature.count({ where: { soldierId: soldierB, returnedAt: null } })).toBe(1);
+  });
+
+  it('refuses a path for one soldier carrying another soldier in the body', async () => {
+    await request(app.getHttpServer())
+      .post(`/api/issue-forms/soldier/${soldierA}/reissue`)
+      .set('Cookie', jar)
+      .send({ soldierId: soldierB, signatureImage: SIGNATURE, lines: [{ itemId: accessoryId, quantity: 1 }] })
+      .expect(400);
+  });
+});
+
 describe('older forms that carry the system note', () => {
   it('show only what the operator wrote, on screen and on the printout', async () => {
     const staff = await prisma.user.findUniqueOrThrow({ where: { username: STAFF.username } });
