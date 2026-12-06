@@ -1,6 +1,6 @@
 import { Tier } from '../common/throttle-tiers';
 import { RequireDomain } from '../auth/decorators/domain.decorator';
-import { Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -36,7 +36,27 @@ export class MesakemController {
   }
 
   @Post('finish-day')
-  finishDay(@Body() dto: FinishDayDto) {
-    return this.mesakem.finishDay(dto.sessionDate);
+  finishDay(@Body() dto: FinishDayDto, @CurrentUser() actor: AuthUser) {
+    return this.mesakem.finishDay(dto.sessionDate, actor);
+  }
+
+  @Get('history')
+  history() {
+    return this.mesakem.history();
+  }
+
+  @Get('history/:id')
+  snapshot(@Param('id', ParseUUIDPipe) id: string) {
+    return this.mesakem.snapshot(id);
+  }
+
+  @Tier('heavy')
+  @Get('history/:id/pdf')
+  async snapshotPdf(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response): Promise<void> {
+    const { buffer, fileName } = await this.mesakem.snapshotPdf(id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.send(buffer);
   }
 }

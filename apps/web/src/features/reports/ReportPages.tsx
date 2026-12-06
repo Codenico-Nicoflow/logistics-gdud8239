@@ -22,6 +22,7 @@ import { useToast } from '../../components/toast';
 import { useSlack } from '../slack/useSlack';
 import { he } from '../../i18n/he';
 import { todayIso } from '../../lib/dates';
+import { MesakemHistory } from './MesakemHistory';
 
 /** Why מצבה here is less than the total: where the rest is. Nothing when everything is at the armory. */
 function AwayNote({ row }: { row: { authorizedQty: number; yamahQty: number; repairQty: number } }) {
@@ -29,12 +30,40 @@ function AwayNote({ row }: { row: { authorizedQty: number; yamahQty: number; rep
   return <div className="text-micro font-normal text-graphite">{he.summary.ofTotal(row.authorizedQty, row.yamahQty, row.repairQty)}</div>;
 }
 
+/** The מסכם: today's sheet, and the days already finished. */
+export function SummaryPage() {
+  const [view, setView] = useState<'today' | 'history'>('today');
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-display font-bold">{he.summary.title}</h1>
+        <p className="mt-1 text-ink-soft">{he.summary.subtitle}</p>
+      </div>
+      <div role="tablist" className="flex w-full rounded-full border border-rule-strong bg-card-raised p-1 sm:inline-flex sm:w-auto">
+        {(['today', 'history'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={view === v}
+            onClick={() => setView(v)}
+            className={`min-h-12 flex-1 touch-manipulation rounded-full px-5 text-body font-semibold transition-[background-color,color] duration-200 motion-reduce:transition-none ${view === v ? 'bg-field text-white shadow-lift' : 'text-ink-soft hover:text-ink'}`}
+          >
+            {v === 'today' ? he.summary.viewToday : he.summary.viewHistory}
+          </button>
+        ))}
+      </div>
+      {view === 'today' ? <SummaryToday /> : <MesakemHistory />}
+    </div>
+  );
+}
+
 /**
  * `מסכם` — the once-a-day armory headcount. Only בנשקייה is typed by hand;
  * everything else (מנופק, פער) is computed so it cannot drift from the
  * signature data the way the hand-kept sheet did.
  */
-export function SummaryPage() {
+function SummaryToday() {
   const [date, setDate] = useState(todayIso());
   const [nashkiya, setNashkiya] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
@@ -129,11 +158,6 @@ export function SummaryPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-display font-bold">{he.summary.title}</h1>
-        <p className="mt-1 text-ink-soft">{he.summary.subtitle}</p>
-      </div>
-
       <Panel>
         <div className="flex flex-wrap items-end gap-3 px-4 py-4">
           <TextField label={he.summary.date} value={date} onChange={setDate} type="date" required className="w-full sm:w-44" />
