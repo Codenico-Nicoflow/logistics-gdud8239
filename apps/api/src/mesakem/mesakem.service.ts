@@ -1,6 +1,6 @@
 import { repairSerialsByItem, whereabouts } from '../allocations/compute-on-hand';
 import { ITEM_ORDER } from '../common/item-order';
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { BattalionService } from '../battalion/battalion.service';
 import { ConfigService } from '@nestjs/config';
 import { WebClient } from '@slack/web-api';
@@ -11,8 +11,9 @@ import { SlackConfigService } from '../slack/slack-config.service';
 import type { AuthUser } from '../auth/auth.types';
 import { addDaysIso } from '../common/israel-date';
 import { reopenOps } from '../counts/reopen-ops';
-import type { ItemCategory } from '@prisma/client';
+import type { ItemCategory, Prisma } from '@prisma/client';
 import { CATEGORY_HE } from '../excel/excel.constants';
+import { buildMesakemPdf } from './mesakem-pdf';
 import {
   CATEGORY_TONE,
   PALETTE,
@@ -46,6 +47,20 @@ export type MesakemRow = {
   /** מצבה (on hand) − (מנופק + בנשקייה); `null` until בנשקייה is filled in for the day. */
   gap: number | null;
 };
+
+export type MesakemHistoryEntry = {
+  id: string;
+  date: string;
+  takenAt: Date;
+  takenByName: string;
+  isCorrection: boolean;
+  itemCount: number;
+  gapCount: number;
+  sentToSlack: boolean;
+};
+
+const isRow = (v: unknown): v is MesakemRow =>
+  typeof v === 'object' && v !== null && 'itemId' in v && 'itemName' in v && 'onHandQty' in v && 'issued' in v;
 
 /**
  * `מסכם` — the once-a-day armory headcount. One `בנשקייה` figure per item per
@@ -258,13 +273,35 @@ export class MesakemService {
     return { buffer: Buffer.from(data), fileName: `mesakem-${date.toISOString().slice(0, 10)}.xlsx` };
   }
 
+  private dayLabel(date: Date): string {
+    return date.toLocaleDateString('he-IL', {
+      weekday: 'long',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'Asia/Jerusalem',
+    });
+  }
+
+  private async pdfFor(rows: MesakemRow[], date: Date, correction: boolean): Promise<Buffer> {
+    return buildMesakemPdf({
+      rows,
+      dateLabel: this.dayLabel(date),
+      unitName: (await this.battalion.unit()).name,
+      generatedAt: new Date().toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }),
+      correction,
+    });
+  }
+
   /**
-   * "סיים יום" — exports the day's sheet and sends it to Slack in one step,
-   * recording the attempt either way so a failed send is visible and
-   * retriable rather than silently lost (same shape as `DbBackupsService`).
+   * "סיים יום" — keeps the day as it stands (history), then sends it to Slack as a PDF to read and the Excel to work
+   * with, recording the attempt either way so a failed send is visible and retriable rather than silently lost (same
+   * shape as `DbBackupsService`). The PDF carries its own Hebrew font: an Excel file opened in a phone's preview has
+   * none, and its letters came out as boxes.
    */
-  async finishDay(sessionDate: string): Promise<{ sent: boolean; error?: string }> {
+  async finishDay(sessionDate: string, actor: AuthUser): Promise<{ sent: boolean; error?: string }> {
     const { wb, date } = await this.buildWorkbook(sessionDate);
+    const { rows } = await this.sheet(sessionDate);
 
     // A second send for a day already sent is a correction, and must say so —
     // two files with the same name in the channel are indistinguishable.
@@ -272,6 +309,18 @@ export class MesakemService {
     const alreadySent = !!previous?.slackSentAt;
     // (day) is only unique within a battalion, so there is no single-key `upsert`; an existing row is kept as is.
     const exportRow = previous ?? (await this.prisma.dailySummaryExport.create({ data: { sessionDate: date } }));
+
+    const filled = rows.filter((r) => r.nashkiyaQty !== null);
+    const snapshot = await this.prisma.dailySummarySnapshot.create({
+      data: {
+        sessionDate: date,
+        takenByName: actor.displayName,
+        isCorrection: alreadySent,
+        rows: rows as unknown as Prisma.InputJsonValue,
+        itemCount: rows.length,
+        gapCount: filled.filter((r) => r.gap !== 0).length,
+      },
+    });
 
     const token = this.config.get<string>('SLACK_BOT_TOKEN');
     // Its own channel, separate from the snapshots one — מסכם is a daily business document for the
@@ -284,20 +333,24 @@ export class MesakemService {
     }
 
     try {
-      const buffer = await wb.xlsx.writeBuffer();
       const dateLabel = date.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
+      const suffix = alreadySent ? '-מתוקן' : '';
+      const comment = `מסכם יומי${alreadySent ? ' (מתוקן)' : ''} — ${dateLabel}`;
       const slack = new WebClient(token);
       await slack.filesUploadV2({
         channel_id: channel,
-        file: Buffer.from(buffer),
-        filename: `מסכם-${dateLabel}${alreadySent ? '-מתוקן' : ''}.xlsx`,
-        initial_comment: `מסכם יומי${alreadySent ? ' (מתוקן)' : ''} — ${dateLabel}`,
+        file_uploads: [
+          { file: await this.pdfFor(rows, date, alreadySent), filename: `מסכם-${dateLabel}${suffix}.pdf` },
+          { file: Buffer.from(await wb.xlsx.writeBuffer()), filename: `מסכם-${dateLabel}${suffix}.xlsx` },
+        ],
+        initial_comment: comment,
       });
 
       await this.prisma.dailySummaryExport.update({
         where: { id: exportRow.id },
         data: { slackSentAt: new Date(), slackError: null },
       });
+      await this.prisma.dailySummarySnapshot.update({ where: { id: snapshot.id }, data: { sentToSlack: true } });
       return { sent: true };
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
@@ -307,6 +360,48 @@ export class MesakemService {
       });
       return { sent: false, error };
     }
+  }
+
+  /** Every finished day, newest first: what was sent, by whom, and whether anything was off. */
+  async history(): Promise<MesakemHistoryEntry[]> {
+    const rows = await this.prisma.dailySummarySnapshot.findMany({
+      orderBy: [{ sessionDate: 'desc' }, { takenAt: 'desc' }],
+      take: 200,
+      select: {
+        id: true,
+        sessionDate: true,
+        takenAt: true,
+        takenByName: true,
+        isCorrection: true,
+        itemCount: true,
+        gapCount: true,
+        sentToSlack: true,
+      },
+    });
+    return rows.map(({ sessionDate, ...r }) => ({ ...r, date: sessionDate.toISOString().slice(0, 10) }));
+  }
+
+  async snapshot(id: string): Promise<MesakemHistoryEntry & { rows: MesakemRow[] }> {
+    const row = await this.prisma.dailySummarySnapshot.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('המסכם אינו קיים');
+    const rows = Array.isArray(row.rows) ? row.rows.filter(isRow) : [];
+    return {
+      id: row.id,
+      date: row.sessionDate.toISOString().slice(0, 10),
+      takenAt: row.takenAt,
+      takenByName: row.takenByName,
+      isCorrection: row.isCorrection,
+      itemCount: row.itemCount,
+      gapCount: row.gapCount,
+      sentToSlack: row.sentToSlack,
+      rows,
+    };
+  }
+
+  async snapshotPdf(id: string): Promise<{ buffer: Buffer; fileName: string }> {
+    const snap = await this.snapshot(id);
+    const buffer = await this.pdfFor(snap.rows, new Date(snap.date), snap.isCorrection);
+    return { buffer, fileName: `mesakem-${snap.date}.pdf` };
   }
 
   /** The current בנשקייה figure for an item on a given date — what `ספירת
