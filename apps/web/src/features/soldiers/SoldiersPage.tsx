@@ -4,6 +4,8 @@ import {
   useSetSoldierEnlistedMutation,
   useSoldiersQuery,
   useUpdateSoldierMutation,
+  useSoldierErasePreviewQuery,
+  useEraseSoldierMutation,
 } from '../../lib/api';
 import {
   apiErrorMessage,
@@ -70,7 +72,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
   // What a soldier holds and whether he is מחויל are armory facts; a user who works only in אפסנאות is not shown them.
   const inArmory = canUseDomain(user, 'armory');
   // Logistics enlists a soldier one at a time (it is part of working the armory); only the admin does everyone at once.
-  const canEditEnlistment = user.role === 'admin' || user.role === 'SHLISHUT' || (user.role === 'logistics' && inArmory);
+  const canEditEnlistment = user.role === 'admin' || user.role === 'SHLISHUT' || user.role === 'logistics';
   // A company-scoped user maintains his own soldiers' details but neither adds nor deletes
   // soldiers; the server refuses it too.
   const canAdd = canEditSoldier && !scope;
@@ -97,7 +99,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
           <p className="mt-1 text-ink-soft">{he.soldiers.subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {user.role === 'admin' && inArmory && !scope && <EnlistAll />}
+          {user.role === 'admin' && !scope && <EnlistAll />}
           {canAdd && <Button onClick={() => setAdding(true)}>{he.soldiers.add}</Button>}
         </div>
       </div>
@@ -220,15 +222,11 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                     </dd>
                   </dl>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    {inArmory ? (
-                      <EnlistedCell
-                        soldier={s}
-                        canEdit={canEditEnlistment}
-                        onRequestToggle={() => setConfirmingEnlist(s)}
-                      />
-                    ) : (
-                      <span />
-                    )}
+                    <EnlistedCell
+                      soldier={s}
+                      canEdit={canEditEnlistment}
+                      onRequestToggle={() => setConfirmingEnlist(s)}
+                    />
                     <div className="flex gap-2">
                       {canEditSoldier && (
                         <Button variant="quiet" size="sm" onClick={() => setEditing(s)}>
@@ -263,7 +261,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                     <SortableTh active={sort === 'company'} onClick={() => setSort('company')}>
                       {he.soldiers.company}
                     </SortableTh>
-                    {inArmory && <Th>{he.soldiers.enlisted}</Th>}
+                    <Th>{he.soldiers.enlisted}</Th>
                     <Th>{he.soldiers.attached}</Th>
                     <Th />
                   </tr>
@@ -283,15 +281,13 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                       <Missing value={s.phone} mono />
                       <Td className="serial">{s.receiptNo ?? <span className="text-graphite">—</span>}</Td>
                       <Td>{nameOf(s.company)}</Td>
-                      {inArmory && (
-                        <Td>
-                          <EnlistedCell
-                            soldier={s}
-                            canEdit={canEditEnlistment}
-                            onRequestToggle={() => setConfirmingEnlist(s)}
-                          />
-                        </Td>
-                      )}
+                      <Td>
+                        <EnlistedCell
+                          soldier={s}
+                          canEdit={canEditEnlistment}
+                          onRequestToggle={() => setConfirmingEnlist(s)}
+                        />
+                      </Td>
                       <Td>
                         {s.isAttached ? (
                           <Tag tone="brass">{he.soldiers.attached}</Tag>
@@ -367,7 +363,8 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
           }}
         />
       )}
-      {deleting && (
+      {deleting && user.role === 'admin' && <EraseSoldierDialog soldier={deleting} onClose={() => setDeleting(null)} />}
+      {deleting && user.role !== 'admin' && (
         <ConfirmDeleteDialog
           soldier={deleting}
           isLoading={isDeleting}
@@ -507,6 +504,89 @@ function ConfirmEnlistDialog({
             </Button>
           </div>
         </div>
+    </Modal>
+  );
+}
+
+/**
+ * The admin's delete: shows what the soldier's history holds and, when there is any, asks for the phrase typed out
+ * before it erases it. A soldier with no history is a plain confirm. Refused while he still holds equipment.
+ */
+export function EraseSoldierDialog({ soldier, onClose }: { soldier: SoldierSummary; onClose: () => void }) {
+  const preview = useSoldierErasePreviewQuery(soldier.id);
+  const [erase, { isLoading, error }] = useEraseSoldierMutation();
+  const [typed, setTyped] = useState('');
+  const toast = useToast();
+  const t = he.soldiers.erase;
+  const name = `${soldier.firstName} ${soldier.lastName}`;
+  const c = preview.data?.counts;
+  const lines = c
+    ? [
+        c.forms > 0 && t.forms(c.forms),
+        c.movements > 0 && t.movements(c.movements),
+        c.signatures > 0 && t.signatures(c.signatures),
+        c.stored > 0 && t.stored(c.stored),
+        (c.qmForms > 0 || c.qmMovements > 0) && t.qm(c.qmForms, c.qmMovements),
+      ].filter((l): l is string => typeof l === 'string')
+    : [];
+  const blocked = preview.data?.holdsEquipment ?? false;
+  const ready = !!preview.data && !blocked && (lines.length === 0 || typed.trim() === t.phrase);
+
+  async function submit(): Promise<void> {
+    const result = await erase({ id: soldier.id, confirm: t.phrase });
+    if ('data' in result) {
+      toast.success({ title: t.done, detail: name });
+      onClose();
+    } else if ('error' in result) {
+      toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
+    }
+  }
+
+  return (
+    <Modal onClose={onClose} role="alertdialog" className="w-full max-w-md">
+      <div className="space-y-3 px-5 py-5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-oxide-wash text-oxide">
+            <span className="h-2.5 w-2.5 rounded-full bg-oxide" />
+          </span>
+          <h2 className="text-lead font-semibold">{he.soldiers.confirmDeleteTitle(name)}</h2>
+        </div>
+        {preview.isLoading || !preview.data ? (
+          <p className="text-meta text-ink-soft">{t.preview}</p>
+        ) : blocked ? (
+          <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">
+            {t.holds(name)}
+          </p>
+        ) : lines.length === 0 ? (
+          <p className="text-meta text-ink-soft">{he.soldiers.confirmDeleteBody}</p>
+        ) : (
+          <>
+            <p className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta font-semibold text-oxide">{t.body(name)}</p>
+            <div className="text-meta text-ink-soft">
+              <p className="font-semibold text-ink">{t.willGo}</p>
+              <ul className="mt-1 list-disc ps-5">
+                {lines.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </div>
+            <TextField label={t.typeIt(t.phrase)} value={typed} onChange={setTyped} />
+          </>
+        )}
+        {apiErrorMessage(error) && (
+          <p role="alert" className="text-meta text-oxide">
+            {apiErrorMessage(error)}
+          </p>
+        )}
+        <div className="flex gap-2 pt-1">
+          <Button variant="danger" onClick={() => void submit()} disabled={!ready || isLoading}>
+            {lines.length === 0 ? he.soldiers.confirmDeleteAction : t.action}
+          </Button>
+          <Button variant="quiet" onClick={onClose} disabled={isLoading}>
+            {he.common.cancel}
+          </Button>
+        </div>
+      </div>
     </Modal>
   );
 }

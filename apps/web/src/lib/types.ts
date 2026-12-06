@@ -96,6 +96,17 @@ export type SoldierDetail = {
 };
 
 /** The fields accepted when creating a soldier; only these four are required. */
+export type SoldierEraseCounts = {
+  forms: number;
+  movements: number;
+  signatures: number;
+  stored: number;
+  qmForms: number;
+  qmMovements: number;
+};
+
+export type SoldierErasePreview = { name: string; counts: SoldierEraseCounts; holdsEquipment: boolean };
+
 export type NewSoldier = {
   firstName: string;
   lastName: string;

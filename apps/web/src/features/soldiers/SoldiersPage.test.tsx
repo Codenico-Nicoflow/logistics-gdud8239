@@ -23,6 +23,8 @@ function show(u: AuthUser, rows: SoldierSummary[]): void {
   respond({
     '/api/soldiers': { status: 200, body: { rows, total: rows.length } },
     'DELETE /api/soldiers/s1': { status: 200, body: {} },
+    '/api/soldiers/s1/erase-preview': { status: 200, body: { name: 'דנה כהן', counts: { forms: 0, movements: 0, signatures: 0, stored: 0, qmForms: 0, qmMovements: 0 }, holdsEquipment: false } },
+    'POST /api/soldiers/s1/erase': { status: 201, body: {} },
     'PATCH /api/soldiers/s1/enlistment': { status: 200, body: {} },
   });
   render(
@@ -81,14 +83,24 @@ describe('SoldiersPage', () => {
     expect(calls.find((c) => c.path === '/api/soldiers')).toBeTruthy();
   });
 
-  it('asks before deleting and sends DELETE only after confirming', async () => {
-    show(user('admin'), [soldier()]);
+  it('asks before deleting and sends DELETE only after confirming (שלישות)', async () => {
+    show(user('SHLISHUT'), [soldier()]);
     const [del] = await screen.findAllByRole('button', { name: he.soldiers.delete });
     fireEvent.click(del as HTMLElement);
     expect(await screen.findByText(he.soldiers.confirmDeleteTitle('דנה כהן'))).toBeTruthy();
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: he.soldiers.confirmDeleteAction }));
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/soldiers/s1')).toBe(true));
+  });
+
+  it('an admin deletes through the erase endpoint, after seeing what it holds', async () => {
+    show(user('admin'), [soldier()]);
+    const [del] = await screen.findAllByRole('button', { name: he.soldiers.delete });
+    fireEvent.click(del as HTMLElement);
+    await screen.findByText(he.soldiers.confirmDeleteTitle('דנה כהן'));
+    await waitFor(() => expect((screen.getByRole('button', { name: he.soldiers.confirmDeleteAction }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: he.soldiers.confirmDeleteAction }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/soldiers/s1/erase')).toBe(true));
   });
 
   it('cancelling the delete sends nothing', async () => {
