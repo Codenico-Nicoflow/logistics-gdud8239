@@ -62,6 +62,35 @@ function useKeyboardInset(): { top: number; height: number } | null {
 const openModals: object[] = [];
 
 /**
+ * While a dialog is open the page behind it must not move: on iOS a touch that starts on a dialog's list otherwise
+ * drags the page and the list never scrolls. `overflow: hidden` on the body is ignored there, so the body is pinned
+ * with `position: fixed` and the scroll position restored afterwards. Counted, so stacked dialogs lock once.
+ */
+let scrollLocks = 0;
+let lockedAt = 0;
+function lockPageScroll(): () => void {
+  if (scrollLocks++ === 0) {
+    lockedAt = window.scrollY;
+    const b = document.body.style;
+    b.position = 'fixed';
+    b.top = `-${lockedAt}px`;
+    b.left = '0';
+    b.right = '0';
+    b.width = '100%';
+  }
+  return () => {
+    if (--scrollLocks > 0) return;
+    const b = document.body.style;
+    b.position = '';
+    b.top = '';
+    b.left = '';
+    b.right = '';
+    b.width = '';
+    window.scrollTo(0, lockedAt);
+  };
+}
+
+/**
  * A modal backdrop + panel. Closes on a genuine click of the backdrop, but
  * not when the mousedown that started the click began inside the panel —
  * e.g. selecting text in an input by dragging the mouse past the panel's
@@ -97,9 +126,11 @@ export function Modal({
       onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
+    const unlock = lockPageScroll();
     return () => {
       document.removeEventListener('keydown', onKey);
       openModals.splice(openModals.indexOf(me), 1);
+      unlock();
     };
   }, []);
 

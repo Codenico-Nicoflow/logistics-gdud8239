@@ -51,3 +51,9 @@ A מסד the register has not seen, entered on a form, is now written as `inStoc
 paths): issuing never raises מצבה.
 
 אפסנאות (`qm_*`) has no serial numbers by design and is unchanged.
+
+## Follow-up: dialogs lock the page behind them
+
+On a phone the item list inside a dialog did not scroll; the page behind it did. `Modal` now pins the body
+(`position: fixed`, scroll position restored on close, counted for stacked dialogs), and the lists inside the two search
+dialogs use `overscroll-contain touch-pan-y`.
