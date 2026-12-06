@@ -129,4 +129,19 @@ export class IssueFormsController {
   ) {
     return this.forms.reissue(id, dto, actor);
   }
+
+  /**
+   * The same edit for a soldier whose equipment was recorded without any 1008 (an Excel import): there is no form
+   * to start from, so the edit signs his first one.
+   */
+  @Post('soldier/:soldierId/reissue')
+  @Roles('admin', 'logistics')
+  reissueWithoutForm(
+    @Param('soldierId') soldierId: string,
+    @Body() dto: CreateIssueFormDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    if (dto.soldierId !== soldierId) throw new BadRequestException('לא ניתן להחליף טופס בין חיילים שונים');
+    return this.forms.reissue(null, dto, actor);
+  }
 }

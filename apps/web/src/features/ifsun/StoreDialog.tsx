@@ -20,15 +20,16 @@ export function storedQty(s: { ifsunRecords?: { quantity: number }[] }): number 
 }
 
 /**
- * אפסון of one signed item. The signature is not touched: the soldier keeps
- * the responsibility, the armory just counts the item as present.
+ * אפסון of one or several signed items in one go: one signature covers the whole deposit, and every item becomes
+ * its own record (each is collected, credited and documented separately later). The signatures are not touched:
+ * the soldier keeps the responsibility, the armory just counts the items as present.
  */
 export function StoreDialog({
-  signature,
+  signatures,
   soldierName,
   onClose,
 }: {
-  signature: StorableSignature;
+  signatures: StorableSignature[];
   soldierName: string;
   onClose: () => void;
 }) {
@@ -36,53 +37,74 @@ export function StoreDialog({
   const toast = useToast();
   const [notes, setNotes] = useState('');
   // A soldier may leave only some of what he holds, e.g. 2 of 3 מתפסים. A מסד item is always one unit.
-  const canPickQty = signature.serial === null && signature.quantity > 1;
-  const [qty, setQty] = useState(String(signature.quantity));
-  const qtyNum = Number(qty);
-  const qtyValid = !canPickQty || (Number.isInteger(qtyNum) && qtyNum >= 1 && qtyNum <= signature.quantity);
+  const canPickQty = (s: StorableSignature): boolean => s.serial === null && s.quantity > 1;
+  const [qtys, setQtys] = useState<Record<string, string>>(() =>
+    Object.fromEntries(signatures.map((s) => [s.id, String(s.quantity)])),
+  );
+  const qtyValid = signatures.every((s) => {
+    if (!canPickQty(s)) return true;
+    const n = Number(qtys[s.id]);
+    return Number.isInteger(n) && n >= 1 && n <= s.quantity;
+  });
   const [signer, setSigner] = useState<SignerValue>({
     signatureImage: null,
     signerName: undefined,
     valid: false,
   });
   const [error, setError] = useState<string | null>(null);
+  // Items already stored by an earlier attempt of this same dialog: a retry after a failure must not store them twice.
+  const [done, setDone] = useState<string[]>([]);
 
   async function submit(): Promise<void> {
     setError(null);
     if (!signer.signatureImage) return;
-    const result = await store({
-      signatureId: signature.id,
-      signatureImage: signer.signatureImage,
-      signerName: signer.signerName,
-      ...(canPickQty ? { quantity: qtyNum } : {}),
-      notes: notes.trim() || undefined,
-    });
-    if ('error' in result) {
-      setError(apiErrorMessage(result.error) ?? he.toast.failed);
-      return;
+    const stored = [...done];
+    for (const sig of signatures) {
+      if (stored.includes(sig.id)) continue;
+      const result = await store({
+        signatureId: sig.id,
+        signatureImage: signer.signatureImage,
+        signerName: signer.signerName,
+        ...(canPickQty(sig) ? { quantity: Number(qtys[sig.id]) } : {}),
+        notes: notes.trim() || undefined,
+      });
+      if ('error' in result) {
+        setDone(stored);
+        setError(`${sig.itemName}: ${apiErrorMessage(result.error) ?? he.toast.failed}`);
+        return;
+      }
+      stored.push(sig.id);
     }
     toast.success({
       title: he.ifsun.storeDone,
-      detail: `${soldierName} · ${signature.itemName}`,
+      detail: `${soldierName} · ${signatures.map((s) => s.itemName).join(', ')}`,
     });
     onClose();
   }
+
+  const remaining = signatures.filter((s) => !done.includes(s.id));
+  const several = signatures.length > 1;
 
   return (
     <Modal onClose={onClose} className="max-h-[92dvh] w-full max-w-md overflow-y-auto">
       <div className="space-y-3 px-5 py-5">
         <h2 className="text-lead font-semibold">{he.ifsun.storeTitle}</h2>
-        <p className="text-meta text-ink-soft">{he.ifsun.storeBody(soldierName, signature.itemName)}</p>
-        {canPickQty && (
+        <p className="text-meta text-ink-soft">
+          {several
+            ? he.ifsun.storeBodyMany(soldierName, signatures.map((s) => s.itemName).join(', '))
+            : he.ifsun.storeBody(soldierName, signatures[0]?.itemName ?? '')}
+        </p>
+        {remaining.filter(canPickQty).map((s) => (
           <TextField
-            label={he.ifsun.storeQty(signature.quantity)}
+            key={s.id}
+            label={several ? `${s.itemName} — ${he.ifsun.storeQty(s.quantity)}` : he.ifsun.storeQty(s.quantity)}
             type="number"
             inputMode="numeric"
-            value={qty}
-            onChange={setQty}
+            value={qtys[s.id] ?? ''}
+            onChange={(v) => setQtys((q) => ({ ...q, [s.id]: v }))}
             required
           />
-        )}
+        ))}
         <SignerFields hint={he.ifsun.signStoreHint} disabled={isLoading} onChange={setSigner} />
         <TextField label={he.ifsun.notes} value={notes} onChange={setNotes} />
         {error && (

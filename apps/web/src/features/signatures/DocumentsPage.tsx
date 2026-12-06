@@ -5,6 +5,7 @@ import {
   useIssueFormsQuery,
   useItemsQuery,
   useReissueIssueFormMutation,
+  useReissueWithoutFormMutation,
   useReturnItemMutation,
   useSignatureHoldersQuery,
   useSoldierQuery,
@@ -250,14 +251,14 @@ function SoldierDetail({
 
       {tab === 'items' ? (
         <>
-          {canEditForm && (latestForm || holder.signatures.length > 0) && (
+          {canEditForm && holder.signatures.length > 0 && (
             <div className="flex justify-end gap-2 border-b border-rule px-4 py-2.5">
               {holder.signatures.length > 0 && (
                 <Button variant="quiet" size="sm" onClick={() => setConfirmingReturnAll(true)}>
                   {he.documents.returnAllAction}
                 </Button>
               )}
-              {latestForm && (
+              {holder.signatures.length > 0 && (
                 <Button variant="quiet" size="sm" onClick={() => setReissuing(true)}>
                   {he.form1008.reissueAction}
                 </Button>
@@ -307,12 +308,12 @@ function SoldierDetail({
         <SoldierLatestForm soldierId={holder.id} canEdit={canEditForm} />
       )}
 
-      {reissuing && latestForm && (
-        <ReissueDialog original={latestForm} onClose={() => setReissuing(false)} />
+      {reissuing && (
+        <ReissueDialog soldierId={holder.id} original={latestForm ?? null} onClose={() => setReissuing(false)} />
       )}
       {storing && (
         <StoreDialog
-          signature={storing}
+          signatures={[storing]}
           soldierName={`${holder.firstName} ${holder.lastName}`}
           onClose={() => setStoring(null)}
         />
@@ -552,32 +553,48 @@ function FormDocument({ formId, canEdit }: { formId: string; canEdit: boolean })
  * suggestions all work identically — then a fresh signature creates a new
  * 1008 and the server returns whatever the new lines no longer cover.
  */
-function ReissueDialog({ original, onClose }: { original: IssueForm; onClose: () => void }) {
-  const { data: soldier, isLoading: soldierLoading } = useSoldierQuery(original.soldierId);
+function ReissueDialog({
+  soldierId,
+  original,
+  onClose,
+}: {
+  soldierId: string;
+  /** Null for a soldier whose equipment was recorded without any 1008 (an Excel import). */
+  original: IssueForm | null;
+  onClose: () => void;
+}) {
+  const { data: soldier, isLoading: soldierLoading } = useSoldierQuery(soldierId);
   const items = useItemsQuery();
   const [step, setStep] = useState<'basket' | 'sign'>('basket');
   const [lines, setLines] = useState<BasketLine[] | null>(null);
-  const [receiptNo, setReceiptNo] = useState(original.receiptNo ?? '');
+  const [receiptNo, setReceiptNo] = useState(original?.receiptNo ?? '');
   const [notes, setNotes] = useState('');
   const [signature, setSignature] = useState<string | null>(null);
-  const [reissue, { isLoading: isSubmitting, error }] = useReissueIssueFormMutation();
+  const [reissueForm, { isLoading: formLoading, error: formError }] = useReissueIssueFormMutation();
+  const [reissueFirst, { isLoading: firstLoading, error: firstError }] = useReissueWithoutFormMutation();
+  const isSubmitting = formLoading || firstLoading;
+  const error = formError ?? firstError;
   const toast = useToast();
 
   const soldierSummary: SoldierSummary | null = soldier
     ? { ...soldier, openSignatureCount: soldier.signatures.length }
     : null;
 
+  // Seeded from what he holds now, not from the old form's lines: an Excel import or a later change can have added
+  // things the form never listed, and an editor that hides them cannot add to them or fix them.
   const initialLines = useMemo(() => {
-    if (!items.data) return null;
+    if (!items.data || !soldier) return null;
     const byId = new Map(items.data.map((i) => [i.id, i]));
-    return original.lines
-      .map((l) => {
-        const item = byId.get(l.itemId);
+    const noteOf = new Map((original?.lines ?? []).map((l) => [`${l.itemId}|${l.serialSnapshot ?? ''}`, l.lineNotes ?? '']));
+    return soldier.signatures
+      .map((sig) => {
+        const item = byId.get(sig.item.id);
         if (!item) return null;
-        return newLine(item, l.quantity, l.serialSnapshot ?? '', l.lineNotes ?? '');
+        const serial = sig.itemInstance?.serial ?? '';
+        return newLine(item, sig.quantity, serial, noteOf.get(`${item.id}|${serial}`) ?? '');
       })
       .filter((l): l is BasketLine => l !== null);
-  }, [items.data, original.lines]);
+  }, [items.data, soldier, original]);
 
   if (soldierLoading || !soldierSummary || !initialLines) {
     return (
@@ -593,8 +610,7 @@ function ReissueDialog({ original, onClose }: { original: IssueForm; onClose: ()
 
   async function submit(): Promise<void> {
     if (!soldierSummary || !signature || basketLines.length === 0) return;
-    const result = await reissue({
-      id: original.id,
+    const body = {
       soldierId: soldierSummary.id,
       signatureImage: signature,
       ...(receiptNo.trim() ? { receiptNo: receiptNo.trim() } : {}),
@@ -605,7 +621,8 @@ function ReissueDialog({ original, onClose }: { original: IssueForm; onClose: ()
         ...(l.serial.trim() ? { serial: l.serial.trim() } : {}),
         ...(l.lineNotes.trim() ? { lineNotes: l.lineNotes.trim() } : {}),
       })),
-    });
+    };
+    const result = original ? await reissueForm({ id: original.id, ...body }) : await reissueFirst(body);
     if (result.data) {
       toast.success({
         title: he.form1008.reissued,
@@ -621,7 +638,7 @@ function ReissueDialog({ original, onClose }: { original: IssueForm; onClose: ()
     <Modal onClose={onClose} className="w-full max-w-2xl">
       <div className="scroll-slim max-h-[85vh] overflow-y-auto">
         <header className="flex items-center justify-between rounded-t-panel border-b border-rule bg-card px-4 py-3">
-          <h2 className="text-lead font-semibold">{he.form1008.reissueTitle(original.formNo)}</h2>
+          <h2 className="text-lead font-semibold">{original ? he.form1008.reissueTitle(original.formNo) : he.form1008.reissueTitleNoForm}</h2>
           <button onClick={onClose} className="text-meta font-semibold text-graphite hover:text-ink">
             {he.common.close}
           </button>

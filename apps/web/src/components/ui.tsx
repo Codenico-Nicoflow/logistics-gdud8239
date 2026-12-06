@@ -33,6 +33,31 @@ import { NavLink } from 'react-router-dom';
 import { he } from '../i18n/he';
 import type { ItemCategory } from '../lib/types';
 
+/**
+ * The part of the screen that is actually visible, once an on-screen keyboard covers the rest. On iOS the keyboard
+ * floats over the page without resizing it, so a sheet pinned to the bottom of the page ends up behind the keys.
+ * Null while nothing covers the screen, so a desktop or a closed keyboard keeps the plain full-screen layout.
+ */
+function useKeyboardInset(): { top: number; height: number } | null {
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = (): void => {
+      const covered = window.innerHeight - vv.height - vv.offsetTop > 80;
+      setBox(covered ? { top: vv.offsetTop, height: vv.height } : null);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
+  return box;
+}
+
 /** Open dialogs, oldest first; Escape only reaches the last. */
 const openModals: object[] = [];
 
@@ -59,6 +84,7 @@ export function Modal({
   const downOnBackdrop = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const visible = useKeyboardInset();
 
   // Escape closes the dialog, like a click on the backdrop. Only the topmost one: a confirmation opened over
   // another dialog must not take the dialog underneath with it.
@@ -86,6 +112,8 @@ export function Modal({
       // `!m-0`: a page's `space-y-*` would otherwise push this fixed backdrop down and leave a strip uncovered.
       // Padded by the safe areas, so a dialog never sits under the notch or the home bar.
       className="!m-0 fixed inset-0 z-50 flex items-end justify-center modal-backdrop bg-[#0f1a16]/55 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:items-center"
+      // With the keyboard up the backdrop shrinks to what is still visible, so the sheet sits above the keys.
+      style={visible ? { bottom: 'auto', top: visible.top, height: visible.height } : undefined}
       onMouseDown={(e) => {
         downOnBackdrop.current = e.target === e.currentTarget;
       }}
@@ -99,6 +127,7 @@ export function Modal({
         // Never taller than the screen, and scrollable: with the keyboard open a phone has very little
         // height, and a form that cannot scroll leaves its buttons unreachable.
         className={`${className} max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-panel border border-white/60 bg-[rgba(255,255,255,0.94)] shadow-lift backdrop-blur-xl modal-sheet`}
+        style={visible ? { maxHeight: visible.height - 32 } : undefined}
         onClick={(e) => e.stopPropagation()}
       >
         {children}
@@ -413,36 +442,43 @@ export function SearchField({
     emit(draft.trim());
   }
 
+  function clear(): void {
+    setDraft('');
+    emit('');
+  }
+
   return (
     <div className={`flex gap-2 ${className}`}>
-      <input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') {
-            setDraft('');
-            emit('');
-          }
-        }}
-        placeholder={placeholder}
-        autoFocus={autoFocus}
-        className="h-11 w-full rounded-ctl border border-rule-strong bg-card-raised px-3 text-[16px] sm:text-body placeholder:text-graphite shadow-inset-field field-ring focus:outline-none"
-      />
+      {/* The clear control lives inside the field, so the search button never changes place: a tap meant for it
+          used to land on a clear button that appeared beside it as soon as something was typed. */}
+      <div className="relative w-full">
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit();
+            if (e.key === 'Escape') clear();
+          }}
+          placeholder={placeholder}
+          autoFocus={autoFocus}
+          className="h-11 w-full rounded-ctl border border-rule-strong bg-card-raised ps-3 pe-11 text-[16px] sm:text-body placeholder:text-graphite shadow-inset-field field-ring focus:outline-none"
+        />
+        {(draft || value) && (
+          <button
+            type="button"
+            aria-label={he.common.clear}
+            onClick={clear}
+            className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-graphite hover:text-ink"
+          >
+            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        )}
+      </div>
       <Button variant="quiet" onClick={commit}>
         {he.common.search}
       </Button>
-      {value && (
-        <Button
-          variant="quiet"
-          onClick={() => {
-            setDraft('');
-            emit('');
-          }}
-        >
-          {he.common.clear}
-        </Button>
-      )}
     </div>
   );
 }

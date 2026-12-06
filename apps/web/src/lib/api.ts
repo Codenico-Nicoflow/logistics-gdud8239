@@ -1076,6 +1076,12 @@ export const api = createApi({
       invalidatesTags: ['IssueForms', 'Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
     }),
 
+    /** The same edit for a soldier whose equipment was recorded without any 1008: signs his first form. */
+    reissueWithoutForm: build.mutation<IssueForm, NewIssueForm>({
+      query: (body) => ({ url: `/issue-forms/soldier/${body.soldierId}/reissue`, method: 'POST', body }),
+      invalidatesTags: ['IssueForms', 'Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+    }),
+
     // --- קליטת ציוד ---
     submitIntake: build.mutation<IntakeResult, NewIntake>({
       query: (body) => ({ url: '/intake', method: 'POST', body }),
@@ -1241,5 +1247,6 @@ export const {
   useCreateIssueFormMutation,
   useUpdateIssueFormMutation,
   useReissueIssueFormMutation,
+  useReissueWithoutFormMutation,
   useSubmitIntakeMutation,
 } = api;

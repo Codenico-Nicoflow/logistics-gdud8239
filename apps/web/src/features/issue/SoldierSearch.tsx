@@ -21,7 +21,7 @@ import { useCompanies } from '../companies/useCompanies';
 export function SoldierSearch({ onPick, world = 'armory' }: { onPick: (soldier: SoldierSummary) => void; world?: 'armory' | 'quartermaster' }) {
   const { nameOf } = useCompanies();
   const [query, setQuery] = useState('');
-  const soldiers = useSoldiersQuery({ q: query, take: 8 }, { skip: query.length < 2 });
+  const soldiers = useSoldiersQuery({ q: query, take: 200 }, { skip: query.length < 2 });
 
   return (
     <Panel title={he.issue.stepSoldier}>

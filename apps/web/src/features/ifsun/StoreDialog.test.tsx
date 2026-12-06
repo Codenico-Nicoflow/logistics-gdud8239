@@ -23,7 +23,7 @@ function show(quantity: number, serial: string | null = null): void {
   render(
     <Provider store={store}>
       <ToastProvider>
-        <StoreDialog signature={{ id: 's1', itemName: 'מתפסים', quantity, serial }} soldierName="דנה כהן" onClose={() => {}} />
+        <StoreDialog signatures={[{ id: 's1', itemName: 'מתפסים', quantity, serial }]} soldierName="דנה כהן" onClose={() => {}} />
       </ToastProvider>
     </Provider>,
   );
@@ -59,5 +59,27 @@ describe('StoreDialog', () => {
     cleanup();
     show(1, '12345');
     expect(screen.queryByLabelText(/כמה לאפסן/)).toBeNull();
+  });
+
+  it('stores several items with one signature, one record each', async () => {
+    respond({ 'POST /api/ifsun': { status: 201, body: { id: 'r1' } } });
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <StoreDialog
+            signatures={[
+              { id: 's1', itemName: 'מתפסים', quantity: 3, serial: null },
+              { id: 's2', itemName: 'נשק', quantity: 1, serial: '123' },
+            ]}
+            soldierName="דנה כהן"
+            onClose={() => {}}
+          />
+        </ToastProvider>
+      </Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: he.ifsun.storeAction }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/ifsun')).length).toBe(2));
+    const sent = calls.filter((c) => c.method === 'POST').map((c) => c.body);
+    expect(sent.map((b) => (b as { signatureId: string }).signatureId)).toEqual(['s1', 's2']);
   });
 });
