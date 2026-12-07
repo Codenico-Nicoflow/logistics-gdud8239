@@ -5,6 +5,7 @@ import {
   useItemKitsQuery,
   useItemsQuery,
   useSaveItemKitMutation,
+  useUpdateItemMutation,
 } from '../../lib/api';
 import {
   apiErrorMessage,
@@ -82,6 +83,7 @@ export function KitsPage() {
                     >
                       <CategoryDot category={item.category} />
                       <span className="flex-1">{item.name}</span>
+                      {!item.isSerialized && item.defaultQty > 1 ? <Tag>{he.kits.defaultQtyTag(item.defaultQty)}</Tag> : null}
                       {count ? <Tag>{he.kits.hasKit(count)}</Tag> : null}
                     </button>
                   </li>
@@ -91,13 +93,66 @@ export function KitsPage() {
           </Panel>
         </div>
 
-        {selectedId ? <KitEditor key={selectedId} baseItemId={selectedId} allItems={items.data ?? []} /> : (
+        {selectedId ? (
+          <div className="space-y-5">
+            <DefaultQtyPanel key={`q-${selectedId}`} item={(items.data ?? []).find((i) => i.id === selectedId)} />
+            <KitEditor key={selectedId} baseItemId={selectedId} allItems={items.data ?? []} />
+          </div>
+        ) : (
           <Panel>
             <EmptyState>{he.kits.pickPrompt}</EmptyState>
           </Panel>
         )}
       </div>
     </div>
+  );
+}
+
+/** How many of this item the basket starts with. Saved on its own, apart from the kit's lines and history. */
+function DefaultQtyPanel({ item }: { item: Item | undefined }) {
+  const toast = useToast();
+  const [update, { isLoading }] = useUpdateItemMutation();
+  const [value, setValue] = useState(String(item?.defaultQty ?? 1));
+  if (!item) return null;
+
+  const n = Number(value);
+  const valid = Number.isInteger(n) && n >= 1 && n <= 99;
+  const dirty = valid && n !== item.defaultQty;
+
+  async function submit(): Promise<void> {
+    if (!item) return;
+    const result = await update({ id: item.id, defaultQty: n });
+    if (result.data) toast.success({ title: he.kits.defaultQtySaved, detail: item.name });
+    else toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
+  }
+
+  return (
+    <Panel>
+      <div className="space-y-3 p-4">
+        <h2 className="text-title font-bold">{he.kits.defaultQtyTitle}</h2>
+        {item.isSerialized ? (
+          <p className="text-ink-soft">{he.kits.defaultQtySerial}</p>
+        ) : (
+          <>
+            <p className="text-meta text-graphite">{he.kits.defaultQtyHint(item.name)}</p>
+            <div className="grid items-end gap-3 sm:grid-cols-[8rem_auto]">
+              <TextField
+                label={he.kits.defaultQtyLabel}
+                value={value}
+                inputMode="numeric"
+                onChange={setValue}
+                error={valid ? undefined : ' '}
+              />
+              <div>
+                <Button onClick={() => void submit()} disabled={!dirty || isLoading}>
+                  {he.kits.defaultQtySave}
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </Panel>
   );
 }
 

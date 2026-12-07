@@ -165,4 +165,28 @@ describe('KitsPage', () => {
     expect(screen.getByText(literal(he.kits.historyLine('מחסנית', 4)))).toBeTruthy();
     expect(screen.getByText(literal(he.kits.historyLine('מחסנית', 5)))).toBeTruthy();
   });
+
+  it('sets how many go in the basket by default, for a plain item', async () => {
+    show({ 'PATCH /api/items/mag': (call: { body: unknown }) => ({ status: 200, body: { ...MAG, ...(call.body as object) } }) });
+    await pick('מחסנית');
+    const field = (await screen.findByLabelText(literal(he.kits.defaultQtyLabel))) as HTMLInputElement;
+    expect(field.value).toBe('1');
+    const save = screen.getByRole('button', { name: he.kits.defaultQtySave }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: '5' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ defaultQty: 5 });
+  });
+
+  it('offers no default quantity for an item that needs a מסד', async () => {
+    const gun = item('gun', 'תבור', { category: 'WEAPON', isSerialized: true });
+    show({
+      '/api/items': { status: 200, body: [gun, MAG] },
+      '/api/item-kits/gun': { status: 200, body: { baseItem: gun, lines: [], updatedAt: null } },
+    });
+    await pick('תבור');
+    expect(await screen.findByText(he.kits.defaultQtySerial)).toBeTruthy();
+    expect(screen.queryByLabelText(literal(he.kits.defaultQtyLabel))).toBeNull();
+  });
 });
