@@ -113,11 +113,45 @@ const baseQueryWithRefresh: BaseQueryFn = async (args, api, extraOptions) => {
   return result;
 };
 
+/**
+ * What each kind of change touches. A mutation names the kind of change it makes, not a hand-picked list, so a
+ * new screen that reads one of these tags is refreshed by every mutation that can move its numbers.
+ * Invalidating a tag nobody is looking at costs nothing: only mounted queries refetch.
+ */
+/** Who holds what changed (issue, return, a 1008, an import): holdings, stock on hand, every figure built on them. */
+const HOLDINGS_CHANGED = [
+  'Signatures', 'Soldiers', 'Items', 'Reports', 'Movements', 'Mesakem', 'Counts', 'Allocations', 'Attention', 'IssueForms',
+] as const;
+
+/** Stock moved with no soldier involved (קליטה, a מסד added or removed, a unit sent to repair). */
+const STOCK_CHANGED = ['Items', 'Reports', 'Counts', 'Mesakem', 'Attention', 'Allocations'] as const;
+
+/** An item itself was edited, reordered or deleted: its name, flags and place show on almost every screen. */
+const CATALOG_CHANGED = [
+  'Items', 'Reports', 'Kits', 'Signatures', 'Attention', 'Counts', 'Mesakem', 'Allocations', 'Movements', 'Ifsun', 'IssueForms',
+] as const;
+
+/** A soldier's record changed (company, name, enlistment): every list and grid that places him. */
+const SOLDIER_CHANGED = ['Soldiers', 'Allocations', 'Qm', 'Reports', 'Signatures', 'Attention', 'IssueForms'] as const;
+
+/** A soldier and his history are gone. */
+const SOLDIER_ERASED = [...SOLDIER_CHANGED, 'Movements', 'Mesakem', 'Ifsun', 'Counts'] as const;
+
+/** Equipment moved to or from the armory shelf (אפסון). */
+const IFSUN_CHANGED = [...HOLDINGS_CHANGED, 'Ifsun'] as const;
+
+/** A company, a service period or a module changed: the columns, scopes and visible screens that follow them. */
+const STRUCTURE_CHANGED = ['Allocations', 'Soldiers', 'Qm', 'Reports', 'Signatures', 'Attendance'] as const;
+
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: baseQueryWithRefresh,
+  // Several people work at once (the armory on one phone, אפסנאות on another): coming back to the tab or
+  // regaining signal reloads what is on screen, so one person's change shows up for the others.
+  refetchOnFocus: true,
+  refetchOnReconnect: true,
   tagTypes: [
     'Auth',
     'Battalion',
@@ -209,11 +243,11 @@ export const api = createApi({
     }),
     updateSoldier: build.mutation<SoldierSummary, { id: string } & Partial<NewSoldier>>({
       query: ({ id, ...body }) => ({ url: `/soldiers/${id}`, method: 'PATCH', body }),
-      invalidatesTags: ['Soldiers', 'Attention'],
+      invalidatesTags: SOLDIER_CHANGED,
     }),
     createSoldier: build.mutation<SoldierSummary, NewSoldier>({
       query: (body) => ({ url: '/soldiers', method: 'POST', body }),
-      invalidatesTags: ['Soldiers'],
+      invalidatesTags: SOLDIER_CHANGED,
     }),
     /** Asked before creating, so a likely duplicate is shown rather than made. */
     checkDuplicateSoldier: build.mutation<SoldierSummary[], NewSoldier>({
@@ -225,7 +259,7 @@ export const api = createApi({
         method: 'PATCH',
         body: { enlisted },
       }),
-      invalidatesTags: ['Soldiers'],
+      invalidatesTags: SOLDIER_CHANGED,
     }),
     enlistAllPreview: build.query<{ period: string | null; toEnlist: number; alreadyEnlisted: number }, void>({
       query: () => '/soldiers/enlist-all/preview',
@@ -233,7 +267,7 @@ export const api = createApi({
     }),
     enlistAll: build.mutation<{ enlisted: number }, void>({
       query: () => ({ url: '/soldiers/enlist-all', method: 'POST' }),
-      invalidatesTags: ['Soldiers'],
+      invalidatesTags: SOLDIER_CHANGED,
     }),
     soldierErasePreview: build.query<SoldierErasePreview, string>({
       query: (id) => `/soldiers/${id}/erase-preview`,
@@ -241,11 +275,11 @@ export const api = createApi({
     }),
     eraseSoldier: build.mutation<SoldierEraseCounts, { id: string; confirm: string }>({
       query: ({ id, confirm }) => ({ url: `/soldiers/${id}/erase`, method: 'POST', body: { confirm } }),
-      invalidatesTags: ['Soldiers', 'Signatures', 'Movements', 'Reports', 'Attention', 'Mesakem'],
+      invalidatesTags: SOLDIER_ERASED,
     }),
     deleteSoldier: build.mutation<void, string>({
       query: (id) => ({ url: `/soldiers/${id}`, method: 'DELETE' }),
-      invalidatesTags: ['Soldiers'],
+      invalidatesTags: SOLDIER_ERASED,
     }),
 
     // --- items ---
@@ -261,7 +295,7 @@ export const api = createApi({
     reorderItems: build.mutation<{ count: number }, { ids: string[] } | { reset: true }>({
       query: (body) => ({ url: '/items/order', method: 'PUT', body }),
       // Every screen that lists items follows this order.
-      invalidatesTags: ['Items', 'Reports', 'Counts', 'Signatures', 'Soldiers'],
+      invalidatesTags: CATALOG_CHANGED,
     }),
     item: build.query<ItemDetail, string>({
       query: (id) => `/items/${id}`,
@@ -322,7 +356,7 @@ export const api = createApi({
       }
     >({
       query: (body) => ({ url: '/signatures/issue', method: 'POST', body }),
-      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+      invalidatesTags: HOLDINGS_CHANGED,
     }),
     ifsun: build.query<
       Paginated<IfsunRecord>,
@@ -336,7 +370,7 @@ export const api = createApi({
       { signatureId: string; signatureImage: string; signerName?: string; quantity?: number; notes?: string }
     >({
       query: (body) => ({ url: '/ifsun', method: 'POST', body }),
-      invalidatesTags: ['Ifsun', 'Signatures', 'Reports', 'Movements', 'Mesakem'],
+      invalidatesTags: IFSUN_CHANGED,
     }),
     ifsunRecord: build.query<IfsunRecord, string>({
       query: (id) => `/ifsun/${id}`,
@@ -344,11 +378,11 @@ export const api = createApi({
     }),
     collectStored: build.mutation<IfsunRecord, { id: string; signatureImage: string; signerName?: string; notes?: string }>({
       query: ({ id, ...body }) => ({ url: `/ifsun/${id}/collect`, method: 'POST', body }),
-      invalidatesTags: ['Ifsun', 'Signatures', 'Reports', 'Movements', 'Mesakem'],
+      invalidatesTags: IFSUN_CHANGED,
     }),
     creditStored: build.mutation<IfsunRecord, { id: string; notes?: string }>({
       query: ({ id, ...body }) => ({ url: `/ifsun/${id}/credit`, method: 'POST', body }),
-      invalidatesTags: ['Ifsun', 'Signatures', 'Reports', 'Movements', 'Mesakem', 'Soldiers', 'Items'],
+      invalidatesTags: IFSUN_CHANGED,
     }),
     issueFormsCompanySummary: build.query<{ soldiers: number; forms: number; withoutForm: number }, string>({
       query: (company) => `/issue-forms/company-print/summary?company=${encodeURIComponent(company)}`,
@@ -356,7 +390,7 @@ export const api = createApi({
     }),
     returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string }>({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
-      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+      invalidatesTags: HOLDINGS_CHANGED,
     }),
     returnEveryonePreview: build.query<ReturnEveryonePreview, void>({
       query: () => '/signatures/return-everyone/preview',
@@ -364,7 +398,7 @@ export const api = createApi({
     }),
     returnEveryone: build.mutation<{ signatures: number; soldiers: number }, { confirm: string; reason: string }>({
       query: (body) => ({ url: '/signatures/return-everyone', method: 'POST', body }),
-      invalidatesTags: ['Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+      invalidatesTags: HOLDINGS_CHANGED,
     }),
 
     // --- reports ---
@@ -398,7 +432,7 @@ export const api = createApi({
     }),
     finishMesakemDay: build.mutation<{ sent: boolean; error?: string }, { sessionDate: string }>({
       query: (body) => ({ url: '/mesakem/finish-day', method: 'POST', body }),
-      invalidatesTags: ['Mesakem'],
+      invalidatesTags: ['Mesakem', 'Reports'],
     }),
     companyMatrix: build.query<MatrixRow[], void>({
       query: () => '/reports/companies',
@@ -481,19 +515,19 @@ export const api = createApi({
       }
     >({
       query: (body) => ({ url: '/counts', method: 'POST', body }),
-      invalidatesTags: ['Counts', 'Reports'],
+      invalidatesTags: ['Counts', 'Reports', 'Mesakem'],
     }),
     closeCount: build.mutation<{ id: string; isClosed: boolean }, string>({
       query: (id) => ({ url: `/counts/${id}/close`, method: 'POST' }),
-      invalidatesTags: ['Counts', 'Reports'],
+      invalidatesTags: ['Counts', 'Reports', 'Mesakem'],
     }),
     deleteCount: build.mutation<{ id: string }, { id: string; reason: string }>({
       query: ({ id, reason }) => ({ url: `/counts/${id}`, method: 'DELETE', body: { reason } }),
-      invalidatesTags: ['Counts', 'Reports'],
+      invalidatesTags: ['Counts', 'Reports', 'Mesakem'],
     }),
     reopenCount: build.mutation<{ id: string; isClosed: boolean }, { id: string; reason: string }>({
       query: ({ id, reason }) => ({ url: `/counts/${id}/reopen`, method: 'POST', body: { reason } }),
-      invalidatesTags: ['Counts', 'Reports'],
+      invalidatesTags: ['Counts', 'Reports', 'Mesakem'],
     }),
 
     // --- catalog management ---
@@ -511,19 +545,19 @@ export const api = createApi({
       }
     >({
       query: (body) => ({ url: '/items', method: 'POST', body }),
-      invalidatesTags: ['Items', 'Reports'],
+      invalidatesTags: CATALOG_CHANGED,
     }),
     updateItem: build.mutation<Item, { id: string } & Partial<Item>>({
       query: ({ id, ...body }) => ({ url: `/items/${id}`, method: 'PATCH', body }),
       // 'Signatures': holders carry their items, so a changed "אפשר לאפסן" must reach the אפסון picker without a reload.
-      invalidatesTags: ['Items', 'Reports', 'Kits', 'Signatures', 'Attention', 'Counts'],
+      invalidatesTags: CATALOG_CHANGED,
     }),
     deletionCheck: build.query<DeletionCheck, string>({
       query: (id) => `/items/${id}/deletion-check`,
     }),
     deleteItem: build.mutation<{ deleted: true }, string>({
       query: (id) => ({ url: `/items/${id}`, method: 'DELETE' }),
-      invalidatesTags: ['Items', 'Reports', 'Kits'],
+      invalidatesTags: CATALOG_CHANGED,
     }),
     // --- this battalion's Slack channels ---
     slack: build.query<SlackOverview, void>({
@@ -541,7 +575,7 @@ export const api = createApi({
     }),
     setModule: build.mutation<ModulesInfo, { id: string; enabled: boolean }>({
       query: ({ id, enabled }) => ({ url: `/modules/${id}`, method: 'PUT', body: { enabled } }),
-      invalidatesTags: ['Modules', 'Allocations', 'Kits'],
+      invalidatesTags: ['Modules', 'Auth', 'Kits', ...STRUCTURE_CHANGED],
     }),
     // --- the battalion's own identity ---
     battalion: build.query<BattalionInfo, void>({
@@ -588,14 +622,14 @@ export const api = createApi({
     }),
     createCompany: build.mutation<CompanyInfo, { name: string }>({
       query: (body) => ({ url: '/companies', method: 'POST', body }),
-      invalidatesTags: ['Companies'],
+      invalidatesTags: ['Companies', 'Allocations', 'Qm', 'Soldiers'],
     }),
     updateCompany: build.mutation<
       CompanyInfo,
       { id: string; name?: string; sortOrder?: number; isActive?: boolean }
     >({
       query: ({ id, ...body }) => ({ url: `/companies/${id}`, method: 'PATCH', body }),
-      invalidatesTags: ['Companies', 'Soldiers', 'Allocations', 'Reports'],
+      invalidatesTags: ['Companies', ...STRUCTURE_CHANGED],
     }),
     qmItems: build.query<QmItem[], { includeInactive?: boolean } | void>({
       query: (args) => `/quartermaster/items${args && args.includeInactive ? '?includeInactive=true' : ''}`,
@@ -641,7 +675,7 @@ export const api = createApi({
       }
     >({
       query: (body) => ({ url: '/quartermaster/forms', method: 'POST', body }),
-      invalidatesTags: ['Qm'],
+      invalidatesTags: ['Qm', 'Soldiers'],
     }),
     qmForms: build.query<{ rows: QmFormSummary[]; total: number }, string>({
       query: (soldierId) => `/quartermaster/forms?soldierId=${soldierId}&take=20`,
@@ -677,7 +711,7 @@ export const api = createApi({
     }),
     qmImportCommit: build.mutation<{ plan: QmImportPlan; result: QmImportResult }, { file: File; createMissing: boolean; createSoldiers: boolean }>({
       query: ({ file, createMissing, createSoldiers }) => ({ url: `/quartermaster/import?commit=true&createMissing=${createMissing}&createSoldiers=${createSoldiers}`, method: 'POST', body: file, headers: { 'Content-Type': XLSX_TYPE } }),
-      invalidatesTags: ['Qm'],
+      invalidatesTags: ['Qm', 'Soldiers', 'Allocations'],
     }),
     // Same raw-body upload as the אפסנאות import. The commit carries the preview's fingerprint: the server refuses it if
     // what the armory holds changed since, so what is applied is exactly what was shown.
@@ -691,7 +725,7 @@ export const api = createApi({
         body: file,
         headers: { 'Content-Type': XLSX_TYPE },
       }),
-      invalidatesTags: ['Signatures', 'Soldiers', 'Items', 'Movements', 'Reports', 'Counts', 'Ifsun', 'Attention'],
+      invalidatesTags: [...IFSUN_CHANGED, 'Companies'],
     }),
     attention: build.query<AttentionList, void>({
       query: () => '/attention',
@@ -700,31 +734,31 @@ export const api = createApi({
     // Each fix changes what is held, so the lists that show holdings refresh with it.
     attentionSetSerial: build.mutation<{ ok: true }, { signatureId: string; serial: string }>({
       query: (body) => ({ url: '/attention/serial', method: 'POST', body }),
-      invalidatesTags: ['Attention', 'Signatures', 'Items', 'Reports'],
+      invalidatesTags: ['Attention', 'Signatures', 'Items', 'Reports', 'Movements', 'Mesakem'],
     }),
     attentionAssign: build.mutation<{ ok: true }, { issueId: string; itemId: string; serial?: string }>({
       query: ({ issueId, ...body }) => ({ url: `/attention/issues/${issueId}/assign`, method: 'POST', body }),
-      invalidatesTags: ['Attention', 'Signatures', 'Items', 'Reports', 'Movements'],
+      invalidatesTags: [...HOLDINGS_CHANGED],
     }),
     attentionDismiss: build.mutation<{ ok: true }, { issueId: string; note?: string }>({
       query: ({ issueId, ...body }) => ({ url: `/attention/issues/${issueId}/dismiss`, method: 'POST', body }),
-      invalidatesTags: ['Attention'],
+      invalidatesTags: ['Attention', 'IssueForms'],
     }),
     attentionStockSerial: build.mutation<{ ok: true }, { itemId: string; serial: string }>({
       query: (body) => ({ url: '/attention/stock/serial', method: 'POST', body }),
-      invalidatesTags: ['Attention', 'Items'],
+      invalidatesTags: [...STOCK_CHANGED],
     }),
     attentionStockCount: build.mutation<{ counted: number }, { itemId: string }>({
       query: (body) => ({ url: '/attention/stock/count-registered', method: 'POST', body }),
-      invalidatesTags: ['Attention', 'Items'],
+      invalidatesTags: [...STOCK_CHANGED],
     }),
     attentionStockAlign: build.mutation<{ authorized: number }, { itemId: string }>({
       query: (body) => ({ url: '/attention/stock/align', method: 'POST', body }),
-      invalidatesTags: ['Attention', 'Items', 'Reports', 'Counts'],
+      invalidatesTags: [...STOCK_CHANGED],
     }),
     attentionResolveConflict: build.mutation<{ ok: true }, { itemId: string; serial: string; soldierId?: string }>({
       query: (body) => ({ url: '/attention/conflicts/resolve', method: 'POST', body }),
-      invalidatesTags: ['Attention', 'Signatures', 'Items', 'Reports', 'Movements'],
+      invalidatesTags: [...HOLDINGS_CHANGED],
     }),
     qmResetPreview: build.query<QmResetCounts, void>({
       query: () => '/quartermaster/reset',
@@ -732,7 +766,7 @@ export const api = createApi({
     }),
     qmReset: build.mutation<Record<string, number>, { confirm: string }>({
       query: (body) => ({ url: '/quartermaster/reset', method: 'POST', body }),
-      invalidatesTags: ['Qm'],
+      invalidatesTags: ['Qm', 'Soldiers'],
     }),
     qmGrid: build.query<QmGrid, string>({
       query: (company) => `/quartermaster/grid?company=${encodeURIComponent(company)}`,
@@ -779,15 +813,15 @@ export const api = createApi({
         method: 'POST',
         body: { serial },
       }),
-      invalidatesTags: ['Items'],
+      invalidatesTags: STOCK_CHANGED,
     }),
     removeInstance: build.mutation<{ removed: true }, string>({
       query: (instanceId) => ({ url: `/items/instances/${instanceId}`, method: 'DELETE' }),
-      invalidatesTags: ['Items'],
+      invalidatesTags: STOCK_CHANGED,
     }),
     setInstanceStock: build.mutation<{ inStock: boolean }, { instanceId: string; inStock: boolean }>({
       query: ({ instanceId, inStock }) => ({ url: `/items/instances/${instanceId}/stock`, method: 'PATCH', body: { inStock } }),
-      invalidatesTags: ['Items', 'Reports', 'Counts'],
+      invalidatesTags: STOCK_CHANGED,
     }),
     setInstanceStatus: build.mutation<
       ItemInstance,
@@ -798,7 +832,7 @@ export const api = createApi({
         method: 'PATCH',
         body,
       }),
-      invalidatesTags: ['Items', 'Reports'],
+      invalidatesTags: STOCK_CHANGED,
     }),
 
     replaceRepaired: build.mutation<
@@ -806,7 +840,7 @@ export const api = createApi({
       { itemId: string; oldSerial?: string; newSerial: string; notes?: string }
     >({
       query: ({ itemId, ...body }) => ({ url: `/items/${itemId}/replace-repaired`, method: 'POST', body }),
-      invalidatesTags: ['Items', 'Reports'],
+      invalidatesTags: [...STOCK_CHANGED, 'Movements'],
     }),
 
     // --- attendance (ימי יציאה) ---
@@ -935,7 +969,7 @@ export const api = createApi({
       }
     >({
       query: ({ id, ...body }) => ({ url: `/users/${id}`, method: 'PATCH', body }),
-      invalidatesTags: ['Users'],
+      invalidatesTags: ['Users', 'Auth'],
     }),
     // A forgotten password or a lost device: a fresh one-time link. Ends the person's sessions now.
     issueSetupLink: build.mutation<SetupLink, string>({
@@ -981,11 +1015,11 @@ export const api = createApi({
     }),
     createServicePeriod: build.mutation<ServicePeriod, NewServicePeriod>({
       query: (body) => ({ url: '/service-periods', method: 'POST', body }),
-      invalidatesTags: ['ServicePeriods'],
+      invalidatesTags: ['ServicePeriods', ...STRUCTURE_CHANGED],
     }),
     updateServicePeriod: build.mutation<ServicePeriod, { id: string } & Partial<NewServicePeriod & { status: string }>>({
       query: ({ id, ...body }) => ({ url: `/service-periods/${id}`, method: 'PATCH', body }),
-      invalidatesTags: ['ServicePeriods'],
+      invalidatesTags: ['ServicePeriods', ...STRUCTURE_CHANGED],
     }),
 
     companyAllocations: build.query<CompanyAllocationRow[], string>({
@@ -1081,31 +1115,31 @@ export const api = createApi({
     /** A whole handover against one signature — everything the 1008 covers. */
     createIssueForm: build.mutation<IssueForm, NewIssueForm>({
       query: (body) => ({ url: '/issue-forms', method: 'POST', body }),
-      invalidatesTags: ['IssueForms', 'Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+      invalidatesTags: HOLDINGS_CHANGED,
     }),
     /** Header-only edit (מס קבלה / הערות) — never the lines, soldier, or
      *  signature, since those are what was actually signed. */
     updateIssueForm: build.mutation<IssueForm, { id: string; receiptNo?: string; notes?: string }>({
       query: ({ id, ...body }) => ({ url: `/issue-forms/${id}`, method: 'PATCH', body }),
-      invalidatesTags: ['IssueForms'],
+      invalidatesTags: ['IssueForms', 'Soldiers', 'Signatures'],
     }),
     /** A real change to a signed form's items/serials/quantities — returns
      *  whatever the new lines no longer cover and signs a brand new 1008. */
     reissueIssueForm: build.mutation<IssueForm, { id: string } & NewIssueForm>({
       query: ({ id, ...body }) => ({ url: `/issue-forms/${id}/reissue`, method: 'POST', body }),
-      invalidatesTags: ['IssueForms', 'Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+      invalidatesTags: HOLDINGS_CHANGED,
     }),
 
     /** The same edit for a soldier whose equipment was recorded without any 1008: signs his first form. */
     reissueWithoutForm: build.mutation<IssueForm, NewIssueForm>({
       query: (body) => ({ url: `/issue-forms/soldier/${body.soldierId}/reissue`, method: 'POST', body }),
-      invalidatesTags: ['IssueForms', 'Signatures', 'Reports', 'Movements', 'Soldiers', 'Items'],
+      invalidatesTags: HOLDINGS_CHANGED,
     }),
 
     // --- קליטת ציוד ---
     submitIntake: build.mutation<IntakeResult, NewIntake>({
       query: (body) => ({ url: '/intake', method: 'POST', body }),
-      invalidatesTags: ['Items', 'Reports'],
+      invalidatesTags: STOCK_CHANGED,
     }),
   }),
 });

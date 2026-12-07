@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   useMesakemSheetQuery,
   useSaveMesakemMutation,
@@ -67,6 +67,9 @@ function SummaryToday() {
   const [date, setDate] = useState(todayIso());
   const [nashkiya, setNashkiya] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
+  // Rows the operator has typed into and not saved yet. The sheet reloads whenever holdings change (an issue
+  // elsewhere moves מנופק), and that reload must not wipe what is half typed.
+  const edited = useRef(new Set<string>());
   const [confirmingFinish, setConfirmingFinish] = useState(false);
   const [correcting, setCorrecting] = useState(false);
 
@@ -78,12 +81,16 @@ function SummaryToday() {
 
   useEffect(() => {
     if (!data) return;
-    const next: Record<string, string> = {};
-    for (const row of data.rows) {
-      if (row.nashkiyaQty !== null) next[row.itemId] = String(row.nashkiyaQty);
-    }
-    setNashkiya(next);
-    setSaved(false);
+    setNashkiya((current) => {
+      const next: Record<string, string> = {};
+      for (const row of data.rows) {
+        if (row.nashkiyaQty !== null) next[row.itemId] = String(row.nashkiyaQty);
+      }
+      for (const id of edited.current) {
+        if (current[id] !== undefined) next[id] = current[id];
+      }
+      return next;
+    });
   }, [data]);
 
   // Every item flagged `מופיע במסכם` in the catalog shows here, regardless of
@@ -136,6 +143,7 @@ function SummaryToday() {
     });
     if (result.data) {
       setCorrecting(false);
+      edited.current.clear();
       setSaved(true);
       toast.success({ title: result.data.reopened > 0 ? he.summary.countsReopened : he.summary.saved });
     } else {
@@ -160,7 +168,7 @@ function SummaryToday() {
     <div className="space-y-5">
       <Panel>
         <div className="flex flex-wrap items-end gap-3 px-4 py-4">
-          <TextField label={he.summary.date} value={date} onChange={setDate} type="date" required className="w-full sm:w-44" />
+          <TextField label={he.summary.date} value={date} onChange={(v) => { edited.current.clear(); setSaved(false); setDate(v); }} type="date" required className="w-full sm:w-44" />
 
           {/* On a phone the three actions are a full-width stack (save first, the one people reach for), not a
               row that wraps awkwardly under the date. */}
@@ -248,6 +256,7 @@ function SummaryToday() {
                         min={0}
                         value={nashkiya[row.itemId] ?? ''}
                         onChange={(e) => {
+                          edited.current.add(row.itemId);
                           setNashkiya((c) => ({ ...c, [row.itemId]: e.target.value }));
                           setSaved(false);
                         }}
@@ -299,7 +308,8 @@ function SummaryToday() {
                           min={0}
                           value={nashkiya[row.itemId] ?? ''}
                           onChange={(e) => {
-                            setNashkiya((c) => ({ ...c, [row.itemId]: e.target.value }));
+                            edited.current.add(row.itemId);
+                          setNashkiya((c) => ({ ...c, [row.itemId]: e.target.value }));
                             setSaved(false);
                           }}
                           className="w-20 rounded-ctl border border-rule-strong bg-card-raised px-2 py-1 text-center text-body"

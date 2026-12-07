@@ -103,10 +103,18 @@ export class ItemsService {
     });
   }
 
+  /** A מסד names one unit, so only a plain item can be handed out several at a time by default. */
+  private checkDefaultQty(qty: number | undefined, serialized: boolean): void {
+    if (serialized && qty !== undefined && qty !== 1) {
+      throw new BadRequestException('כמות ברירת מחדל גדולה מ-1 אפשרית רק לפריט בלי מסד חובה');
+    }
+  }
+
   async create(dto: CreateItemDto): Promise<Item> {
     const clash = await this.resolveByName(dto.name);
     if (clash) throw new ConflictException(`פריט בשם "${dto.name}" כבר קיים`);
 
+    this.checkDefaultQty(dto.defaultQty, dto.isSerialized);
     const repairQty = dto.isSerialized ? 0 : (dto.repairQty ?? 0);
     const repairSerials = dto.isSerialized ? [] : this.checkRepairSerials(dto.repairSerials ?? [], repairQty);
 
@@ -125,6 +133,7 @@ export class ItemsService {
         yamahQty: dto.yamahQty ?? 0,
         repairQty,
         repairSerials,
+        ...(dto.defaultQty !== undefined ? { defaultQty: dto.defaultQty } : {}),
         unitPrice: dto.unitPrice ?? null,
       },
     });
@@ -189,6 +198,7 @@ export class ItemsService {
     }
 
     const willBeSerialized = dto.isSerialized ?? item.isSerialized;
+    this.checkDefaultQty(dto.defaultQty, willBeSerialized);
 
     // The repair list of a serialized item is derived, so what is typed is ignored (and cleared if the item
     // becomes serialized). A bulk item's list may not outgrow its count of units in repair.
@@ -217,6 +227,9 @@ export class ItemsService {
         // number and the registered מסדים is listed on דרוש טיפול until it is closed.
         ...(dto.authorizedQty !== undefined ? { authorizedQty: dto.authorizedQty } : {}),
         ...(dto.yamahQty !== undefined ? { yamahQty: dto.yamahQty } : {}),
+        // A serialized item is one unit per מסד, so turning it into one resets a default it may have had.
+        ...(dto.defaultQty !== undefined ? { defaultQty: dto.defaultQty } : {}),
+        ...(dto.isSerialized === true && item.defaultQty !== 1 && dto.defaultQty === undefined ? { defaultQty: 1 } : {}),
         ...(repair ?? {}),
         ...(dto.unitPrice !== undefined ? { unitPrice: dto.unitPrice } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),

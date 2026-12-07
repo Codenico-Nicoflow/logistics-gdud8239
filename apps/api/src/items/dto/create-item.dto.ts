@@ -79,6 +79,14 @@ export class CreateItemDto {
   @MaxLength(60, { each: true })
   repairSerials?: string[];
 
+  /** How many go on the 1008 when the operator adds this item (5 מחסניות, 3 מתפסים). Plain items only. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  defaultQty?: number;
+
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

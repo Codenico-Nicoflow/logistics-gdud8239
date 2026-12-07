@@ -68,17 +68,21 @@ export function CountsPage() {
 
   // Reload the signer fields whenever the sheet changes, so switching date or
   // shift shows what was actually recorded rather than a stale draft.
+  // Keyed on the signers, not the whole sheet: the rows reload whenever holdings change elsewhere, and
+  // that must not wipe the names and signatures being typed. A refetch with the same signers keeps the
+  // same object (structural sharing), so it does not re-run.
+  const signers = data?.signers;
   useEffect(() => {
-    if (!data) return;
-    setResponsibleName(data.signers.responsibleName ?? '');
-    setResponsiblePn(data.signers.responsiblePn ?? '');
-    setResponsibleRank(data.signers.responsibleRank ?? '');
-    setResponsibleSignature(data.signers.responsibleSignatureImage ?? null);
-    setOfficerName(data.signers.officerName ?? '');
-    setOfficerPn(data.signers.officerPn ?? '');
-    setOfficerRank(data.signers.officerRank ?? '');
-    setOfficerSignature(data.signers.officerSignatureImage ?? null);
-  }, [data]);
+    if (!signers) return;
+    setResponsibleName(signers.responsibleName ?? '');
+    setResponsiblePn(signers.responsiblePn ?? '');
+    setResponsibleRank(signers.responsibleRank ?? '');
+    setResponsibleSignature(signers.responsibleSignatureImage ?? null);
+    setOfficerName(signers.officerName ?? '');
+    setOfficerPn(signers.officerPn ?? '');
+    setOfficerRank(signers.officerRank ?? '');
+    setOfficerSignature(signers.officerSignatureImage ?? null);
+  }, [signers]);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
