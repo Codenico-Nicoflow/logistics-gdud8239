@@ -133,13 +133,16 @@ describe('optional (the default)', () => {
 
   it('accepts a code only once', async () => {
     const { secret } = await enrolSignedIn(STAFF);
-    // Setup already consumed the current step; the next code is the following step's.
-    await signInWithApp(STAFF, secret, 1);
-    const again = await loginRaw(STAFF).expect(200);
-    await http()
-      .post('/api/auth/mfa/verify')
-      .send({ mfaToken: again.body.mfaToken, code: codeFor(secret, stepAt(Date.now()) + 1) })
-      .expect(401);
+    // Setup already consumed the current step; the next code is the following step's. One code for both attempts:
+    // computed again for the second, a 30 s step rolling over in between would make it a different code and not a
+    // replay at all (this test failed on CI whenever the boundary fell inside it).
+    const code = codeFor(secret, stepAt(Date.now()) + 1);
+    const verify = async () => {
+      const login = await loginRaw(STAFF).expect(200);
+      return http().post('/api/auth/mfa/verify').send({ mfaToken: login.body.mfaToken, code });
+    };
+    await verify().then((r) => expect(r.status).toBe(200));
+    await verify().then((r) => expect(r.status).toBe(401));
   });
 
   it('a step token is not a session', async () => {
