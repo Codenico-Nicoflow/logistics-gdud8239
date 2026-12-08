@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 /** A number that rolls to its new value instead of jumping, so a changed count is noticed. Never on first paint. */
 function useRolling(target: number): number {
@@ -29,7 +29,7 @@ function useRolling(target: number): number {
   return typeof target === 'number' ? shown : target;
 }
 
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { he } from '../i18n/he';
 import type { ItemCategory } from '../lib/types';
 
@@ -566,7 +566,7 @@ export function Tag({
  * a refresh all keep the person where they were. It scrolls sideways on a phone rather than wrapping:
  * it is navigation, not a data-entry surface, and the labels are short.
  */
-export function TabBar({ tabs }: { tabs: { to: string; label: string; end: boolean }[] }) {
+export function TabBar({ tabs }: { tabs: { to: string; label: string; end: boolean; active?: boolean }[] }) {
   return (
     <nav aria-label={he.common.tabs} className="mb-5 border-b border-rule">
       <ul className="flex gap-0.5 sm:gap-1">
@@ -577,13 +577,74 @@ export function TabBar({ tabs }: { tabs: { to: string; label: string; end: boole
               end={tab.end}
               className={({ isActive }) =>
                 `-mb-px flex min-h-11 items-center justify-center rounded-t-ctl border-b-2 px-2 py-1.5 text-center text-body leading-tight transition-all duration-300 sm:px-4 ${
-                  isActive
+                  tab.active ?? isActive
                     ? 'tab-active border-brass-bright font-semibold text-ink'
                     : 'border-transparent text-graphite hover:bg-field-wash/60 hover:text-ink'
                 }`
               }
             >
               {tab.label}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * Sub-screens as pills: a glass track with one green pill that glides (with a little spring) to whichever chip is
+ * open. The pill is measured from the chip, so it follows any label width, and the row scrolls sideways on a phone
+ * instead of wrapping, keeping the open chip in view. Navigation, so each chip is a link to its own address.
+ */
+export function ChipBar({ chips }: { chips: { to: string; label: string }[] }) {
+  const { pathname } = useLocation();
+  const here = pathname.replace(/\/+$/, '') || '/';
+  const activeIndex = chips.findIndex((c) => c.to.replace(/\/+$/, '') === here);
+  const items = useRef<(HTMLAnchorElement | null)[]>([]);
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+  // No glide on the first paint: the pill appears under the open chip rather than sliding in from the edge.
+  const [glide, setGlide] = useState(false);
+
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const el = items.current[activeIndex];
+      if (el) setPill({ x: el.offsetLeft, w: el.offsetWidth });
+    };
+    measure();
+    items.current[activeIndex]?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [activeIndex, chips.length]);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setGlide(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  return (
+    <nav aria-label={he.nav.chipsLabel} className="scroll-slim mb-5 max-w-full overflow-x-auto pb-1">
+      <ul className="chip-track relative flex w-max gap-1 rounded-full border border-rule bg-card-raised p-1">
+        {pill && activeIndex >= 0 && (
+          <li
+            aria-hidden="true"
+            className={`chip-pill pointer-events-none absolute inset-y-1 left-0 rounded-full ${glide ? 'chip-pill-glide' : ''}`}
+            style={{ transform: `translateX(${pill.x}px)`, width: pill.w }}
+          />
+        )}
+        {chips.map((chip, i) => (
+          <li key={chip.to} className="relative">
+            <NavLink
+              to={chip.to}
+              end
+              ref={(el) => {
+                items.current[i] = el;
+              }}
+              className={`flex min-h-10 items-center justify-center whitespace-nowrap rounded-full px-4 text-body font-semibold leading-tight transition-colors duration-300 ${
+                i === activeIndex ? 'text-white' : 'text-graphite hover:text-ink'
+              }`}
+            >
+              {chip.label}
             </NavLink>
           </li>
         ))}

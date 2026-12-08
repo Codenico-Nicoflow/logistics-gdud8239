@@ -63,7 +63,14 @@ export type TabDef = {
   module?: ModuleId;
   /** Which logistics world the screen belongs to: a logistics user only sees the worlds ticked on their account. */
   domain?: Domain;
+  /** In a hub that has `books`: the book this screen is a chip of. */
+  book?: string;
+  /** The chip's short label (the book's tab already names the world); `label` stays the full name. */
+  chip?: string;
 };
+
+/** A top-level tab that groups several screens, which show as chips under it. */
+export type BookDef = { id: string; label: string };
 
 /** Who is looking: what decides which screens exist for them. */
 export type Viewer = {
@@ -83,6 +90,8 @@ export type HubDef = {
   label: string;
   group: HubGroup;
   tabs: readonly TabDef[];
+  /** When set, the hub's top tabs are these books and each tab with a `book` is a chip inside its book. */
+  books?: readonly BookDef[];
 };
 
 export const HUBS: readonly HubDef[] = [
@@ -135,15 +144,21 @@ export const HUBS: readonly HubDef[] = [
     path: '/reports',
     label: he.nav.hubs.reports,
     group: 'work',
+    // Two books, one per world, with the individual reports as chips inside: eight screens side by side was too
+    // many tabs. Every screen keeps its own address, so links and bookmarks still work.
+    books: [
+      { id: 'armory', label: he.nav.reportBooks.armory },
+      { id: 'quartermaster', label: he.nav.reportBooks.quartermaster },
+    ],
     tabs: [
-      { id: 'summary', path: '', label: he.nav.summary, roles: STAFF, domain: 'armory' },
-      { id: 'companySplit', path: 'companies', label: he.nav.companySplit, roles: ['admin', 'logistics', 'SAMGAD'], module: 'companySplit', domain: 'armory' },
-      { id: 'counts', path: 'counts', label: he.nav.counts, roles: STAFF, domain: 'armory' },
-      { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, roles: STAFF, domain: 'armory' },
-      // The אפסנאות keeps its own books apart from the armory's, so its reports sit beside the armory's, each named
+      { id: 'summary', path: '', label: he.nav.summary, chip: he.nav.chips.summary, book: 'armory', roles: STAFF, domain: 'armory' },
+      { id: 'companySplit', path: 'companies', label: he.nav.companySplit, chip: he.nav.chips.companySplit, book: 'armory', roles: ['admin', 'logistics', 'SAMGAD'], module: 'companySplit', domain: 'armory' },
+      { id: 'counts', path: 'counts', label: he.nav.counts, chip: he.nav.chips.counts, book: 'armory', roles: STAFF, domain: 'armory' },
+      { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, chip: he.nav.chips.dailyMovements, book: 'armory', roles: STAFF, domain: 'armory' },
+      // The אפסנאות keeps its own books apart from the armory's, so its reports sit in their own book, each named
       // for what it covers: a person looking for "the summary" finds both and can tell which is which.
-      { id: 'qmSummary', path: 'qm-summary', label: he.nav.qmSummary, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
-      { id: 'qmMovements', path: 'qm-movements', label: he.nav.qmMovements, roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmSummary', path: 'qm-summary', label: he.nav.qmSummary, chip: he.nav.chips.qmSummary, book: 'quartermaster', roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmMovements', path: 'qm-movements', label: he.nav.qmMovements, chip: he.nav.chips.qmMovements, book: 'quartermaster', roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
     ],
   },
   {
@@ -199,6 +214,14 @@ export const HUBS: readonly HubDef[] = [
     tabs: [{ id: 'security', path: '', label: he.nav.security, roles: ALL_ROLES }],
   },
 ];
+
+/** The books of a hub that this person can open anything in, each with the tabs (chips) they may open. */
+export function visibleBooks(hub: HubDef, viewer: Viewer): { book: BookDef; tabs: TabDef[] }[] {
+  const tabs = visibleTabs(hub, viewer);
+  return (hub.books ?? [])
+    .map((book) => ({ book, tabs: tabs.filter((t) => t.book === book.id) }))
+    .filter((b) => b.tabs.length > 0);
+}
 
 export function tabAddress(hub: HubDef, tab: TabDef): string {
   return tab.path ? `${hub.path}/${tab.path}` : hub.path;

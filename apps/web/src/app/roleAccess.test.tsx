@@ -49,10 +49,10 @@ describe('navigation per role', () => {
 });
 
 describe('tabs inside a hub', () => {
-  it('admin gets every tab of דוחות', async () => {
+  it('admin gets every armory report of דוחות, as chips inside the book', async () => {
     signedInAs(user('admin'));
     mount('/reports');
-    for (const label of [he.nav.summary, he.nav.companySplit, he.nav.counts, he.nav.dailyMovements]) {
+    for (const label of [he.nav.chips.summary, he.nav.chips.companySplit, he.nav.chips.counts, he.nav.chips.dailyMovements]) {
       expect((await screen.findAllByRole('link', { name: label })).length).toBeGreaterThan(0);
     }
   });

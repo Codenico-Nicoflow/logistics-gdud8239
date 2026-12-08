@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModuleState, Role } from '../lib/types';
-import { addressOf, defaultPathFor, HUBS, LEGACY_REDIRECTS, visibleHubs, visibleTabs, type TabId, type Viewer } from './navConfig';
+import { addressOf, defaultPathFor, HUBS, LEGACY_REDIRECTS, visibleBooks, visibleHubs, visibleTabs, type TabId, type Viewer } from './navConfig';
 
 const MODULES: ModuleState = { companySplit: true, attendance: true, kits: true, quartermaster: true };
 const viewer = (role: Role, armoryAccess: boolean, quartermasterAccess: boolean, modules: Partial<ModuleState> = {}): Viewer => ({
@@ -90,5 +90,43 @@ describe('old addresses', () => {
     expect(LEGACY_REDIRECTS['/quartermaster/summary']).toBe('qmSummary');
     expect(addressOf('qmCatalog')).toBe('/equipment/qm-catalog');
     expect(addressOf('qmSummary')).toBe('/reports/qm-summary');
+  });
+});
+
+describe('דוחות as two books with chips', () => {
+  const reports = HUBS.find((h) => h.id === 'reports');
+  const booksOf = (v: Viewer): Record<string, TabId[]> =>
+    Object.fromEntries(visibleBooks(reports!, v).map((b) => [b.book.id, b.tabs.map((t) => t.id)]));
+
+  it('gives an admin one book per world, each holding its own reports', () => {
+    expect(booksOf(viewer('admin', true, true))).toEqual({
+      armory: ['summary', 'companySplit', 'counts', 'dailyMovements'],
+      quartermaster: ['qmSummary', 'qmMovements'],
+    });
+  });
+
+  it('gives a user of only one world only that book', () => {
+    expect(Object.keys(booksOf(viewer('logistics', false, true)))).toEqual(['quartermaster']);
+    expect(Object.keys(booksOf(viewer('logistics', true, false)))).toEqual(['armory']);
+  });
+
+  it('drops a book whose reports are all switched off, and a chip whose module is off', () => {
+    expect(booksOf(viewer('admin', true, true, { quartermaster: false, companySplit: false }))).toEqual({
+      armory: ['summary', 'counts', 'dailyMovements'],
+    });
+  });
+
+  it('leaves a סמג"ד with the single report it may open', () => {
+    expect(booksOf(viewer('SAMGAD', true, false))).toEqual({ armory: ['companySplit'] });
+  });
+
+  it('keeps every report on its own address, so old links and bookmarks work', () => {
+    expect(addressOf('summary')).toBe('/reports');
+    expect(addressOf('counts')).toBe('/reports/counts');
+    expect(addressOf('qmMovements')).toBe('/reports/qm-movements');
+  });
+
+  it('gives every chip a short label, since the book above already names the world', () => {
+    for (const tab of reports!.tabs) expect(tab.chip, tab.id).toBeTruthy();
   });
 });
