@@ -602,6 +602,7 @@ export function ChipBar({ chips }: { chips: { to: string; label: string }[] }) {
   const here = pathname.replace(/\/+$/, '') || '/';
   const activeIndex = chips.findIndex((c) => c.to.replace(/\/+$/, '') === here);
   const items = useRef<(HTMLAnchorElement | null)[]>([]);
+  const track = useRef<HTMLUListElement | null>(null);
   const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
   // No glide on the first paint: the pill appears under the open chip rather than sliding in from the edge.
   const [glide, setGlide] = useState(false);
@@ -609,11 +610,19 @@ export function ChipBar({ chips }: { chips: { to: string; label: string }[] }) {
   useLayoutEffect(() => {
     const measure = (): void => {
       const el = items.current[activeIndex];
-      if (el) setPill({ x: el.offsetLeft, w: el.offsetWidth });
+      const box = track.current;
+      // Measured against the track itself: each link sits in its own positioned <li>, so offsetLeft would be
+      // relative to that and read 0 for every chip. Rects work in either text direction and while scrolled.
+      if (el && box) {
+        const a = el.getBoundingClientRect();
+        setPill({ x: a.left - box.getBoundingClientRect().left - box.clientLeft, w: a.width });
+      }
     };
     measure();
     items.current[activeIndex]?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
     window.addEventListener('resize', measure);
+    // Chip widths change when the web font arrives; the pill follows.
+    void document.fonts?.ready.then(measure);
     return () => window.removeEventListener('resize', measure);
   }, [activeIndex, chips.length]);
 
@@ -624,7 +633,7 @@ export function ChipBar({ chips }: { chips: { to: string; label: string }[] }) {
 
   return (
     <nav aria-label={he.nav.chipsLabel} className="scroll-slim mb-5 max-w-full overflow-x-auto pb-1">
-      <ul className="chip-track relative flex w-max gap-1 rounded-full border border-rule bg-card-raised p-1">
+      <ul ref={track} className="chip-track relative flex w-max gap-1 rounded-full border border-rule bg-card-raised p-1">
         {pill && activeIndex >= 0 && (
           <li
             aria-hidden="true"
