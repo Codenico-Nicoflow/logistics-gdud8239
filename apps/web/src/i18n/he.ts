@@ -54,6 +54,18 @@ export const he = {
       equipment: 'ציוד',
       system: 'מערכת',
     },
+    /** The two report books inside דוחות: one top tab each, the individual reports as chips under it. */
+    reportBooks: { armory: 'דוחות נשקיה', quartermaster: 'דוחות אפסנאות' },
+    /** Short names for the chips: the book's tab above already says which world they are in. */
+    chips: {
+      summary: 'מסכם',
+      companySplit: 'חלוקה לפלוגות',
+      counts: 'ספירה',
+      dailyMovements: 'תנועות',
+      qmSummary: 'מסכם וספירה',
+      qmMovements: 'תנועות',
+    },
+    chipsLabel: 'דוחות בקבוצה',
   },
 
   auth: {
