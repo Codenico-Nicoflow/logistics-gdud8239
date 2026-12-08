@@ -28,6 +28,14 @@ const gridA: QmGrid = {
   ],
   totals: { vest: 2, helmet: 2 },
 };
+const gridAll: QmGrid = {
+  ...gridA,
+  soldiers: [
+    { id: 's1', company: 'A', firstName: 'דנה', lastName: 'כהן', personalNumber: '1111', phone: null, isActive: true, isRasap: false, cells: { vest: 1 }, hiddenKinds: 0 },
+    { id: 's9', company: 'B', firstName: 'גיל', lastName: 'בר', personalNumber: '9999', phone: null, isActive: true, isRasap: false, cells: { vest: 4 }, hiddenKinds: 0 },
+  ],
+  totals: { vest: 5 },
+};
 const gridB: QmGrid = { company: 'B', items: [], soldiers: [], totals: {} };
 
 function Where() {
@@ -38,7 +46,7 @@ function Where() {
 function show(): void {
   respond({
     '/api/companies': { status: 200, body: COMPANIES },
-    '/api/quartermaster/grid': ({ search }) => ({ status: 200, body: search.get('company') === 'B' ? gridB : gridA }),
+    '/api/quartermaster/grid': ({ search }) => ({ status: 200, body: search.get('company') === 'B' ? gridB : search.get('company') === '' ? gridAll : gridA }),
   });
   render(
     <Provider store={store}>
@@ -187,5 +195,17 @@ describe('finding who holds an item', () => {
     // The status is moot while items are chosen; the pills are disabled rather than silently ignored.
     expect((screen.getByRole('radio', { name: f.statusNone }) as HTMLButtonElement).disabled).toBe(true);
   });
-});
 
+  it('has an all-companies tab: every soldier with his company, totals across the battalion', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('tab', { name: t.allCompanies }));
+    const table = (await screen.findAllByRole('table'))[0] as HTMLElement;
+    await within(table).findByText('גיל בר');
+    expect(within(table).getByText('דנה כהן')).toBeTruthy();
+    expect(within(table).getByText('פלוגה א')).toBeTruthy();
+    expect(within(table).getByText('פלוגה ב')).toBeTruthy();
+    const foot = within(table).getByText(t.totalAll).closest('tr') as HTMLElement;
+    expect(within(foot).getByText('5')).toBeTruthy();
+    expect(calls.some((c) => c.path === '/api/quartermaster/grid')).toBe(true);
+  });
+});

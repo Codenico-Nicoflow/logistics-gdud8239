@@ -14,7 +14,7 @@ export class QmGridController {
   constructor(private readonly grid: QmGridService) {}
 
   @Get('grid')
-  gridOf(@Query('company') company: string) {
+  gridOf(@Query('company') company?: string) {
     return this.grid.grid(company ?? '');
   }
 

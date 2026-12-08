@@ -163,7 +163,16 @@ describe('the grid', () => {
     expect(b.soldiers.map((x) => x.id)).toEqual([s.bravo]);
     expect(b.totals[item.vest]).toBe(5);
     await api('get', '/grid?company=ZZ', 'qm').expect(404);
-    await api('get', '/grid', 'qm').expect(404);
+  });
+
+  it('with no company it is the whole battalion: every company\'s soldiers, each saying which, and the totals across all', async () => {
+    const all = (await api('get', '/grid', 'qm').expect(200)).body as Grid & { soldiers: { company: string }[] };
+    const a = await gridOf('A');
+    const b = await gridOf('B');
+    expect(all.soldiers.map((x) => x.id).sort()).toEqual([...a.soldiers, ...b.soldiers].map((x) => x.id).sort());
+    expect(all.soldiers.find((x) => x.id === s.bravo)?.company).toBe('B');
+    expect(all.totals[item.vest]).toBe((a.totals[item.vest] ?? 0) + (b.totals[item.vest] ?? 0));
+    expect((await api('get', '/grid?company=', 'qm').expect(200)).body.soldiers.length).toBe(all.soldiers.length);
   });
 
   it('is refused to an armory-only user, and another battalion never sees these soldiers', async () => {

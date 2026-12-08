@@ -5,6 +5,8 @@ export type GridItem = { id: string; name: string; unitOfMeasure: string };
 
 export type GridRow = {
   id: string;
+  /** Code of his company: the "all" view mixes companies, so a row has to say which one he is in. */
+  company: string;
   firstName: string;
   lastName: string;
   personalNumber: string | null;
@@ -19,24 +21,28 @@ export type GridRow = {
   hiddenKinds: number;
 };
 
-/** The soldiers-by-equipment table of one company, and the רס"פים. Read-only: quantities change only on a signed form. */
+/** The soldiers-by-equipment table of one company (or of every company), and the רס"פים. Read-only: quantities change only on a signed form. */
 @Injectable()
 export class QmGridService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** An empty `company` is the whole battalion: every company's soldiers in one table, the totals across all of them. */
   async grid(company: string) {
-    const exists = await this.prisma.company.findFirst({ where: { code: company }, select: { code: true } });
-    if (!exists) throw new NotFoundException('הפלוגה אינה קיימת');
+    if (company !== '') {
+      const exists = await this.prisma.company.findFirst({ where: { code: company }, select: { code: true } });
+      if (!exists) throw new NotFoundException('הפלוגה אינה קיימת');
+    }
+    const inCompany = company === '' ? {} : { company };
 
     const [soldiers, holdings, rasapRows, catalog] = await Promise.all([
       this.prisma.soldier.findMany({
         // A soldier no longer active stays while he still holds something: his equipment is still out.
-        where: { company, OR: [{ isActive: true }, { qmHoldings: { some: {} } }] },
+        where: { ...inCompany, OR: [{ isActive: true }, { qmHoldings: { some: {} } }] },
         orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
-        select: { id: true, firstName: true, lastName: true, personalNumber: true, phone: true, isActive: true },
+        select: { id: true, company: true, firstName: true, lastName: true, personalNumber: true, phone: true, isActive: true },
       }),
-      this.prisma.qmHolding.findMany({ where: { soldier: { company } }, select: { soldierId: true, itemId: true, quantity: true, item: { select: { name: true, unitOfMeasure: true } } } }),
-      this.prisma.qmCompanyRasap.findMany({ where: { company }, select: { soldierId: true } }),
+      this.prisma.qmHolding.findMany({ where: { soldier: inCompany }, select: { soldierId: true, itemId: true, quantity: true, item: { select: { name: true, unitOfMeasure: true } } } }),
+      this.prisma.qmCompanyRasap.findMany({ where: inCompany, select: { soldierId: true } }),
       this.prisma.qmItem.findMany({
         where: { showInGrid: true },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],

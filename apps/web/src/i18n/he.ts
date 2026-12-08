@@ -1105,6 +1105,8 @@ export const he = {
       updateTitle: (name: string) => `ניפוק, עדכון או החזרת ציוד של ${name}`,
       howTo: 'כדי לשנות מה שחייל מחזיק (להוסיף, להפחית או להחזיר), לוחצים "עדכון" בשורה שלו או על שמו. החייל חותם על הרשימה המעודכנת.',
       pickCompany: 'פלוגה',
+      allCompanies: 'הכל',
+      totalAll: 'סה"כ בגדוד',
       filter: {
         itemLabel: 'מחזיק פריט',
         itemPlaceholder: 'חפש פריט שהחייל מחזיק…',
