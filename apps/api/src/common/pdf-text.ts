@@ -88,3 +88,44 @@ export function drawText(doc: InstanceType<typeof PDFDocument>, text: string, op
     doc.font(r.font).text(r.text, x, opts.y, { lineBreak: false });
   });
 }
+
+/** How wide `text` draws at `size`, run by run as `drawText` lays it out. */
+export function widthOfText(doc: InstanceType<typeof PDFDocument>, text: string, size: number, bold = false): number {
+  const w = bold ? 700 : 400;
+  doc.fontSize(size);
+  return runsOf(text).reduce((sum, r) => sum + doc.font(`${r.hebrew ? 'he' : 'la'}${w}`).widthOfString(r.text), 0);
+}
+
+/**
+ * Breaks `text` into lines no wider than `maxWidth`, at spaces; a single word wider than a line (a long serial) is
+ * broken anywhere. Lines come back in logical order, the first line first.
+ */
+export function wrapText(doc: InstanceType<typeof PDFDocument>, text: string, maxWidth: number, size: number, bold = false): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const width = (t: string): number => widthOfText(doc, t, size, bold);
+  const lines: string[] = [];
+  let cur = '';
+  for (const word of words) {
+    const candidate = cur ? `${cur} ${word}` : word;
+    if (width(candidate) <= maxWidth) {
+      cur = candidate;
+      continue;
+    }
+    if (cur) lines.push(cur);
+    cur = '';
+    if (width(word) <= maxWidth) {
+      cur = word;
+      continue;
+    }
+    let piece = '';
+    for (const ch of word) {
+      if (piece && width(piece + ch) > maxWidth) {
+        lines.push(piece);
+        piece = ch;
+      } else piece += ch;
+    }
+    cur = piece;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}

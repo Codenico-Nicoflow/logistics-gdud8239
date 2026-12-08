@@ -36,11 +36,11 @@ function esc(value: string | null | undefined): string {
 // the previous day's date between midnight and 02:00-03:00.
 const TZ = 'Asia/Jerusalem';
 
-function formatDate(d: Date): string {
+export function formatDate(d: Date): string {
   return d.toLocaleDateString('he-IL', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-function formatTime(d: Date): string {
+export function formatTime(d: Date): string {
   return d.toLocaleTimeString('he-IL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 }
 
@@ -125,7 +125,7 @@ export function paginate<T>(
 /** What differs between the armory's 1008 and another sheet that shares its layout (אפסנאות). Defaults are the 1008. */
 export type SheetWording = { title: string; declaration: string };
 
-const WORDING_1008: SheetWording = {
+export const WORDING_1008: SheetWording = {
   title: 'שובר השאלה פנימית 1008',
   declaration: 'אני החתום מטה מאשר כי קיבלתי לידיי את הפריטים המפורטים לעיל, בדקתי אותם, וכי הם באחריותי עד להחזרתם לנשקיה.',
 };
