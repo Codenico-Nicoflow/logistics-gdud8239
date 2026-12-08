@@ -28,9 +28,10 @@ async function bootstrap(): Promise<void> {
     helmet({
       hsts: { maxAge: 15_552_000, includeSubDomains: true },
       referrerPolicy: { policy: 'no-referrer' },
-      frameguard: { action: 'deny' },
+      // Same-origin only: the in-app PDF viewer frames /api/... through the web origin's proxy.
+      frameguard: { action: 'sameorigin' },
       // The API answers JSON. The print pages set their own, stricter nonce-based policy.
-      contentSecurityPolicy: { useDefaults: true, directives: { frameAncestors: ["'none'"] } },
+      contentSecurityPolicy: { useDefaults: true, directives: { frameAncestors: ["'self'"] } },
     }),
   );
   app.use(cookieParser());
