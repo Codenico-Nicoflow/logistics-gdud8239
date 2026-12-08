@@ -11,7 +11,7 @@ import type { Response } from 'express';
  */
 export function printButton(nonce: string): string {
   // The page opens in a new tab, and a phone (an installed web app above all) has no browser back button
-  // there, so the page carries its own: back when there is history, else close the tab, else the app.
+  // there, so the page carries its own: back to the app page it came from, else close the tab, else the app.
   //
   // "PDF" is for the pages that have a PDF twin (`/api/issue-forms/.../print` has `/pdf`). It fetches the file as
   // soon as the page opens, so the tap itself can hand it straight to the share sheet (iOS only allows that inside
@@ -23,7 +23,10 @@ export function printButton(nonce: string): string {
     if (ios) document.getElementById('ios-hint').hidden = false;
     document.getElementById('print-btn').addEventListener('click', function () { window.print(); });
     document.getElementById('back-btn').addEventListener('click', function () {
-      if (window.history.length > 1) { window.history.back(); return; }
+      // History alone is not enough: an installed iOS app opens this page in a window that already has entries,
+      // where back does nothing visible. Back only when the page came from our own app; else the app's home.
+      var from = document.referrer && document.referrer.indexOf(window.location.origin) === 0;
+      if (from && window.history.length > 1) { window.history.back(); return; }
       window.close();
       setTimeout(function () { window.location.href = '/'; }, 150);
     });
