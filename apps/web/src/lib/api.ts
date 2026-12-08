@@ -768,6 +768,7 @@ export const api = createApi({
       query: (body) => ({ url: '/quartermaster/reset', method: 'POST', body }),
       invalidatesTags: ['Qm', 'Soldiers'],
     }),
+    /** `''` is every company at once. */
     qmGrid: build.query<QmGrid, string>({
       query: (company) => `/quartermaster/grid?company=${encodeURIComponent(company)}`,
       providesTags: ['Qm'],

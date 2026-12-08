@@ -394,6 +394,8 @@ export type QmForm = {
 
 export type QmGridRow = {
   id: string;
+  /** His company's code; the "all companies" view shows it beside his name. */
+  company?: string;
   firstName: string;
   lastName: string;
   personalNumber: string | null;

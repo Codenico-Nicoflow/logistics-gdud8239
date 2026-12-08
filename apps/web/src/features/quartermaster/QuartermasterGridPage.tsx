@@ -12,6 +12,9 @@ import { filterGrid, heldQty, isFiltered, NO_FILTER, type GridFilter } from './g
 
 const t = he.quartermaster.grid;
 
+/** The tab for every company at once. Not a company code: the API reads an empty company as "the whole battalion". */
+const ALL = '__all__';
+
 const fullName = (s: Pick<QmGridRow, 'firstName' | 'lastName'>): string => `${s.firstName} ${s.lastName}`;
 
 const issueStateOf = (soldier: QmGridRow): IssueLocationState => ({
@@ -44,9 +47,10 @@ function SoldierName({ soldier }: { soldier: QmGridRow }) {
   );
 }
 
-function SoldierTags({ soldier }: { soldier: QmGridRow }) {
+function SoldierTags({ soldier, companyName }: { soldier: QmGridRow; companyName: ((code: string) => string) | null }) {
   return (
     <>
+      {companyName && soldier.company && <Tag>{companyName(soldier.company)}</Tag>}
       {soldier.isRasap && <Tag tone="field">{t.rasap}</Tag>}
       {!soldier.isActive && <Tag tone="brass">{t.inactive}</Tag>}
     </>
@@ -59,11 +63,12 @@ function SoldierTags({ soldier }: { soldier: QmGridRow }) {
  * a phone gets a card per soldier listing what he holds, drawn from the same data.
  */
 export function QuartermasterGridPage() {
-  const { active, isLoading: companiesLoading } = useCompanies();
+  const { active, nameOf, isLoading: companiesLoading } = useCompanies();
   const [picked, setPicked] = useState<string | null>(null);
   const [filter, setFilter] = useState<GridFilter>(NO_FILTER);
   const company = picked ?? active[0]?.code ?? '';
-  const grid = useQmGridQuery(company, { skip: company === '' });
+  const grid = useQmGridQuery(company === ALL ? '' : company, { skip: company === '' });
+  const showCompany = company === ALL;
 
   const rows = useMemo(() => filterGrid(grid.data?.soldiers ?? [], filter), [grid.data, filter]);
 
@@ -75,7 +80,7 @@ export function QuartermasterGridPage() {
       </div>
 
       <div role="tablist" aria-label={t.pickCompany} className="flex flex-wrap gap-2">
-        {active.map((c) => (
+        {[{ code: ALL, name: t.allCompanies }, ...active].map((c) => (
           <button
             key={c.code}
             type="button"
@@ -101,14 +106,14 @@ export function QuartermasterGridPage() {
       ) : !grid.data ? null : (
         <>
           <GridFilters grid={grid.data} filter={filter} onChange={setFilter} shown={rows.length} />
-          <GridView grid={grid.data} rows={rows} filter={filter} />
+          <GridView grid={grid.data} rows={rows} filter={filter} companyName={showCompany ? nameOf : null} />
         </>
       )}
     </div>
   );
 }
 
-function GridView({ grid, rows, filter }: { grid: QmGrid; rows: QmGridRow[]; filter: GridFilter }) {
+function GridView({ grid, rows, filter, companyName }: { grid: QmGrid; rows: QmGridRow[]; filter: GridFilter; companyName: ((code: string) => string) | null }) {
   const filtered = isFiltered(filter);
   // Items picked in the filter that have no column of their own are shown as extra columns, so the quantity is seen.
   const chosen = new Set(filter.itemIds);
@@ -147,7 +152,7 @@ function GridView({ grid, rows, filter }: { grid: QmGrid; rows: QmGridRow[]; fil
                     <SoldierName soldier={s} />
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <SoldierTags soldier={s} />
+                    <SoldierTags soldier={s} companyName={companyName} />
                   </div>
                 </div>
               </div>
@@ -198,7 +203,7 @@ function GridView({ grid, rows, filter }: { grid: QmGrid; rows: QmGridRow[]; fil
                     <td className="sticky start-0 z-10 border-b border-rule bg-card-raised px-3 py-2">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <SoldierName soldier={s} />
-                        <SoldierTags soldier={s} />
+                        <SoldierTags soldier={s} companyName={companyName} />
                         {s.hiddenKinds > 0 && (
                           <span title={t.moreKindsHint} className="text-micro text-graphite">
                             {t.moreKinds(s.hiddenKinds)}
@@ -223,7 +228,7 @@ function GridView({ grid, rows, filter }: { grid: QmGrid; rows: QmGridRow[]; fil
               </tbody>
               <tfoot>
                 <tr>
-                  <td className="sticky start-0 z-10 bg-card-raised px-3 py-2.5 text-meta font-bold text-ink-soft">{filtered ? t.filter.totalShown : t.total}</td>
+                  <td className="sticky start-0 z-10 bg-card-raised px-3 py-2.5 text-meta font-bold text-ink-soft">{filtered ? t.filter.totalShown : companyName ? t.totalAll : t.total}</td>
                   {columns.map((i) => (
                     <td key={i.id} className="px-2 py-2.5 text-center font-bold tabular-nums">
                       {filtered ? rows.reduce((n, s) => n + heldQty(s, i.id), 0) : (grid.totals[i.id] ?? rows.reduce((n, s) => n + heldQty(s, i.id), 0))}
