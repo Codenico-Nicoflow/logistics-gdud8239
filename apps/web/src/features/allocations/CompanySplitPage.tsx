@@ -94,9 +94,9 @@ export function CompanySplitPage() {
                 <table className="row-hover w-auto">
                   <thead>
                     <tr>
-                      <Th className="min-w-56">{he.companySplit.item}</Th>
+                      <Th className="min-w-36">{he.companySplit.item}</Th>
                       {codes.map((c) => (
-                        <Th key={c} numeric className="min-w-24">
+                        <Th key={c} numeric className="min-w-20">
                           {nameOf(c)}
                         </Th>
                       ))}
