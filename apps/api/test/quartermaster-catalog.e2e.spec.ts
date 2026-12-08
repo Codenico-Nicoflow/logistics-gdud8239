@@ -97,11 +97,12 @@ describe('the gates', () => {
     await call('get', '/items', 'viewer').expect(403);
   });
 
-  it('lets only admin edit the catalog, while logistics may still receive and write off', async () => {
-    await call('post', '/items', 'qm').send({ name: 'E2E ווסט' }).expect(403);
-    const created = await call('post', '/items', 'admin').send({ name: 'E2E ווסט' }).expect(201);
-    await call('patch', `/items/${created.body.id}`, 'qm').send({ name: 'x' }).expect(403);
+  it('lets a quartermaster logistics user add and edit items too, but not an armory-only one or a viewer', async () => {
+    const created = await call('post', '/items', 'qm').send({ name: 'E2E ווסט' }).expect(201);
+    await call('patch', `/items/${created.body.id}`, 'qm').send({ name: 'E2E ווסט ב' }).expect(200);
     await call('post', `/items/${created.body.id}/intake`, 'qm').send({ quantity: 1 }).expect(201);
+    await call('post', '/items', 'armory').send({ name: 'E2E ווסט ג' }).expect(403);
+    await call('post', '/items', 'viewer').send({ name: 'E2E ווסט ד' }).expect(403);
   });
 });
 
