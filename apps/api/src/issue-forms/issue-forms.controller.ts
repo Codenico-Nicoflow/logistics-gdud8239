@@ -10,7 +10,8 @@ import { CreateIssueFormDto } from './dto/create-issue-form.dto';
 import { UpdateIssueFormDto } from './dto/update-issue-form.dto';
 import { renderIssueForm, renderIssueFormBatch } from './issue-form.html';
 import { CompaniesService } from '../companies/companies.service';
-import { sendPrintPage } from '../common/print-page';
+import { sendPdf, sendPrintPage } from '../common/print-page';
+import { buildIssueFormsPdf } from './issue-form-pdf';
 import type { AuthUser } from '../auth/auth.types';
 import { BoundedIntPipe, OptionalUuidPipe } from '../common/pipes';
 
@@ -67,6 +68,20 @@ export class IssueFormsController {
     sendPrintPage(res, (nonce) => renderIssueFormBatch(forms, unit, nonce, title, (c) => names.get(c)));
   }
 
+  /** The company's 1008s as one PDF file: what a phone that cannot print a web page shares or saves. */
+  @Tier('print')
+  @Get('company-pdf')
+  @Roles('admin', 'logistics', 'viewer')
+  async pdfCompany(@Query('company') company: string | undefined, @CurrentUser() actor: AuthUser, @Res() res: Response): Promise<void> {
+    const code = this.companyFor(company, actor);
+    const { forms } = await this.forms.latestFormsOfCompany(code);
+    if (forms.length === 0) throw new BadRequestException('אין טפסי 1008 להדפסה בפלוגה הזו');
+    const names = await this.companies.nameByCode();
+    const unit = await this.battalion.unit();
+    const title = `טפסי 1008 · ${names.get(code) ?? code}`;
+    sendPdf(res, await buildIssueFormsPdf(forms, unit, (c) => names.get(c), title), `1008-${code}.pdf`);
+  }
+
   /** A company-scoped user may only ever ask for his own company. */
   private companyFor(company: string | undefined, actor: AuthUser): string {
     if (!company) throw new BadRequestException('חסרה פלוגה');
@@ -97,6 +112,17 @@ export class IssueFormsController {
     const companyName = (await this.companies.nameByCode()).get(form.companySnapshot);
     const unit = await this.battalion.unit();
     sendPrintPage(res, (nonce) => renderIssueForm(form, unit, nonce, companyName));
+  }
+
+  @Tier('print')
+  @Get(':id/pdf')
+  @Roles('admin', 'logistics', 'viewer')
+  async pdf(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser, @Res() res: Response): Promise<void> {
+    const form = await this.forms.findOne(id, actor.companyScope);
+    const names = await this.companies.nameByCode();
+    const unit = await this.battalion.unit();
+    const title = `1008 — ${form.soldierNameSnapshot} — ${form.formNo}`;
+    sendPdf(res, await buildIssueFormsPdf([form], unit, (c) => names.get(c), title), `1008-${form.formNo}.pdf`);
   }
 
   @Post()
