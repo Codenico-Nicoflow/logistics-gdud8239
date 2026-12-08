@@ -635,7 +635,6 @@ export const he = {
   companySplit: {
     title: 'חלוקה לפלוגות',
     subtitle: 'תצוגה בלבד — מה יש כרגע בכל פלוגה, לפי החתימות הפתוחות של החיילים. אותם פריטים וסדר כמו במסכם.',
-    items: 'פריטים במסכם',
     search: 'חיפוש פריט',
     searchPlaceholder: 'שם פריט',
     category: 'קטגוריה',

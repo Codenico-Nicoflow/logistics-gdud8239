@@ -3,7 +3,6 @@ import { useCompanyMatrixQuery } from '../../lib/api';
 import {
   CategoryDot,
   EmptyState,
-  Figure,
   Panel,
   Select,
   Spinner,
@@ -63,10 +62,6 @@ export function CompanySplitPage() {
       <div>
         <h1 className="text-display font-bold">{he.companySplit.title}</h1>
         <p className="mt-1 text-ink-soft">{he.companySplit.subtitle}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Figure label={he.companySplit.items} value={rows.length} />
       </div>
 
       <Panel>
