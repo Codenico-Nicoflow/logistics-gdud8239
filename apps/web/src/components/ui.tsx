@@ -576,7 +576,7 @@ export function TabBar({ tabs }: { tabs: { to: string; label: string; end: boole
               to={tab.to}
               end={tab.end}
               className={({ isActive }) =>
-                `-mb-px flex min-h-11 items-center justify-center rounded-t-ctl border-b-2 px-2 py-1.5 text-center text-body leading-tight transition-all duration-300 sm:px-4 ${
+                `-mb-px flex min-h-11 touch-manipulation items-center justify-center rounded-t-ctl border-b-2 px-2 py-1.5 text-center text-body leading-tight transition-all duration-300 sm:px-4 ${
                   tab.active ?? isActive
                     ? 'tab-active border-brass-bright font-semibold text-ink'
                     : 'border-transparent text-graphite hover:bg-field-wash/60 hover:text-ink'
@@ -649,7 +649,7 @@ export function ChipBar({ chips }: { chips: { to: string; label: string }[] }) {
               ref={(el) => {
                 items.current[i] = el;
               }}
-              className={`flex min-h-10 items-center justify-center whitespace-nowrap rounded-full px-4 text-body font-semibold leading-tight transition-colors duration-300 ${
+              className={`flex min-h-10 touch-manipulation items-center justify-center whitespace-nowrap rounded-full px-4 text-body font-semibold leading-tight transition-colors duration-300 ${
                 i === activeIndex ? 'text-white' : 'text-graphite hover:text-ink'
               }`}
             >
