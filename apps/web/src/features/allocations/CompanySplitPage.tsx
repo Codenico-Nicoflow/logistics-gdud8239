@@ -91,16 +91,16 @@ export function CompanySplitPage() {
           <>
             <div className="hidden sm:block">
               <TableScroll>
-                <table className="row-hover w-full">
+                <table className="row-hover w-auto">
                   <thead>
                     <tr>
-                      <Th>{he.companySplit.item}</Th>
+                      <Th className="min-w-56">{he.companySplit.item}</Th>
                       {codes.map((c) => (
-                        <Th key={c} numeric>
+                        <Th key={c} numeric className="min-w-24">
                           {nameOf(c)}
                         </Th>
                       ))}
-                      <Th numeric>{he.companySplit.rowTotal}</Th>
+                      <Th numeric className="min-w-20">{he.companySplit.rowTotal}</Th>
                     </tr>
                   </thead>
                   <tbody>
