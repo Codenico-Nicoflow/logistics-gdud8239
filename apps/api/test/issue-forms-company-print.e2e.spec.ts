@@ -132,4 +132,28 @@ describe('a company\'s 1008s in one document', () => {
     await as('qm').get('/issue-forms/company-print?company=A').expect(403);
     await as('qm').get('/issue-forms/company-print/summary?company=A').expect(403);
   });
+
+  it('hands the same forms over as a PDF file, under the same access rules', async () => {
+    const res = await as('admin').get('/issue-forms/company-pdf?company=A').buffer(true).parse((r, cb) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => cb(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(res.headers['content-type']).toContain('application/pdf');
+    expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    await as('admin').get('/issue-forms/company-pdf').expect(400);
+    await as('scoped').get('/issue-forms/company-pdf?company=A').expect(403);
+    await as('qm').get('/issue-forms/company-pdf?company=A').expect(403);
+  });
+
+  it('serves one form as a PDF, and a company-scoped user cannot reach another company\'s', async () => {
+    const mine = await runAsBattalion(B, () => prisma.issueForm.findFirst({ where: { soldierId: soldier.a1 } }));
+    const res = await as('admin').get(`/issue-forms/${mine?.id}/pdf`).buffer(true).parse((r, cb) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => cb(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    await as('scoped').get(`/issue-forms/${mine?.id}/pdf`).expect((r) => { if (r.status < 400) throw new Error(`got ${r.status}`); });
+  });
 });
