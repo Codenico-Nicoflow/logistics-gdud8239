@@ -71,7 +71,7 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
     case 'qmImport':
       return <QuartermasterImportPage />;
     case 'qmCatalog':
-      return <QuartermasterCatalogPage isAdmin={user.role === 'admin'} />;
+      return <QuartermasterCatalogPage canManage={user.role === 'admin' || user.role === 'logistics'} />;
     case 'ifsun':
       return <IfsunPage />;
     case 'servicePeriods':

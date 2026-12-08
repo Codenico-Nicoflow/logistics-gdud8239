@@ -15,7 +15,7 @@ const item = (over: Partial<QmItem> = {}): QmItem => ({
   id: 'i1', name: 'ווסט לוחם', unitOfMeasure: "יח'", showInGrid: true, stockQty: 40, isActive: true, heldQty: 0, availableQty: over.stockQty ?? 40, ...over,
 });
 
-function show(isAdmin: boolean, items: QmItem[] = [item(), item({ id: 'i2', name: 'שולחן', showInGrid: false, stockQty: 0 })], extra: Parameters<typeof respond>[0] = {}): void {
+function show(canManage: boolean, items: QmItem[] = [item(), item({ id: 'i2', name: 'שולחן', showInGrid: false, stockQty: 0 })], extra: Parameters<typeof respond>[0] = {}): void {
   respond({
     '/api/quartermaster/items': { status: 200, body: items },
     ...extra,
@@ -23,7 +23,7 @@ function show(isAdmin: boolean, items: QmItem[] = [item(), item({ id: 'i2', name
   render(
     <Provider store={store}>
       <ToastProvider>
-        <QuartermasterCatalogPage isAdmin={isAdmin} />
+        <QuartermasterCatalogPage canManage={canManage} />
       </ToastProvider>
     </Provider>,
   );

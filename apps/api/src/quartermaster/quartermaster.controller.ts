@@ -25,13 +25,11 @@ export class QuartermasterController {
     return this.quartermaster.list(includeInactive ?? false);
   }
 
-  @Roles('admin')
   @Post('items')
   create(@Body() dto: CreateQmItemDto, @CurrentUser() actor: AuthUser) {
     return this.quartermaster.create(dto, actor);
   }
 
-  @Roles('admin')
   @Patch('items/:id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateQmItemDto) {
     return this.quartermaster.update(id, dto);

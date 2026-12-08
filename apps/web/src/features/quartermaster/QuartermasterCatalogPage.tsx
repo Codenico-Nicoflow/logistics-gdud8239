@@ -45,14 +45,14 @@ function wholeNumber(raw: string, min: number): number | null {
 
 /**
  * אפסנאות's catalog: what equipment the battalion holds and how much of it. מצבה is a result of the history, so
- * the only ways to move it are קליטה and גריעה, each of which leaves a line behind. Admin also adds and edits items.
+ * the only ways to move it are קליטה and גריעה, each of which leaves a line behind. Whoever works in אפסנאות also adds and edits items.
  * A phone gets a card per item and a desk gets the table, both drawn from the same pieces.
  */
-export function QuartermasterCatalogPage({ isAdmin }: { isAdmin: boolean }) {
+export function QuartermasterCatalogPage({ canManage }: { canManage: boolean }) {
   const [query, setQuery] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const items = useQmItemsQuery(isAdmin && showInactive ? { includeInactive: true } : undefined);
+  const items = useQmItemsQuery(canManage && showInactive ? { includeInactive: true } : undefined);
 
   const rows = useMemo(() => {
     const all = items.data ?? [];
@@ -64,7 +64,7 @@ export function QuartermasterCatalogPage({ isAdmin }: { isAdmin: boolean }) {
 
   const open = (next: Dialog) => () => setDialog(next);
   const actions = (item: QmItem): ReactNode => (
-    <ItemActions item={item} isAdmin={isAdmin} onOpen={(kind) => setDialog({ kind, item })} />
+    <ItemActions item={item} canManage={canManage} onOpen={(kind) => setDialog({ kind, item })} />
   );
 
   return (
@@ -74,17 +74,17 @@ export function QuartermasterCatalogPage({ isAdmin }: { isAdmin: boolean }) {
           <h1 className="text-display font-bold">{t.title}</h1>
           <p className="mt-1 text-ink-soft">{t.subtitle}</p>
         </div>
-        {isAdmin && <Button onClick={open({ kind: 'create' })}>{t.add}</Button>}
+        {canManage && <Button onClick={open({ kind: 'create' })}>{t.add}</Button>}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <SearchField value={query} onSearch={setQuery} placeholder={t.searchPlaceholder} debounceMs={0} className="w-full sm:max-w-xs" />
-        {isAdmin && <Checkbox checked={showInactive} onChange={setShowInactive} label={t.showInactive} />}
+        {canManage && <Checkbox checked={showInactive} onChange={setShowInactive} label={t.showInactive} />}
       </div>
 
       <Panel>
         {rows.length === 0 ? (
-          <EmptyState>{query.trim() ? t.noMatch : isAdmin ? t.emptyAdmin : t.empty}</EmptyState>
+          <EmptyState>{query.trim() ? t.noMatch : canManage ? t.emptyAdmin : t.empty}</EmptyState>
         ) : (
           <>
             <ul className="divide-y divide-rule sm:hidden">
@@ -175,7 +175,7 @@ function ItemTags({ item }: { item: QmItem }) {
 }
 
 /** The same buttons in both layouts: full-size on a phone, compact in the table. */
-function ItemActions({ item, isAdmin, onOpen }: { item: QmItem; isAdmin: boolean; onOpen: (kind: 'intake' | 'writeOff' | 'history' | 'edit') => void }) {
+function ItemActions({ item, canManage, onOpen }: { item: QmItem; canManage: boolean; onOpen: (kind: 'intake' | 'writeOff' | 'history' | 'edit') => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {item.isActive && (
@@ -191,7 +191,7 @@ function ItemActions({ item, isAdmin, onOpen }: { item: QmItem; isAdmin: boolean
       <Button size="sm" variant="quiet" onClick={() => onOpen('history')}>
         {t.history}
       </Button>
-      {isAdmin && (
+      {canManage && (
         <Button size="sm" variant="quiet" onClick={() => onOpen('edit')}>
           {t.edit}
         </Button>
