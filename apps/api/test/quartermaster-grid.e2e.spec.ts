@@ -112,7 +112,7 @@ afterAll(async () => {
 
 type Grid = {
   items: { id: string; name: string }[];
-  soldiers: { id: string; firstName: string; isRasap: boolean; isActive: boolean; cells: Record<string, number>; others: Record<string, number>; hiddenKinds: number }[];
+  soldiers: { id: string; company: string; firstName: string; isRasap: boolean; isActive: boolean; cells: Record<string, number>; others: Record<string, number>; hiddenKinds: number }[];
   otherItems: { id: string; name: string }[];
   totals: Record<string, number>;
 };
@@ -166,7 +166,7 @@ describe('the grid', () => {
   });
 
   it('with no company it is the whole battalion: every company\'s soldiers, each saying which, and the totals across all', async () => {
-    const all = (await api('get', '/grid', 'qm').expect(200)).body as Grid & { soldiers: { company: string }[] };
+    const all = (await api('get', '/grid', 'qm').expect(200)).body as Grid;
     const a = await gridOf('A');
     const b = await gridOf('B');
     expect(all.soldiers.map((x) => x.id).sort()).toEqual([...a.soldiers, ...b.soldiers].map((x) => x.id).sort());
