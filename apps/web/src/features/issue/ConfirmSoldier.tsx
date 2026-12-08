@@ -38,9 +38,10 @@ export function ConfirmSoldier({
     <Panel
       title={he.issue.confirmSoldier}
       action={
-        <button onClick={onBack} className="inline-flex min-h-10 items-center text-meta font-semibold text-field hover:underline">
+        <Button variant="quiet" size="sm" onClick={onBack}>
+          <span aria-hidden="true">⇄</span>
           {he.issue.changeSoldier}
-        </button>
+        </Button>
       }
     >
       <div className="space-y-4 px-4 py-4">

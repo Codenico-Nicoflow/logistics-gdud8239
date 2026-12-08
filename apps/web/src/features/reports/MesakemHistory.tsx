@@ -42,6 +42,7 @@ function Stat({ value, label, tone }: { value: number; label: string; tone: 'oxi
 function SnapshotDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const snap = useMesakemSnapshotQuery(id);
   const [onlyGaps, setOnlyGaps] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   const rows = useMemo(() => {
     const order: Record<Kind, number> = { missing: 0, surplus: 1, empty: 2, ok: 3 };
@@ -124,8 +125,29 @@ function SnapshotDetail({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </div>
 
+      {pdfOpen && (
+        // In-app rather than a new tab: a phone has no back button there, and this one always has.
+        <div className="fixed inset-0 z-[70] flex flex-col bg-card">
+          <div className="flex items-center gap-2 border-b border-rule px-3 py-2">
+            <Button variant="quiet" size="sm" onClick={() => setPdfOpen(false)}>
+              <span aria-hidden="true">→</span>
+              {he.common.back}
+            </Button>
+            <a
+              href={`/api/mesakem/history/${id}/pdf`}
+              target="_blank"
+              rel="noreferrer"
+              className="ms-auto inline-flex min-h-10 items-center text-meta font-semibold text-field hover:underline"
+            >
+              {t.openPdfTab}
+            </a>
+          </div>
+          <iframe title={t.downloadPdf} src={`/api/mesakem/history/${id}/pdf`} className="w-full flex-1" />
+        </div>
+      )}
+
       <footer className="sticky bottom-0 flex flex-wrap gap-2 rounded-b-panel border-t border-rule bg-card px-5 py-3">
-        <Button onClick={() => window.open(`/api/mesakem/history/${id}/pdf`, '_blank')}>{t.downloadPdf}</Button>
+        <Button onClick={() => setPdfOpen(true)}>{t.downloadPdf}</Button>
         <Button variant="quiet" onClick={onClose}>
           {he.common.close}
         </Button>

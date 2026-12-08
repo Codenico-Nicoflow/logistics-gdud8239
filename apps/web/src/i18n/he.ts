@@ -654,6 +654,7 @@ export const he = {
       open: 'פתח',
       title: (date: string) => `מסכם ${date}`,
       downloadPdf: 'הורד PDF',
+      openPdfTab: 'פתח בלשונית נפרדת',
       onlyGaps: (n: number) => `רק פערים (${n})`,
       all: (n: number) => `הכול (${n})`,
       show: 'הצג',

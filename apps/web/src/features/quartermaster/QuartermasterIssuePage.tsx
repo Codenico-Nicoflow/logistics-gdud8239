@@ -301,9 +301,10 @@ function SoldierCard({ state, onChangeSoldier }: { state: QmSoldierState; onChan
     <Panel
       title={`${soldier.firstName} ${soldier.lastName}`}
       action={
-        <button type="button" onClick={onChangeSoldier} className="inline-flex min-h-10 items-center text-meta font-semibold text-field hover:underline">
+        <Button variant="quiet" size="sm" onClick={onChangeSoldier}>
+          <span aria-hidden="true">⇄</span>
           {t.issue.changeSoldier}
-        </button>
+        </Button>
       }
     >
       <div className="space-y-2 px-4 py-3">
