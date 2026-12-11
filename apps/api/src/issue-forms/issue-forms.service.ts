@@ -477,7 +477,7 @@ export class IssueFormsService {
         // so only a fully-dropped line needs an explicit return here.
         const stillOpenFromBefore = await tx.signature.findMany({
           where: { soldierId: soldier.id, returnedAt: null, id: { notIn: [...touchedSignatureIds] } },
-          include: { itemInstance: true },
+          include: { itemInstance: true, item: true },
         });
         for (const sig of stillOpenFromBefore) {
           await tx.signature.update({
@@ -491,7 +491,8 @@ export class IssueFormsService {
               soldierNameSnapshot: `${soldier.firstName} ${soldier.lastName}`,
               companySnapshot: soldier.company,
               itemId: sig.itemId,
-              itemNameSnapshot: itemById.get(sig.itemId)?.name ?? '',
+              // The dropped item is not among the form's lines, so itemById has no entry for it.
+              itemNameSnapshot: sig.item.name,
               // The old מסד, when this was serialized — without it, a מסד
               // swap (e.g. replacing the weapon itself) reads in דוח תנועות
               // as a RETURN with no serial next to an ISSUE that has one,
