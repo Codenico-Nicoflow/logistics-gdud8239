@@ -835,6 +835,7 @@ export const he = {
     evening: 'ערב',
     morning: 'בוקר',
     item: 'פריט',
+    issued: 'מנופק',
     inArmory: 'בנשקיה',
     save: 'שמור',
     saving: 'שומר…',

@@ -411,4 +411,16 @@ export class MesakemService {
     const lines = await this.prisma.dailySummaryLine.findMany({ where: { sessionDate: date } });
     return new Map(lines.map((l) => [l.itemId, l.nashkiyaQty]));
   }
+
+  /**
+   * Units out with soldiers right now, per item — the same figure מסכם shows as מנופק (open signatures less what is
+   * parked in אפסון). Always live, like מסכם's own: nothing stores it per day.
+   */
+  async issuedNow(): Promise<Map<string, number>> {
+    const [issuedRows, storedByItem] = await Promise.all([
+      this.prisma.signature.groupBy({ by: ['itemId'], where: { returnedAt: null }, _sum: { quantity: true } }),
+      storedQtyByItem(this.prisma),
+    ]);
+    return new Map(issuedRows.map((r) => [r.itemId, (r._sum.quantity ?? 0) - (storedByItem.get(r.itemId) ?? 0)]));
+  }
 }
