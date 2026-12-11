@@ -341,11 +341,18 @@ function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder
   const heldByQm = holder.qmKinds > 0;
   const needsReason = heldByQm && isAdmin;
   const blocked = heldByQm && !isAdmin;
+  // Credit takes the stored units too, but only after the operator has seen which ones: nothing leaves the shelf,
+  // so no signature is asked, the same as crediting from the אפסון screen.
+  const storedNames = holder.signatures.filter((s) => storedQty(s) > 0).map((s) => s.item.name);
 
   async function submit(): Promise<void> {
     setError(null);
     for (const s of holder.signatures) {
-      const result = await returnItem({ id: s.id, ...(needsReason ? { qmOverrideReason: reason.trim() } : {}) });
+      const result = await returnItem({
+        id: s.id,
+        ...(needsReason ? { qmOverrideReason: reason.trim() } : {}),
+        ...(storedQty(s) > 0 ? { includeStored: true } : {}),
+      });
       if ('error' in result) {
         setError(apiErrorMessage(result.error) ?? he.toast.failed);
         return;
@@ -373,6 +380,11 @@ function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder
             holder.signatures.length,
           )}
         </p>
+        {storedNames.length > 0 && (
+          <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">
+            {he.documents.returnAllStored(storedNames.join(', '))}
+          </p>
+        )}
         {heldByQm && <p className="rounded-ctl bg-brass-wash px-3 py-2 text-meta text-brass">{he.documents.qmOpen(holder.qmKinds)}</p>}
         {blocked && <p className="text-meta font-semibold text-oxide">{he.documents.qmBlockedNonAdmin}</p>}
         {needsReason && (
@@ -391,7 +403,13 @@ function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder
         )}
         <div className="flex gap-2 pt-1">
           <Button variant="danger" onClick={() => void submit()} disabled={isLoading || blocked || (needsReason && reason.trim().length < 3)}>
-            {isLoading ? he.returnItem.submitting : needsReason ? he.documents.qmOverrideAction : he.documents.returnAllAction}
+            {isLoading
+              ? he.returnItem.submitting
+              : needsReason
+                ? he.documents.qmOverrideAction
+                : storedNames.length > 0
+                  ? he.documents.returnAllStoredAction
+                  : he.documents.returnAllAction}
           </Button>
           <Button variant="quiet" onClick={onClose} disabled={isLoading}>
             {he.common.cancel}
