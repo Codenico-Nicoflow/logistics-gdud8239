@@ -412,8 +412,6 @@ export class SignaturesService {
   }
 
   private async returnOne(tx: Prisma.TransactionClient, signatureId: string, dto: ReturnDto, actor: AuthUser): Promise<Signature> {
-    // Same reason as the form edit: a store in אפסון that races this return must wait for it.
-    await tx.$queryRaw`SELECT id FROM signatures WHERE id = ${signatureId} FOR UPDATE`;
     const signature = await tx.signature.findUnique({
       where: { id: signatureId },
       include: { soldier: true, item: true, itemInstance: true },

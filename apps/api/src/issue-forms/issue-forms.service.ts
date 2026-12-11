@@ -336,9 +336,6 @@ export class IssueFormsService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        // Locks his open signatures: storing one in אפסון takes a share lock on it (foreign key), so a store that
-        // lands while this edit runs waits instead of slipping in after the stored-units check below.
-        await tx.$queryRaw`SELECT id FROM signatures WHERE soldier_id = ${soldier.id} AND returned_at IS NULL FOR UPDATE`;
         const form = await tx.issueForm.create({
           data: {
             formNo: await takeFormNo(tx),

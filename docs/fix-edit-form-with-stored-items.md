@@ -29,8 +29,9 @@ signature: nothing leaves the shelf (same reasoning as זכה הכל). Without t
 - **"זכה את כולם" removed** from the web (button, dialog, hooks, strings); the API routes stay unused.
 - **זכה הכל is one transaction:** `POST /signatures/soldier/:id/return-all` returns everything he holds or nothing.
   The dialog used to loop one call per item, so a failure midway left him half-cleared.
-- **Race:** the form edit and each return take `FOR UPDATE` on the signature rows. Storing in אפסון takes a share
-  lock on its signature through the foreign key, so a store racing an edit waits instead of slipping past the check.
+- **Race (not fixed):** a store in אפסון landing in the same instant as an edit could slip past the check. Closing
+  it needs a row lock, which is raw SQL (banned by `no-raw-sql.spec`) and which Prisma cannot express. Left as is: it
+  needs two operators on the same soldier in the same second.
 - **Repeated item in the basket:** the editor's "drops a stored item?" check uses the last row for an item, like the
   server (`storedAtRisk`, unit-tested).
 - **Tests:** web test for the confirm in זכה הכל; unit tests for `storedAtRisk`; API tests for the note and for
