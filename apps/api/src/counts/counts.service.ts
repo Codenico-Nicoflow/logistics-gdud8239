@@ -25,6 +25,8 @@ export type CountSheetRow = {
   category: string;
   /** The day's בנשקייה figure from מסכם — read-only here, never typed twice. */
   nashkiyaQty: number | null;
+  /** Total out with soldiers right now (מנופק), the same live figure as מסכם — shown beside בנשקייה, not signed. */
+  issued: number;
 };
 
 /**
@@ -76,12 +78,13 @@ export class CountsService {
     if (Number.isNaN(date.getTime())) throw new BadRequestException('תאריך לא תקין');
 
     const figureDay = figureDateFor(sessionDate, shift);
-    const [items, nashkiyaByItem, lastFigureEdit, session] = await Promise.all([
+    const [items, nashkiyaByItem, issuedByItem, lastFigureEdit, session] = await Promise.all([
       this.prisma.item.findMany({
         where: { isActive: true, inSummary: true },
         orderBy: ITEM_ORDER,
       }),
       this.mesakem.nashkiyaFor(figureDay),
+      this.mesakem.issuedNow(),
       this.prisma.dailySummaryLine.aggregate({
         where: { sessionDate: new Date(figureDay) },
         _max: { updatedAt: true },
@@ -103,6 +106,7 @@ export class CountsService {
       itemName: item.name,
       category: item.category,
       nashkiyaQty: nashkiyaByItem.get(item.id) ?? null,
+      issued: issuedByItem.get(item.id) ?? 0,
     }));
     const rows = session?.isClosed ? await this.signedRows(session.id, live) : live;
     const changedAt = lastFigureEdit._max.updatedAt;
@@ -190,9 +194,10 @@ export class CountsService {
   }> {
     const session = await this.prisma.countSession.findUniqueOrThrow({ where: { id } });
 
-    const [items, nashkiyaByItem] = await Promise.all([
+    const [items, nashkiyaByItem, issuedByItem] = await Promise.all([
       this.prisma.item.findMany({ where: { isActive: true, inSummary: true }, orderBy: ITEM_ORDER }),
       this.mesakem.nashkiyaFor(figureDateFor(session.sessionDate.toISOString().slice(0, 10), session.shift)),
+      this.mesakem.issuedNow(),
     ]);
 
     const live: CountSheetRow[] = items.map((item) => ({
@@ -200,6 +205,7 @@ export class CountsService {
       itemName: item.name,
       category: item.category,
       nashkiyaQty: nashkiyaByItem.get(item.id) ?? null,
+      issued: issuedByItem.get(item.id) ?? 0,
     }));
     const rows = session.isClosed ? await this.signedRows(session.id, live) : live;
 
@@ -278,11 +284,14 @@ export class CountsService {
       orderBy: FIGURE_ORDER,
     });
     if (stored.length === 0) return fallback;
+    // Only the בנשקייה figure is frozen at signing; מנופק is live, as it is on מסכם.
+    const liveIssued = new Map(fallback.map((r) => [r.itemId, r.issued]));
     return stored.map((f) => ({
       itemId: f.itemId,
       itemName: f.itemName,
       category: f.category,
       nashkiyaQty: f.nashkiyaQty,
+      issued: liveIssued.get(f.itemId) ?? 0,
     }));
   }
 
