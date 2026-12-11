@@ -388,7 +388,7 @@ export const api = createApi({
       query: (company) => `/issue-forms/company-print/summary?company=${encodeURIComponent(company)}`,
       providesTags: ['Signatures'],
     }),
-    returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string }>({
+    returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string; includeStored?: boolean }>({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
       invalidatesTags: HOLDINGS_CHANGED,
     }),

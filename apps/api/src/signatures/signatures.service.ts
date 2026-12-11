@@ -408,8 +408,9 @@ export class SignaturesService {
 
     const isSerialized = signature.itemInstanceId !== null;
     const stored = await storedQtyForSignature(this.prisma, signature.id);
-    const returnQty = dto.quantity ?? signature.quantity - stored;
-    if (stored > 0 && (returnQty < 1 || returnQty > signature.quantity - stored)) {
+    const creditStored = stored > 0 && dto.includeStored === true;
+    const returnQty = creditStored ? signature.quantity : (dto.quantity ?? signature.quantity - stored);
+    if (stored > 0 && !creditStored && (returnQty < 1 || returnQty > signature.quantity - stored)) {
       // Crediting a stored unit here would leave the אפסון record pointing at nothing;
       // it is credited from the אפסון screen, which closes the record too.
       throw new BadRequestException('הפריט מאופסן — יש לזכות אותו ממסך האפסון');
@@ -426,7 +427,16 @@ export class SignaturesService {
 
     const override = dto.qmOverrideReason?.trim();
     if (override && actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לעקוף את החסימה');
-    return this.prisma.$transaction((tx) => this.applyReturn(tx, signature, returnQty, dto.notes ?? null, actor, override));
+    return this.prisma.$transaction(async (tx) => {
+      if (creditStored) {
+        // Closed first, so the return below no longer sees these units as stored. The operator confirmed it.
+        await tx.ifsunRecord.updateMany({
+          where: { signatureId: signature.id, status: 'STORED' },
+          data: { status: 'CREDITED', closedAt: new Date(), closedByName: actor.displayName, closeNotes: 'זוכה יחד עם יתר הציוד' },
+        });
+      }
+      return this.applyReturn(tx, signature, returnQty, dto.notes ?? null, actor, override);
+    });
   }
 
   /**
