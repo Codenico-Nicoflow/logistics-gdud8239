@@ -451,6 +451,10 @@ describe('editing a soldier whose equipment was recorded without a form', () => 
       .send({ soldierId: soldierB, signatureImage: SIGNATURE, lines: [{ itemId: accessoryId, quantity: 4 }] })
       .expect(201);
     expect(await prisma.signature.count({ where: { soldierId: soldierB, returnedAt: null } })).toBe(1);
+    // The return names what came back, even though the dropped item is not on the new form.
+    const returns = await prisma.movement.findMany({ where: { soldierId: soldierB, action: 'RETURN' } });
+    expect(returns.length).toBeGreaterThan(0);
+    expect(returns.every((m) => m.itemNameSnapshot !== '')).toBe(true);
   });
 
   it('refuses a path for one soldier carrying another soldier in the body', async () => {

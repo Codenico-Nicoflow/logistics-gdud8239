@@ -110,7 +110,7 @@ export class MovementsService {
     const [rows, total] = await Promise.all([
       this.prisma.movement.findMany({
         where,
-        include: { item: { select: { category: true, isSerialized: true } } },
+        include: { item: { select: { name: true, category: true, isSerialized: true } } },
         orderBy: { occurredAt: 'desc' },
         skip: query.skip ?? 0,
         take: query.take ?? 100,
@@ -128,7 +128,7 @@ export class MovementsService {
     for (;;) {
       const page = await this.prisma.movement.findMany({
         where,
-        include: { item: { select: { category: true, isSerialized: true } } },
+        include: { item: { select: { name: true, category: true, isSerialized: true } } },
         orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
         take: EXPORT_PAGE,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -263,7 +263,7 @@ export class MovementsService {
     receiptNo: string | null;
     performedByNameSnapshot: string;
     notes: string | null;
-    item: { category: string; isSerialized: boolean } | null;
+    item: { name: string; category: string; isSerialized: boolean } | null;
   }): MovementRow {
     return {
       id: m.id,
@@ -271,7 +271,8 @@ export class MovementsService {
       occurredAt: m.occurredAt,
       soldierName: m.soldierNameSnapshot,
       company: m.companySnapshot,
-      itemName: m.itemNameSnapshot,
+      // Returns written by a form edit before the fix carry an empty snapshot; the item itself still names them.
+      itemName: m.itemNameSnapshot || m.item?.name || '',
       serial: m.serialSnapshot,
       quantity: m.quantity,
       receiptNo: m.receiptNo,
