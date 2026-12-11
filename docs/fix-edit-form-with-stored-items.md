@@ -17,3 +17,9 @@ that record and put the nightly ספירה off by one. Everything else is unrela
 ## Tests
 `test/ifsun.e2e.spec.ts`: other gear added then removed with a stored unit kept; dropping the stored item is 409
 and changes nothing.
+
+## Dropping a stored item, with confirmation
+An edit that removes (or reduces below the stored quantity) a stored item is no longer simply refused. The editor
+detects it, asks "are you sure?" naming the items, and on yes sends `creditStored: true`. The API then closes
+those אפסון records as CREDITED and returns the signature with the rest, in the same transaction. No extra
+signature: nothing leaves the shelf (same reasoning as זכה הכל). Without the flag the API still answers 409.

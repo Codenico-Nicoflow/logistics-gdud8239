@@ -767,6 +767,8 @@ export type NewIssueForm = {
   signatureImage: string;
   receiptNo?: string;
   notes?: string;
+  /** Reissue only: confirmed that stored (אפסון) units the edit drops are credited with the rest. */
+  creditStored?: boolean;
 };
 
 // --- קליטת ציוד ---

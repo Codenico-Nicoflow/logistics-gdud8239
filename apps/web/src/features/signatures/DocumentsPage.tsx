@@ -37,6 +37,7 @@ import {
   type AuthUser,
   type Company,
   type IssueForm,
+  type HolderSignature,
   type SignatureHolder,
   type SoldierSummary,
 } from '../../lib/types';
@@ -309,7 +310,12 @@ function SoldierDetail({
       )}
 
       {reissuing && (
-        <ReissueDialog soldierId={holder.id} original={latestForm ?? null} onClose={() => setReissuing(false)} />
+        <ReissueDialog
+          soldierId={holder.id}
+          original={latestForm ?? null}
+          held={holder.signatures}
+          onClose={() => setReissuing(false)}
+        />
       )}
       {storing && (
         <StoreDialog
@@ -556,9 +562,12 @@ function FormDocument({ formId, canEdit }: { formId: string; canEdit: boolean })
 function ReissueDialog({
   soldierId,
   original,
+  held,
   onClose,
 }: {
   soldierId: string;
+  /** What he holds now, with its אפסון records: the editor warns before an edit drops stored units. */
+  held: HolderSignature[];
   /** Null for a soldier whose equipment was recorded without any 1008 (an Excel import). */
   original: IssueForm | null;
   onClose: () => void;
@@ -570,6 +579,7 @@ function ReissueDialog({
   const [receiptNo, setReceiptNo] = useState(original?.receiptNo ?? '');
   const [notes, setNotes] = useState('');
   const [signature, setSignature] = useState<string | null>(null);
+  const [confirmingStored, setConfirmingStored] = useState(false);
   const [reissueForm, { isLoading: formLoading, error: formError }] = useReissueIssueFormMutation();
   const [reissueFirst, { isLoading: firstLoading, error: firstError }] = useReissueWithoutFormMutation();
   const isSubmitting = formLoading || firstLoading;
@@ -608,9 +618,23 @@ function ReissueDialog({
 
   const basketLines = lines ?? initialLines;
 
-  async function submit(): Promise<void> {
+  // A stored item the basket no longer carries (or carries fewer of) is credited with the rest, after a confirmation.
+  const droppedStored = held
+    .filter((sig) => {
+      const line = basketLines.find((l) => l.item.id === sig.item.id && l.serial.trim() === (sig.itemInstance?.serial ?? ''));
+      return storedQty(sig) > 0 && (line?.quantity ?? 0) < storedQty(sig);
+    })
+    .map((sig) => sig.item.name);
+
+  async function submit(confirmed = false): Promise<void> {
     if (!soldierSummary || !signature || basketLines.length === 0) return;
+    if (droppedStored.length > 0 && !confirmed) {
+      setConfirmingStored(true);
+      return;
+    }
+    setConfirmingStored(false);
     const body = {
+      ...(droppedStored.length > 0 ? { creditStored: true } : {}),
       soldierId: soldierSummary.id,
       signatureImage: signature,
       ...(receiptNo.trim() ? { receiptNo: receiptNo.trim() } : {}),
@@ -670,6 +694,22 @@ function ReissueDialog({
           )}
         </div>
       </div>
+      {confirmingStored && (
+        <Modal onClose={() => setConfirmingStored(false)} className="w-full max-w-sm">
+          <div className="space-y-3 px-5 py-5">
+            <h2 className="text-lead font-semibold">{he.documents.editStoredTitle}</h2>
+            <p className="text-meta text-ink-soft">{he.documents.editStoredBody(droppedStored.join(', '))}</p>
+            <div className="flex gap-2 pt-1">
+              <Button variant="danger" onClick={() => void submit(true)} disabled={isSubmitting}>
+                {he.documents.editStoredAction}
+              </Button>
+              <Button variant="quiet" onClick={() => setConfirmingStored(false)} disabled={isSubmitting}>
+                {he.common.cancel}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </Modal>
   );
 }

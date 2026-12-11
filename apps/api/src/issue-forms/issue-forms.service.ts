@@ -486,6 +486,14 @@ export class IssueFormsService {
           const held = row._sum.quantity ?? 0;
           const keeps = newQtyBySignature.get(row.signatureId);
           if (keeps === undefined || keeps < held) {
+            if (dto.creditStored) {
+              // Confirmed: the units are credited with the rest. Nothing leaves the shelf, so no signature is asked.
+              await tx.ifsunRecord.updateMany({
+                where: { signatureId: row.signatureId, status: 'STORED' },
+                data: { status: 'CREDITED', closedAt: new Date(), closedByName: actor.displayName, closeNotes: 'זוכה בעריכת טופס' },
+              });
+              continue;
+            }
             const sig = await tx.signature.findUniqueOrThrow({ where: { id: row.signatureId }, include: { item: true } });
             throw new ConflictException(
               `${sig.item.name} מאופסן אצל החייל — לא ניתן להסיר או להפחית אותו מהטופס. יש לקחת או לזכות אותו ממסך האפסון`,

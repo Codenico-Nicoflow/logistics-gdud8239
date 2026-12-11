@@ -266,4 +266,22 @@ describe('editing the form of a soldier who has something in אפסון', () => 
     const stored = await prisma.signature.findUniqueOrThrow({ where: { id: sigId } });
     expect(stored.returnedAt).toBeNull();
   });
+
+  it('with creditStored confirmed, drops the stored item, closes its record and returns it', async () => {
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+    const other = await prisma.item.create({
+      data: { name: OTHER_ITEM, category: 'ACCESSORY', isSerialized: false, authorizedQty: 10 },
+    });
+
+    await post(`issue-forms/soldier/${soldierId}/reissue`, {
+      soldierId,
+      signatureImage: PNG,
+      creditStored: true,
+      lines: [{ itemId: other.id, quantity: 1 }],
+    }).expect(201);
+
+    expect((await prisma.signature.findUniqueOrThrow({ where: { id: sigId } })).returnedAt).not.toBeNull();
+    expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'STORED' } })).toBe(0);
+    expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'CREDITED' } })).toBe(1);
+  });
 });

@@ -355,6 +355,10 @@ export const he = {
     returnAllBody: (soldier: string, count: number) =>
       `כל ${count} הפריטים של ${soldier} יסומנו כמוחזרים. הפעולה אינה דורשת חתימה נוספת — החייל כבר החזיר בפועל. להמשיך?`,
     returnAllDone: 'כל הפריטים זוכו',
+    editStoredTitle: 'פריטים באפסון',
+    editStoredBody: (names: string) =>
+      `העריכה מסירה פריטים שנמצאים באפסון בנשקייה: ${names}. הם יזוכו וירשמו כמוחזרים, ושום דבר לא יוצא מהנשקייה, ולכן אין צורך בחתימה נוספת עליהם. בטוח שרוצים לזכות אותם?`,
+    editStoredAction: 'כן, זכה וחתום',
     companyPrint: {
       hint: 'בחרו פלוגה כדי להדפיס את כל טפסי ה-1008 שלה.',
       count: (forms: number) => (forms === 1 ? 'טופס 1008 אחד' : `${forms} טפסי 1008`),

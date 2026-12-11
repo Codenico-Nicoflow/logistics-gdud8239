@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
@@ -70,4 +71,12 @@ export class CreateIssueFormDto {
   @IsString()
   @MaxLength(40)
   receiptNo?: string;
+
+  /**
+   * Reissue only: the operator confirmed that stored (אפסון) units the new lines drop or reduce are credited with the
+   * rest. Without it such an edit is refused.
+   */
+  @IsOptional()
+  @IsBoolean()
+  creditStored?: boolean;
 }
