@@ -329,14 +329,6 @@ export class IssueFormsService {
       throw new BadRequestException('אותו מסד מופיע יותר מפעם אחת בטופס');
     }
 
-    // Editing rewrites what he holds, including returning dropped lines. A stored
-    // item is on the armory shelf under its own record; letting a form edit close
-    // the signature would orphan that record and break the count.
-    const storedNow = await this.prisma.ifsunRecord.count({ where: { soldierId: soldier.id, status: 'STORED' } });
-    if (storedNow > 0) {
-      throw new ConflictException('לחייל יש פריטים מאופסנים — יש לקחת או לזכות אותם ממסך האפסון לפני עריכת הטופס');
-    }
-
     // Which form this replaces is recorded on the movements it writes (the audit trail), not in the form's own
     // notes: those are printed and are for what the operator wrote, not for the system's bookkeeping.
     const supersedeNote = original ? `מחליף טופס 1008 מספר ${original.formNo}` : 'ציוד שנרשם ללא טופס 1008';
@@ -363,6 +355,7 @@ export class IssueFormsService {
         await this.saveReceiptNo(tx, soldier, receiptNo);
 
         const touchedSignatureIds = new Set<string>();
+        const newQtyBySignature = new Map<string, number>();
 
         for (const line of dto.lines) {
           const item = itemById.get(line.itemId);
@@ -432,6 +425,7 @@ export class IssueFormsService {
                 },
               });
           touchedSignatureIds.add(signature.id);
+          newQtyBySignature.set(signature.id, line.quantity);
 
           await tx.issueFormLine.create({
             data: {
@@ -479,6 +473,25 @@ export class IssueFormsService {
           where: { soldierId: soldier.id, returnedAt: null, id: { notIn: [...touchedSignatureIds] } },
           include: { itemInstance: true },
         });
+
+        // A unit in אפסון sits on the armory shelf under its own record: the edit may add, drop or change anything
+        // else he holds, but not take away units that are stored (the record would point at nothing and the count
+        // would be off). Those come back from the אפסון screen.
+        const stored = await tx.ifsunRecord.groupBy({
+          by: ['signatureId'],
+          where: { soldierId: soldier.id, status: 'STORED' },
+          _sum: { quantity: true },
+        });
+        for (const row of stored) {
+          const held = row._sum.quantity ?? 0;
+          const keeps = newQtyBySignature.get(row.signatureId);
+          if (keeps === undefined || keeps < held) {
+            const sig = await tx.signature.findUniqueOrThrow({ where: { id: row.signatureId }, include: { item: true } });
+            throw new ConflictException(
+              `${sig.item.name} מאופסן אצל החייל — לא ניתן להסיר או להפחית אותו מהטופס. יש לקחת או לזכות אותו ממסך האפסון`,
+            );
+          }
+        }
         for (const sig of stillOpenFromBefore) {
           await tx.signature.update({
             where: { id: sig.id },
