@@ -283,6 +283,7 @@ describe('editing the form of a soldier who has something in אפסון', () => 
     expect((await prisma.signature.findUniqueOrThrow({ where: { id: sigId } })).returnedAt).not.toBeNull();
     expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'STORED' } })).toBe(0);
     expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'CREDITED' } })).toBe(1);
+    expect((await prisma.movement.findFirstOrThrow({ where: { signatureId: sigId, action: 'RETURN' } })).notes).toContain('זוכה מאפסון');
   });
 });
 
@@ -301,5 +302,23 @@ describe('crediting a signature that is in אפסון', () => {
     expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'STORED' } })).toBe(0);
     expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'CREDITED' } })).toBe(1);
     expect(await prisma.movement.count({ where: { signatureId: sigId, action: 'RETURN' } })).toBe(1);
+    expect((await prisma.movement.findFirstOrThrow({ where: { signatureId: sigId, action: 'RETURN' } })).notes).toContain('זוכה מאפסון');
+  });
+
+  it('credits everything he holds in one go, or nothing at all', async () => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: STAFF.username } });
+    const other = await prisma.item.create({
+      data: { name: OTHER_ITEM, category: 'ACCESSORY', isSerialized: false, authorizedQty: 10 },
+    });
+    const otherSig = await prisma.signature.create({ data: { soldierId, itemId: other.id, quantity: 1, signedByUserId: user.id } });
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+
+    // Not confirmed: refused, and the plain item is still his (no half-cleared soldier).
+    await post(`signatures/soldier/${soldierId}/return-all`).expect(400);
+    expect((await prisma.signature.findUniqueOrThrow({ where: { id: otherSig.id } })).returnedAt).toBeNull();
+
+    await post(`signatures/soldier/${soldierId}/return-all`, { includeStored: true }).expect(201);
+    expect(await prisma.signature.count({ where: { soldierId, returnedAt: null } })).toBe(0);
+    expect(await prisma.ifsunRecord.count({ where: { soldierId, status: 'STORED' } })).toBe(0);
   });
 });

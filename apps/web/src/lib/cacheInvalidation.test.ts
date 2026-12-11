@@ -32,12 +32,12 @@ describe('RTK cache invalidation', () => {
       '/api/items': { status: 200, body: [] },
       '/api/reports/summary': { status: 200, body: [] },
       '/api/attention': { status: 200, body: { items: [] } },
-      'POST /api/signatures/return-everyone': { status: 200, body: { signatures: 0, soldiers: 0 } },
+      'POST /api/signatures/s1/return': { status: 200, body: { id: 's1' } },
     });
     const subs = ['/api/mesakem/sheet', '/api/items', '/api/reports/summary', '/api/attention'].map((p) => WATCHED[p]?.());
     await settle();
     const before = ['/api/mesakem/sheet', '/api/items', '/api/reports/summary', '/api/attention'].map(reads);
-    await store.dispatch(api.endpoints.returnEveryone.initiate({ confirm: 'x', reason: 'y' }));
+    await store.dispatch(api.endpoints.returnItem.initiate({ id: 's1' }));
     await settle();
     const after = ['/api/mesakem/sheet', '/api/items', '/api/reports/summary', '/api/attention'].map(reads);
     after.forEach((n, i) => expect(n).toBeGreaterThan(before[i] ?? 0));

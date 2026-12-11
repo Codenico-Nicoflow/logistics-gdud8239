@@ -336,6 +336,9 @@ export class IssueFormsService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // Locks his open signatures: storing one in אפסון takes a share lock on it (foreign key), so a store that
+        // lands while this edit runs waits instead of slipping in after the stored-units check below.
+        await tx.$queryRaw`SELECT id FROM signatures WHERE soldier_id = ${soldier.id} AND returned_at IS NULL FOR UPDATE`;
         const form = await tx.issueForm.create({
           data: {
             formNo: await takeFormNo(tx),
@@ -356,6 +359,7 @@ export class IssueFormsService {
 
         const touchedSignatureIds = new Set<string>();
         const newQtyBySignature = new Map<string, number>();
+        const creditedFromStored = new Set<string>();
 
         for (const line of dto.lines) {
           const item = itemById.get(line.itemId);
@@ -492,6 +496,7 @@ export class IssueFormsService {
                 where: { signatureId: row.signatureId, status: 'STORED' },
                 data: { status: 'CREDITED', closedAt: new Date(), closedByName: actor.displayName, closeNotes: 'זוכה בעריכת טופס' },
               });
+              creditedFromStored.add(row.signatureId);
               continue;
             }
             const sig = await tx.signature.findUniqueOrThrow({ where: { id: row.signatureId }, include: { item: true } });
@@ -522,7 +527,7 @@ export class IssueFormsService {
               quantity: sig.quantity,
               performedByUserId: actor.id,
               performedByNameSnapshot: actor.displayName,
-              notes: `עריכת טופס — ${supersedeNote}`,
+              notes: `עריכת טופס — ${supersedeNote}${creditedFromStored.has(sig.id) ? ' · זוכה מאפסון' : ''}`,
               signatureId: sig.id,
             },
           });

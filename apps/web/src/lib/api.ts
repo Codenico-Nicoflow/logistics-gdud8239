@@ -27,7 +27,6 @@ import type {
   QmImportResult,
   QmRasapCompany,
   QmResetCounts,
-  ReturnEveryonePreview,
   QmSummary,
   QmItem,
   QmLogRow,
@@ -388,16 +387,12 @@ export const api = createApi({
       query: (company) => `/issue-forms/company-print/summary?company=${encodeURIComponent(company)}`,
       providesTags: ['Signatures'],
     }),
-    returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string; includeStored?: boolean }>({
-      query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
+    returnAllOfSoldier: build.mutation<{ returned: number }, { soldierId: string; qmOverrideReason?: string; includeStored?: boolean }>({
+      query: ({ soldierId, ...body }) => ({ url: `/signatures/soldier/${soldierId}/return-all`, method: 'POST', body }),
       invalidatesTags: HOLDINGS_CHANGED,
     }),
-    returnEveryonePreview: build.query<ReturnEveryonePreview, void>({
-      query: () => '/signatures/return-everyone/preview',
-      providesTags: ['Signatures'],
-    }),
-    returnEveryone: build.mutation<{ signatures: number; soldiers: number }, { confirm: string; reason: string }>({
-      query: (body) => ({ url: '/signatures/return-everyone', method: 'POST', body }),
+    returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string; includeStored?: boolean }>({
+      query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
       invalidatesTags: HOLDINGS_CHANGED,
     }),
 
@@ -1158,10 +1153,9 @@ export const {
   useSignaturesQuery,
   useSignatureHoldersQuery,
   useIssueItemMutation,
+  useReturnAllOfSoldierMutation,
   useReturnItemMutation,
   useIssueFormsCompanySummaryQuery,
-  useReturnEveryoneMutation,
-  useReturnEveryonePreviewQuery,
   useIfsunQuery,
   useIfsunRecordQuery,
   useStoreItemMutation,

@@ -6,7 +6,7 @@ import {
   useItemsQuery,
   useReissueIssueFormMutation,
   useReissueWithoutFormMutation,
-  useReturnItemMutation,
+  useReturnAllOfSoldierMutation,
   useSignatureHoldersQuery,
   useSoldierQuery,
   useUpdateIssueFormMutation,
@@ -44,7 +44,7 @@ import {
 import { BasketStep, newLine, type BasketLine } from '../issue/BasketStep';
 import { SignStep } from '../issue/SignStep';
 import { CompanyPrint } from './CompanyPrint';
-import { ReturnEveryone } from './ReturnEveryone';
+import { storedAtRisk } from './storedAtRisk';
 import { useCompanies } from '../companies/useCompanies';
 
 const PAGE_SIZE = 100;
@@ -102,7 +102,6 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-display font-bold">{he.documents.title}</h1>
-        {user.role === 'admin' && <ReturnEveryone />}
       </div>
 
       {/* On a phone this is master/detail, one at a time: the list, and once a soldier is picked his
@@ -333,12 +332,11 @@ function SoldierDetail({
 
 /**
  * Returning every open item at once — the soldier handed back the whole
- * load, not just one thing. A plain loop of the existing single-signature
- * return call: no bulk endpoint exists or is worth adding for this, since
- * it's the exact same action repeated, not a different one.
+ * load, not just one thing. One call that returns them all in a single
+ * transaction on the server.
  */
 function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder; isAdmin: boolean; onClose: () => void }) {
-  const [returnItem, { isLoading }] = useReturnItemMutation();
+  const [returnAll, { isLoading }] = useReturnAllOfSoldierMutation();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -353,16 +351,15 @@ function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder
 
   async function submit(): Promise<void> {
     setError(null);
-    for (const s of holder.signatures) {
-      const result = await returnItem({
-        id: s.id,
-        ...(needsReason ? { qmOverrideReason: reason.trim() } : {}),
-        ...(storedQty(s) > 0 ? { includeStored: true } : {}),
-      });
-      if ('error' in result) {
-        setError(apiErrorMessage(result.error) ?? he.toast.failed);
-        return;
-      }
+    // One call, all or nothing: a failure never leaves him half-cleared.
+    const result = await returnAll({
+      soldierId: holder.id,
+      ...(needsReason ? { qmOverrideReason: reason.trim() } : {}),
+      ...(storedNames.length > 0 ? { includeStored: true } : {}),
+    });
+    if ('error' in result) {
+      setError(apiErrorMessage(result.error) ?? he.toast.failed);
+      return;
     }
     toast.success({
       title: he.documents.returnAllDone,
@@ -637,12 +634,7 @@ function ReissueDialog({
   const basketLines = lines ?? initialLines;
 
   // A stored item the basket no longer carries (or carries fewer of) is credited with the rest, after a confirmation.
-  const droppedStored = held
-    .filter((sig) => {
-      const line = basketLines.find((l) => l.item.id === sig.item.id && l.serial.trim() === (sig.itemInstance?.serial ?? ''));
-      return storedQty(sig) > 0 && (line?.quantity ?? 0) < storedQty(sig);
-    })
-    .map((sig) => sig.item.name);
+  const droppedStored = storedAtRisk(held, basketLines);
 
   async function submit(confirmed = false): Promise<void> {
     if (!soldierSummary || !signature || basketLines.length === 0) return;

@@ -839,13 +839,3 @@ export type MfaEnrolStart = { secret: string; otpauthUrl: string };
 
 export type MfaOverview = { enforced: boolean; enrolled: number; active: number; exempt: number };
 
-/** What "זכה את כולם" would touch, shown before the admin confirms. */
-export type ReturnEveryonePreview = {
-  signatures: number;
-  soldiers: number;
-  units: number;
-  /** Open signatures with units sitting in אפסון: those units stay (that screen credits them). */
-  skippedStored: number;
-  /** Soldiers who would be left clear in the armory while still holding אפסנאות equipment. */
-  withQuartermaster: number;
-};

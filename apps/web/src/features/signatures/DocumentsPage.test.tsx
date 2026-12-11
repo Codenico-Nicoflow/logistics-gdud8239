@@ -94,7 +94,7 @@ describe('a soldier who still holds אפסנאות equipment', () => {
   });
 
   it('lets an admin do it only with a reason, which goes with every return', async () => {
-    await open(admin, { 'POST /api/signatures/sig1/return': { status: 201, body: {} } });
+    await open(admin, { 'POST /api/signatures/soldier/s1/return-all': { status: 201, body: {} } });
     fireEvent.click(screen.getByRole('button', { name: he.documents.returnAllAction }));
     const dialog = await screen.findByRole('dialog');
     const go = within(dialog).getByRole('button', { name: he.documents.qmOverrideAction }) as HTMLButtonElement;
@@ -107,7 +107,7 @@ describe('a soldier who still holds אפסנאות equipment', () => {
   });
 
   it('is not asked for a reason by a soldier who holds nothing there', async () => {
-    show({ pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } }, { ...HOLDER, signatures: [SIGNATURE] }, admin, { 'POST /api/signatures/sig1/return': { status: 201, body: {} } });
+    show({ pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } }, { ...HOLDER, signatures: [SIGNATURE] }, admin, { 'POST /api/signatures/soldier/s1/return-all': { status: 201, body: {} } });
     await screen.findByRole('button', { name: he.documents.tabItems });
     fireEvent.click(screen.getByRole('button', { name: he.documents.returnAllAction }));
     const dialog = await screen.findByRole('dialog');
@@ -115,5 +115,17 @@ describe('a soldier who still holds אפסנאות equipment', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: he.documents.returnAllAction }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({});
+  });
+
+  it('names the items in אפסון and asks to confirm, then credits them with the rest in one call', async () => {
+    const stored = { ...SIGNATURE, ifsunRecords: [{ id: 'r1', quantity: 1, storedAt: '2026-11-02T09:00:00.000Z' }] };
+    show({ pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } }, { ...HOLDER, signatures: [stored] }, admin, { 'POST /api/signatures/soldier/s1/return-all': { status: 201, body: { returned: 1 } } });
+    await screen.findByRole('button', { name: he.documents.tabItems });
+    fireEvent.click(screen.getByRole('button', { name: he.documents.returnAllAction }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(he.documents.returnAllStored('רצועה'))).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: he.documents.returnAllStoredAction }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ includeStored: true });
   });
 });
