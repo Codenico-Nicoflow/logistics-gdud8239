@@ -705,8 +705,13 @@ export function Skeleton({ rows = 5 }: { rows?: number }) {
   );
 }
 
-export function TableScroll({ children }: { children: ReactNode }) {
-  return <div className="scroll-slim table-sticky">{children}</div>;
+/**
+ * `flow` lets a long list grow with the page instead of scrolling inside its own height-capped box: on a screen with
+ * a tall header above the table the two scrollers stack (a page scroll around a table scroll), and the sticky header
+ * is given up for one scrollbar.
+ */
+export function TableScroll({ children, flow }: { children: ReactNode; flow?: boolean }) {
+  return <div className={flow ? 'scroll-slim overflow-x-auto' : 'scroll-slim table-sticky'}>{children}</div>;
 }
 
 export function Th({
