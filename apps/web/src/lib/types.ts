@@ -271,6 +271,8 @@ export type CountSheetRow = {
   itemName: string;
   category: ItemCategory;
   nashkiyaQty: number | null;
+  /** Total out with soldiers right now. */
+  issued: number;
 };
 
 export type CountSheet = {

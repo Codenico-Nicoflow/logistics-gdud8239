@@ -215,6 +215,21 @@ describe('a night is the evening plus the morning after', () => {
     expect(pick(morning.body)).toBe(7); // not 99, the next day's figure
   });
 
+  it('shows the total out with soldiers (מנופק) beside the בנשקייה figure', async () => {
+    await cleanup();
+    const staff = await prisma.user.findUniqueOrThrow({ where: { username: STAFF.username } });
+    const item = await prisma.item.create({ data: { name: ITEM, category: 'GEAR', isSerialized: false, authorizedQty: 5 } });
+    const soldier = await prisma.soldier.create({ data: { firstName: 'מנופק', lastName: 'E2E-ספירה', company: 'A' } });
+    await prisma.signature.create({ data: { soldierId: soldier.id, itemId: item.id, quantity: 3, signedByUserId: staff.id } });
+    try {
+      const res = await sheet(DAY, 'EVENING');
+      expect(res.body.rows.find((r: { itemName: string }) => r.itemName === ITEM)?.issued).toBe(3);
+    } finally {
+      await prisma.signature.deleteMany({ where: { soldierId: soldier.id } });
+      await prisma.soldier.delete({ where: { id: soldier.id } });
+    }
+  });
+
   async function countSheetRows(): Promise<{ header: string; names: [unknown, unknown] }> {
     const res = await request(app.getHttpServer())
       .get('/api/excel/export')

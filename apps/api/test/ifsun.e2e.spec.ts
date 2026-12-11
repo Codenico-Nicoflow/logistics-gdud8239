@@ -285,3 +285,21 @@ describe('editing the form of a soldier who has something in אפסון', () => 
     expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'CREDITED' } })).toBe(1);
   });
 });
+
+describe('crediting a signature that is in אפסון', () => {
+  it('is refused as before unless the operator confirms', async () => {
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+    await post(`signatures/${sigId}/return`).expect(400);
+    expect((await prisma.signature.findUniqueOrThrow({ where: { id: sigId } })).returnedAt).toBeNull();
+  });
+
+  it('with includeStored closes the אפסון record and credits the whole signature', async () => {
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+    await post(`signatures/${sigId}/return`, { includeStored: true }).expect(201);
+
+    expect((await prisma.signature.findUniqueOrThrow({ where: { id: sigId } })).returnedAt).not.toBeNull();
+    expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'STORED' } })).toBe(0);
+    expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'CREDITED' } })).toBe(1);
+    expect(await prisma.movement.count({ where: { signatureId: sigId, action: 'RETURN' } })).toBe(1);
+  });
+});

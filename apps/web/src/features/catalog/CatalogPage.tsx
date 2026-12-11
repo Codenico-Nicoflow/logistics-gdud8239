@@ -116,7 +116,7 @@ export function CatalogPage() {
         </ul>
 
         <div className="hidden sm:block">
-        <TableScroll>
+        <TableScroll flow>
           <table className="row-hover w-full">
             <thead>
               <tr>

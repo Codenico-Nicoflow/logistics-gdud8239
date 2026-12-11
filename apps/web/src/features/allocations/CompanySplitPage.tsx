@@ -89,12 +89,12 @@ export function CompanySplitPage() {
           <EmptyState>{he.common.noResults}</EmptyState>
         ) : (
           <>
-            <div className="hidden sm:block">
+            <div className="hidden md:block">
               <TableScroll>
-                <table className="row-hover w-full">
+                <table className="row-hover w-full table-fixed">
                   <thead>
                     <tr>
-                      <Th>{he.companySplit.item}</Th>
+                      <Th className="w-56">{he.companySplit.item}</Th>
                       {codes.map((c) => (
                         <Th key={c} numeric>
                           {nameOf(c)}
@@ -127,7 +127,7 @@ export function CompanySplitPage() {
               </TableScroll>
             </div>
 
-            <ul className="divide-y divide-rule sm:hidden">
+            <ul className="divide-y divide-rule md:hidden">
               {visible.map((row) => (
                 <li key={row.itemId} className="space-y-1 px-4 py-2">
                   <div className="flex items-center justify-between gap-2">

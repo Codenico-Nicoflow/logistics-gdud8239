@@ -266,6 +266,7 @@ export function CountsPage() {
               <thead>
                 <tr>
                   <Th>{he.counts.item}</Th>
+                  <Th numeric>{he.counts.issued}</Th>
                   <Th numeric>{he.counts.inArmory}</Th>
                 </tr>
               </thead>
@@ -277,6 +278,9 @@ export function CountsPage() {
                         <CategoryDot category={row.category} />
                         {row.itemName}
                       </span>
+                    </Td>
+                    <Td numeric>
+                      {row.issued === 0 ? <span className="text-graphite">{he.counts.notCounted}</span> : row.issued}
                     </Td>
                     <Td numeric>
                       {row.nashkiyaQty === null ? (

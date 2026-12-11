@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -22,6 +23,14 @@ export class ReturnDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+
+  /**
+   * The operator confirmed that units of this signature sitting in אפסון are credited too (the soldier is not coming
+   * back for them). Closes those records and credits the whole signature; ignored when nothing is stored.
+   */
+  @IsOptional()
+  @IsBoolean()
+  includeStored?: boolean;
 
   /**
    * Admin only: lets the last armory item go while the soldier still holds אפסנאות equipment, and says why. Never needed
