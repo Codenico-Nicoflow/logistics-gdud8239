@@ -6,7 +6,7 @@ import {
   useItemsQuery,
   useReissueIssueFormMutation,
   useReissueWithoutFormMutation,
-  useReturnItemMutation,
+  useReturnAllOfSoldierMutation,
   useSignatureHoldersQuery,
   useSoldierQuery,
   useUpdateIssueFormMutation,
@@ -37,13 +37,14 @@ import {
   type AuthUser,
   type Company,
   type IssueForm,
+  type HolderSignature,
   type SignatureHolder,
   type SoldierSummary,
 } from '../../lib/types';
 import { BasketStep, newLine, type BasketLine } from '../issue/BasketStep';
 import { SignStep } from '../issue/SignStep';
 import { CompanyPrint } from './CompanyPrint';
-import { ReturnEveryone } from './ReturnEveryone';
+import { storedAtRisk } from './storedAtRisk';
 import { useCompanies } from '../companies/useCompanies';
 
 const PAGE_SIZE = 100;
@@ -101,7 +102,6 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-display font-bold">{he.documents.title}</h1>
-        {user.role === 'admin' && <ReturnEveryone />}
       </div>
 
       {/* On a phone this is master/detail, one at a time: the list, and once a soldier is picked his
@@ -309,7 +309,12 @@ function SoldierDetail({
       )}
 
       {reissuing && (
-        <ReissueDialog soldierId={holder.id} original={latestForm ?? null} onClose={() => setReissuing(false)} />
+        <ReissueDialog
+          soldierId={holder.id}
+          original={latestForm ?? null}
+          held={holder.signatures}
+          onClose={() => setReissuing(false)}
+        />
       )}
       {storing && (
         <StoreDialog
@@ -327,12 +332,11 @@ function SoldierDetail({
 
 /**
  * Returning every open item at once — the soldier handed back the whole
- * load, not just one thing. A plain loop of the existing single-signature
- * return call: no bulk endpoint exists or is worth adding for this, since
- * it's the exact same action repeated, not a different one.
+ * load, not just one thing. One call that returns them all in a single
+ * transaction on the server.
  */
 function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder; isAdmin: boolean; onClose: () => void }) {
-  const [returnItem, { isLoading }] = useReturnItemMutation();
+  const [returnAll, { isLoading }] = useReturnAllOfSoldierMutation();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -347,16 +351,15 @@ function ReturnAllDialog({ holder, isAdmin, onClose }: { holder: SignatureHolder
 
   async function submit(): Promise<void> {
     setError(null);
-    for (const s of holder.signatures) {
-      const result = await returnItem({
-        id: s.id,
-        ...(needsReason ? { qmOverrideReason: reason.trim() } : {}),
-        ...(storedQty(s) > 0 ? { includeStored: true } : {}),
-      });
-      if ('error' in result) {
-        setError(apiErrorMessage(result.error) ?? he.toast.failed);
-        return;
-      }
+    // One call, all or nothing: a failure never leaves him half-cleared.
+    const result = await returnAll({
+      soldierId: holder.id,
+      ...(needsReason ? { qmOverrideReason: reason.trim() } : {}),
+      ...(storedNames.length > 0 ? { includeStored: true } : {}),
+    });
+    if ('error' in result) {
+      setError(apiErrorMessage(result.error) ?? he.toast.failed);
+      return;
     }
     toast.success({
       title: he.documents.returnAllDone,
@@ -574,9 +577,12 @@ function FormDocument({ formId, canEdit }: { formId: string; canEdit: boolean })
 function ReissueDialog({
   soldierId,
   original,
+  held,
   onClose,
 }: {
   soldierId: string;
+  /** What he holds now, with its אפסון records: the editor warns before an edit drops stored units. */
+  held: HolderSignature[];
   /** Null for a soldier whose equipment was recorded without any 1008 (an Excel import). */
   original: IssueForm | null;
   onClose: () => void;
@@ -588,6 +594,7 @@ function ReissueDialog({
   const [receiptNo, setReceiptNo] = useState(original?.receiptNo ?? '');
   const [notes, setNotes] = useState('');
   const [signature, setSignature] = useState<string | null>(null);
+  const [confirmingStored, setConfirmingStored] = useState(false);
   const [reissueForm, { isLoading: formLoading, error: formError }] = useReissueIssueFormMutation();
   const [reissueFirst, { isLoading: firstLoading, error: firstError }] = useReissueWithoutFormMutation();
   const isSubmitting = formLoading || firstLoading;
@@ -626,9 +633,18 @@ function ReissueDialog({
 
   const basketLines = lines ?? initialLines;
 
-  async function submit(): Promise<void> {
+  // A stored item the basket no longer carries (or carries fewer of) is credited with the rest, after a confirmation.
+  const droppedStored = storedAtRisk(held, basketLines);
+
+  async function submit(confirmed = false): Promise<void> {
     if (!soldierSummary || !signature || basketLines.length === 0) return;
+    if (droppedStored.length > 0 && !confirmed) {
+      setConfirmingStored(true);
+      return;
+    }
+    setConfirmingStored(false);
     const body = {
+      ...(droppedStored.length > 0 ? { creditStored: true } : {}),
       soldierId: soldierSummary.id,
       signatureImage: signature,
       ...(receiptNo.trim() ? { receiptNo: receiptNo.trim() } : {}),
@@ -688,6 +704,22 @@ function ReissueDialog({
           )}
         </div>
       </div>
+      {confirmingStored && (
+        <Modal onClose={() => setConfirmingStored(false)} className="w-full max-w-sm">
+          <div className="space-y-3 px-5 py-5">
+            <h2 className="text-lead font-semibold">{he.documents.editStoredTitle}</h2>
+            <p className="text-meta text-ink-soft">{he.documents.editStoredBody(droppedStored.join(', '))}</p>
+            <div className="flex gap-2 pt-1">
+              <Button variant="danger" onClick={() => void submit(true)} disabled={isSubmitting}>
+                {he.documents.editStoredAction}
+              </Button>
+              <Button variant="quiet" onClick={() => setConfirmingStored(false)} disabled={isSubmitting}>
+                {he.common.cancel}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </Modal>
   );
 }

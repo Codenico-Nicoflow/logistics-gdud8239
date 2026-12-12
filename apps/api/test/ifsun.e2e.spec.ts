@@ -14,7 +14,7 @@ import request from 'supertest';
 import * as bcrypt from 'bcryptjs';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { ownerExec } from './owner';
+import { ownerExec, ownerExecUnguarded } from './owner';
 import ExcelJS from 'exceljs';
 import { ExcelExportService } from '../src/excel/excel-export.service';
 import { israelToday } from '../src/common/israel-date';
@@ -23,6 +23,7 @@ const STAFF = { username: 'e2e_ifsun_staff', password: 'e2e-ifsun-staff-123' };
 const VIEWER = { username: 'e2e_ifsun_viewer', password: 'e2e-ifsun-viewer-123' };
 const LAST = 'E2E-אפסון';
 const ITEM = 'E2E נשק אפסון';
+const OTHER_ITEM = 'E2E ציוד אחר באפסון';
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
 let app: INestApplication;
@@ -43,13 +44,18 @@ async function cleanup(): Promise<void> {
   const ids = soldiers.map((s) => s.id);
   if (ids.length) {
     await prisma.ifsunRecord.deleteMany({ where: { soldierId: { in: ids } } });
+    const list = ids.map((i) => `'${i}'`).join(',');
+    await ownerExecUnguarded(
+      `DELETE FROM issue_form_lines WHERE issue_form_id IN (SELECT id FROM issue_forms WHERE soldier_id IN (${list}));
+       DELETE FROM issue_forms WHERE soldier_id IN (${list})`,
+    );
     await ownerExec('ALTER TABLE movements DISABLE TRIGGER USER');
     await prisma.movement.deleteMany({ where: { soldierId: { in: ids } } });
     await ownerExec('ALTER TABLE movements ENABLE TRIGGER USER');
     await prisma.signature.deleteMany({ where: { soldierId: { in: ids } } });
     await prisma.soldier.deleteMany({ where: { id: { in: ids } } });
   }
-  await prisma.item.deleteMany({ where: { name: ITEM } });
+  await prisma.item.deleteMany({ where: { name: { in: [ITEM, OTHER_ITEM] } } });
 }
 
 beforeAll(async () => {
@@ -224,6 +230,63 @@ describe('אפסון', () => {
   });
 });
 
+describe('editing the form of a soldier who has something in אפסון', () => {
+  // A weapon line needs an active תעסוקה (a rule of its own); the stored item here is plain gear.
+  beforeEach(async () => {
+    await prisma.item.update({ where: { id: itemId }, data: { category: 'ACCESSORY' } });
+  });
+
+  const edit = (lines: { itemId: string; quantity: number }[]) =>
+    post(`issue-forms/soldier/${soldierId}/reissue`, { soldierId, signatureImage: PNG, lines });
+
+  it('lets other equipment be added and removed while the stored unit stays', async () => {
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+    const other = await prisma.item.create({
+      data: { name: OTHER_ITEM, category: 'ACCESSORY', isSerialized: false, authorizedQty: 10 },
+    });
+
+    await edit([{ itemId, quantity: 1 }, { itemId: other.id, quantity: 2 }]).expect(201);
+    expect(await prisma.signature.count({ where: { soldierId, itemId: other.id, returnedAt: null } })).toBe(1);
+
+    await edit([{ itemId, quantity: 1 }]).expect(201);
+    expect(await prisma.signature.count({ where: { soldierId, itemId: other.id, returnedAt: null } })).toBe(0);
+    const stored = await prisma.signature.findUniqueOrThrow({ where: { id: sigId } });
+    expect(stored.returnedAt).toBeNull();
+    expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'STORED' } })).toBe(1);
+  });
+
+  it('refuses to drop the stored item itself, and changes nothing', async () => {
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+    const other = await prisma.item.create({
+      data: { name: OTHER_ITEM, category: 'ACCESSORY', isSerialized: false, authorizedQty: 10 },
+    });
+
+    await edit([{ itemId: other.id, quantity: 1 }]).expect(409);
+    expect(await prisma.signature.count({ where: { soldierId, itemId: other.id, returnedAt: null } })).toBe(0);
+    const stored = await prisma.signature.findUniqueOrThrow({ where: { id: sigId } });
+    expect(stored.returnedAt).toBeNull();
+  });
+
+  it('with creditStored confirmed, drops the stored item, closes its record and returns it', async () => {
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+    const other = await prisma.item.create({
+      data: { name: OTHER_ITEM, category: 'ACCESSORY', isSerialized: false, authorizedQty: 10 },
+    });
+
+    await post(`issue-forms/soldier/${soldierId}/reissue`, {
+      soldierId,
+      signatureImage: PNG,
+      creditStored: true,
+      lines: [{ itemId: other.id, quantity: 1 }],
+    }).expect(201);
+
+    expect((await prisma.signature.findUniqueOrThrow({ where: { id: sigId } })).returnedAt).not.toBeNull();
+    expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'STORED' } })).toBe(0);
+    expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'CREDITED' } })).toBe(1);
+    expect((await prisma.movement.findFirstOrThrow({ where: { signatureId: sigId, action: 'RETURN' } })).notes).toContain('זוכה מאפסון');
+  });
+});
+
 describe('crediting a signature that is in אפסון', () => {
   it('is refused as before unless the operator confirms', async () => {
     await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
@@ -239,5 +302,23 @@ describe('crediting a signature that is in אפסון', () => {
     expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'STORED' } })).toBe(0);
     expect(await prisma.ifsunRecord.count({ where: { signatureId: sigId, status: 'CREDITED' } })).toBe(1);
     expect(await prisma.movement.count({ where: { signatureId: sigId, action: 'RETURN' } })).toBe(1);
+    expect((await prisma.movement.findFirstOrThrow({ where: { signatureId: sigId, action: 'RETURN' } })).notes).toContain('זוכה מאפסון');
+  });
+
+  it('credits everything he holds in one go, or nothing at all', async () => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: STAFF.username } });
+    const other = await prisma.item.create({
+      data: { name: OTHER_ITEM, category: 'ACCESSORY', isSerialized: false, authorizedQty: 10 },
+    });
+    const otherSig = await prisma.signature.create({ data: { soldierId, itemId: other.id, quantity: 1, signedByUserId: user.id } });
+    await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(201);
+
+    // Not confirmed: refused, and the plain item is still his (no half-cleared soldier).
+    await post(`signatures/soldier/${soldierId}/return-all`).expect(400);
+    expect((await prisma.signature.findUniqueOrThrow({ where: { id: otherSig.id } })).returnedAt).toBeNull();
+
+    await post(`signatures/soldier/${soldierId}/return-all`, { includeStored: true }).expect(201);
+    expect(await prisma.signature.count({ where: { soldierId, returnedAt: null } })).toBe(0);
+    expect(await prisma.ifsunRecord.count({ where: { soldierId, status: 'STORED' } })).toBe(0);
   });
 });

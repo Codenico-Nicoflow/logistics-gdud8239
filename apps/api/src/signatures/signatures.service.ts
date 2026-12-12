@@ -395,7 +395,24 @@ export class SignaturesService {
    * partially, which decrements the quantity and leaves the signature open.
    */
   async return(signatureId: string, dto: ReturnDto, actor: AuthUser): Promise<Signature> {
-    const signature = await this.prisma.signature.findUnique({
+    return this.prisma.$transaction((tx) => this.returnOne(tx, signatureId, dto, actor));
+  }
+
+  /**
+   * Everything a soldier holds, credited in one transaction: if any signature cannot be returned (stored units the
+   * operator did not confirm, the אפסנאות hold-back) nothing is returned, so a failure never leaves him half-cleared.
+   */
+  async returnAllOfSoldier(soldierId: string, dto: ReturnDto, actor: AuthUser): Promise<{ returned: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      const open = await tx.signature.findMany({ where: { soldierId, returnedAt: null }, orderBy: { signedAt: 'asc' }, select: { id: true } });
+      if (open.length === 0) throw new NotFoundException('אין לחייל ציוד חתום');
+      for (const s of open) await this.returnOne(tx, s.id, { ...dto, quantity: undefined }, actor);
+      return { returned: open.length };
+    });
+  }
+
+  private async returnOne(tx: Prisma.TransactionClient, signatureId: string, dto: ReturnDto, actor: AuthUser): Promise<Signature> {
+    const signature = await tx.signature.findUnique({
       where: { id: signatureId },
       include: { soldier: true, item: true, itemInstance: true },
     });
@@ -407,7 +424,7 @@ export class SignaturesService {
     }
 
     const isSerialized = signature.itemInstanceId !== null;
-    const stored = await storedQtyForSignature(this.prisma, signature.id);
+    const stored = await storedQtyForSignature(tx, signature.id);
     const creditStored = stored > 0 && dto.includeStored === true;
     const returnQty = creditStored ? signature.quantity : (dto.quantity ?? signature.quantity - stored);
     if (stored > 0 && !creditStored && (returnQty < 1 || returnQty > signature.quantity - stored)) {
@@ -427,16 +444,16 @@ export class SignaturesService {
 
     const override = dto.qmOverrideReason?.trim();
     if (override && actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לעקוף את החסימה');
-    return this.prisma.$transaction(async (tx) => {
-      if (creditStored) {
-        // Closed first, so the return below no longer sees these units as stored. The operator confirmed it.
-        await tx.ifsunRecord.updateMany({
-          where: { signatureId: signature.id, status: 'STORED' },
-          data: { status: 'CREDITED', closedAt: new Date(), closedByName: actor.displayName, closeNotes: 'זוכה יחד עם יתר הציוד' },
-        });
-      }
-      return this.applyReturn(tx, signature, returnQty, dto.notes ?? null, actor, override);
-    });
+    if (creditStored) {
+      // Closed first, so the return below no longer sees these units as stored. The operator confirmed it.
+      await tx.ifsunRecord.updateMany({
+        where: { signatureId: signature.id, status: 'STORED' },
+        data: { status: 'CREDITED', closedAt: new Date(), closedByName: actor.displayName, closeNotes: 'זוכה יחד עם יתר הציוד' },
+      });
+    }
+    // The movement says it came out of אפסון, so דוח תנועות does not show a bare זיכוי for a unit that sat on the shelf.
+    const notes = creditStored ? [dto.notes, 'זוכה מאפסון'].filter(Boolean).join(' · ') : (dto.notes ?? null);
+    return this.applyReturn(tx, signature, returnQty, notes, actor, override);
   }
 
   /**

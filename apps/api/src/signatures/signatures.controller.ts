@@ -52,6 +52,17 @@ export class SignaturesController {
     return this.signatures.returnEveryone(dto, actor);
   }
 
+  /** זיכוי of everything one soldier holds, all or nothing. */
+  @Post('soldier/:soldierId/return-all')
+  @Roles('admin', 'logistics')
+  returnAllOfSoldier(
+    @Param('soldierId') soldierId: string,
+    @Body() dto: ReturnDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.signatures.returnAllOfSoldier(soldierId, dto, actor);
+  }
+
   /** זיכוי */
   @Post(':id/return')
   @Roles('admin', 'logistics')
