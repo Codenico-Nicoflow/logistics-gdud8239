@@ -44,6 +44,22 @@ export class CountsService {
   ) {}
 
   /**
+   * The מסכם day a count signs. Evening: its own date. Morning: the evening before — and when nobody entered
+   * a מסכם that evening, the latest one entered before it, so the screen never opens empty while an earlier
+   * figure exists (the sheet names the day it took, so the signers see which one it is).
+   */
+  private async figureDay(sessionDate: string, shift: CountShift): Promise<string> {
+    const wanted = figureDateFor(sessionDate, shift);
+    if (shift !== 'MORNING') return wanted;
+    const latest = await this.prisma.dailySummaryLine.findFirst({
+      where: { sessionDate: { lte: new Date(wanted) } },
+      orderBy: { sessionDate: 'desc' },
+      select: { sessionDate: true },
+    });
+    return latest ? latest.sessionDate.toISOString().slice(0, 10) : wanted;
+  }
+
+  /**
    * The sign-off sheet for a date and shift: every active item with the
    * day's מסכם figure next to it. Pre-filled from an existing session so the
    * signer details can be corrected before closing.
@@ -77,7 +93,7 @@ export class CountsService {
     const date = new Date(sessionDate);
     if (Number.isNaN(date.getTime())) throw new BadRequestException('תאריך לא תקין');
 
-    const figureDay = figureDateFor(sessionDate, shift);
+    const figureDay = await this.figureDay(sessionDate, shift);
     const [items, nashkiyaByItem, issuedByItem, lastFigureEdit, session] = await Promise.all([
       this.prisma.item.findMany({
         where: { isActive: true, inSummary: true },
@@ -194,9 +210,10 @@ export class CountsService {
   }> {
     const session = await this.prisma.countSession.findUniqueOrThrow({ where: { id } });
 
+    const figureDay = await this.figureDay(session.sessionDate.toISOString().slice(0, 10), session.shift);
     const [items, nashkiyaByItem, issuedByItem] = await Promise.all([
       this.prisma.item.findMany({ where: { isActive: true, inSummary: true }, orderBy: ITEM_ORDER }),
-      this.mesakem.nashkiyaFor(figureDateFor(session.sessionDate.toISOString().slice(0, 10), session.shift)),
+      this.mesakem.nashkiyaFor(figureDay),
       this.mesakem.issuedNow(),
     ]);
 
@@ -252,7 +269,7 @@ export class CountsService {
 
     // Freeze the figures being signed: a later מסכם correction must not
     // rewrite a sheet two people have already signed.
-    const day = figureDateFor(session.sessionDate.toISOString().slice(0, 10), session.shift);
+    const day = await this.figureDay(session.sessionDate.toISOString().slice(0, 10), session.shift);
     const [items, figures] = await Promise.all([
       this.prisma.item.findMany({ where: { isActive: true, inSummary: true } }),
       this.mesakem.nashkiyaFor(day),

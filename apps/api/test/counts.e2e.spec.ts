@@ -215,6 +215,19 @@ describe('a night is the evening plus the morning after', () => {
     expect(pick(morning.body)).toBe(7); // not 99, the next day's figure
   });
 
+  it('a morning with no מסכם the evening before falls back to the latest one entered earlier', async () => {
+    await cleanup();
+    const staff = await prisma.user.findUniqueOrThrow({ where: { username: STAFF.username } });
+    const item = await prisma.item.create({ data: { name: ITEM, category: 'GEAR', isSerialized: false, authorizedQty: 5 } });
+    await prisma.dailySummaryLine.create({
+      data: { sessionDate: new Date(DAY), itemId: item.id, nashkiyaQty: 7, updatedByUserId: staff.id },
+    });
+
+    const morning = await sheet('2031-03-17', 'MORNING'); // evening of the 16th was never entered
+    expect(morning.body.figureDate).toBe(DAY);
+    expect(morning.body.rows.find((r: { itemName: string }) => r.itemName === ITEM)?.nashkiyaQty).toBe(7);
+  });
+
   it('shows the total out with soldiers (מנופק) beside the בנשקייה figure', async () => {
     await cleanup();
     const staff = await prisma.user.findUniqueOrThrow({ where: { username: STAFF.username } });
