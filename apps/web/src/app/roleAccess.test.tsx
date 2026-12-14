@@ -110,7 +110,8 @@ describe('screens only the platform operator gets', () => {
 
   it('gives the platform operator both', async () => {
     respond({ '/api/auth/me': { status: 200, body: { user: user('admin', { isPlatformAdmin: true }) } }, ...ROUTES });
-    mount('/system');
+    // Both sit in the פלטפורמה book, whose chips show once that book is open.
+    mount('/system/backups');
     expect((await screen.findAllByRole('link', { name: he.nav.backups })).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: he.nav.battalions }).length).toBeGreaterThan(0);
   });
