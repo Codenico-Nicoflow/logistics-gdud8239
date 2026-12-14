@@ -207,6 +207,21 @@ describe('מסופח', () => {
   });
 });
 
+describe('search by a long name', () => {
+  it('finds a name of several words, in any order, however it is split between first and last name', async () => {
+    const made = await prisma.soldier.create({ data: { firstName: 'עז אלדין נסר', lastName: LAST, company: 'A' } });
+    const search = async (q: string): Promise<string[]> => {
+      const res = await request(app.getHttpServer()).get('/api/soldiers').query({ q, take: 200 }).set('Cookie', jar).expect(200);
+      return (res.body.rows as { id: string }[]).map((r) => r.id);
+    };
+    expect(await search(`עז אלדין נסר ${LAST}`)).toContain(made.id);
+    expect(await search(`נסר עז`)).toContain(made.id);
+    expect(await search(`${LAST} אלדין`)).toContain(made.id);
+    expect(await search('עז אלדין')).toContain(made.id);
+    expect(await search('עז אלדין דן')).not.toContain(made.id);
+  });
+});
+
 describe('מספר קבלה', () => {
   const create = (body: object) =>
     request(app.getHttpServer())

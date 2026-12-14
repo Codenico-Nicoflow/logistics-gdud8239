@@ -17,8 +17,8 @@ import { CompaniesService } from '../companies/companies.service';
 import { assertReceiptFree, normalizeReceiptNo, receiptHint } from './receipt-no';
 
 /**
- * Search matches name, מ.א. or phone. A full name is split so "נריה אדלר"
- * matches, since first and last names live in separate columns.
+ * Search matches name, מ.א. or phone. A full name is split into words so "נריה אדלר" matches, since first and
+ * last names live in separate columns, and so does a long compound name of several words, in any order.
  */
 function soldierSearchClauses(raw: string): Prisma.SoldierWhereInput[] {
   const q = raw.trim();
@@ -30,21 +30,14 @@ function soldierSearchClauses(raw: string): Prisma.SoldierWhereInput[] {
     { receiptNo: { contains: q } },
   ];
 
+  // A full name is any number of words, in any order, split between the two columns however the person is
+  // recorded ("עז אלדין" / "נסר לדין"): every word has to be found in the first or the last name.
   const parts = q.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
-    const [first, ...rest] = parts;
-    const last = rest.join(' ');
     clauses.push({
-      AND: [
-        { firstName: { contains: first as string, mode: 'insensitive' } },
-        { lastName: { contains: last, mode: 'insensitive' } },
-      ],
-    });
-    clauses.push({
-      AND: [
-        { lastName: { contains: first as string, mode: 'insensitive' } },
-        { firstName: { contains: last, mode: 'insensitive' } },
-      ],
+      AND: parts.map((word) => ({
+        OR: [{ firstName: { contains: word, mode: 'insensitive' } }, { lastName: { contains: word, mode: 'insensitive' } }],
+      })),
     });
   }
   return clauses;

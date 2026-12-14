@@ -96,7 +96,9 @@ function AllocationMatrix({
   // in state, so clearing the search never drops a value already set.
   const visibleSoldiers = useMemo(() => {
     if (!query) return soldiers;
-    return soldiers.filter((s) => `${s.firstName} ${s.lastName}`.includes(query));
+    const words = query.trim().split(/\s+/).filter(Boolean);
+    // Every word, in any order: a name of several words is found whichever of them is typed first.
+    return soldiers.filter((s) => words.every((w) => `${s.firstName} ${s.lastName}`.includes(w)));
   }, [soldiers, query]);
 
   const totals = useMemo(() => {
