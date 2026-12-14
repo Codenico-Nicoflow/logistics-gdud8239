@@ -491,6 +491,11 @@ export function SearchField({
   );
 }
 
+/** At or above this many options a dropdown gets a search box: scrolling a long list on a phone is slower than typing. */
+const SEARCHABLE_FROM = 8;
+
+type SelectOption<T extends string> = { value: T | ''; label: string };
+
 export function Select<T extends string>({
   label,
   value,
@@ -502,10 +507,15 @@ export function Select<T extends string>({
   label?: string;
   value: T | '';
   onChange: (value: T | '') => void;
-  options: { value: T | ''; label: string }[];
+  options: SelectOption<T>[];
   className?: string;
   disabled?: boolean;
 }) {
+  if (options.length >= SEARCHABLE_FROM) {
+    return (
+      <SearchableSelect label={label} value={value} onChange={onChange} options={options} className={className} disabled={disabled} />
+    );
+  }
   return (
     <label className={`block ${className}`}>
       {label && <span className="mb-1 block text-meta font-semibold text-ink-soft">{label}</span>}
@@ -522,16 +532,121 @@ export function Select<T extends string>({
             </option>
           ))}
         </select>
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 end-3 m-auto h-4 w-4 text-ink-soft"
-        >
-          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <SelectChevron />
       </div>
     </label>
+  );
+}
+
+function SelectChevron() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0 end-3 m-auto h-4 w-4 text-ink-soft"
+    >
+      <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** The long-list form of `Select`: same look closed, a filter box above the options when open. */
+function SearchableSelect<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  className,
+  disabled,
+}: {
+  label?: string;
+  value: T | '';
+  onChange: (value: T | '') => void;
+  options: SelectOption<T>[];
+  className: string;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent): void => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
+
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+  const current = options.find((o) => o.value === value);
+
+  function pick(next: T | ''): void {
+    onChange(next);
+    setOpen(false);
+    setQuery('');
+  }
+
+  return (
+    <div className={`block ${className}`} ref={root}>
+      {label && <span className="mb-1 block text-meta font-semibold text-ink-soft">{label}</span>}
+      <div className="relative">
+        <button
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-label={label}
+          disabled={disabled}
+          onClick={() => setOpen((o) => !o)}
+          className="h-11 w-full appearance-none rounded-ctl border border-rule-strong bg-card-raised px-3 pe-9 text-start text-[16px] sm:text-body shadow-inset-field field-ring focus:outline-none disabled:opacity-50"
+        >
+          <span className="block truncate">{current?.label ?? ''}</span>
+        </button>
+        <SelectChevron />
+        {open && (
+          <div className="absolute inset-x-0 top-full z-50 mt-1 rounded-ctl border border-rule-strong bg-card-raised shadow-lg">
+            <div className="p-2">
+              <input
+                autoFocus
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setOpen(false);
+                  if (e.key === 'Enter' && shown.length > 0) {
+                    e.preventDefault();
+                    pick(shown[0]!.value);
+                  }
+                }}
+                placeholder={he.common.searchInList}
+                aria-label={he.common.searchInList}
+                className="h-10 w-full rounded-ctl border border-rule-strong bg-card px-3 text-[16px] sm:text-body focus:outline-none"
+              />
+            </div>
+            <ul role="listbox" className="max-h-60 overflow-y-auto pb-1">
+              {shown.length === 0 && <li className="px-3 py-2 text-meta text-graphite">{he.common.noMatches}</li>}
+              {shown.map((o) => (
+                <li key={o.value} role="option" aria-selected={o.value === value}>
+                  <button
+                    type="button"
+                    onClick={() => pick(o.value)}
+                    className={`block w-full px-3 py-2 text-start text-body hover:bg-field-wash ${
+                      o.value === value ? 'font-semibold text-field-dark' : ''
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
