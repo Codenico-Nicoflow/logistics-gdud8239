@@ -1750,6 +1750,8 @@ export const he = {
     saving: 'שומר…',
     close: 'סגור',
     search: 'חפש',
+    searchInList: 'חיפוש ברשימה',
+    noMatches: 'אין תוצאות',
     clear: 'נקה',
     all: 'הכל',
     none: '—',
