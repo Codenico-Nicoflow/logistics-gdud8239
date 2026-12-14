@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { z } from 'zod';
 import { useLocation } from 'react-router-dom';
 import {
   useCreateQmFormMutation,
@@ -10,7 +11,9 @@ import { apiErrorMessage, Button, formatDateTime, Panel, Spinner, Tag, TextField
 import { SignaturePad } from '../../components/SignaturePad';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
-import type { QmForm, QmFormKind, QmSoldierState, SoldierSummary } from '../../lib/types';
+import type { QmForm, QmFormKind, QmItem, QmSoldierState, SoldierSummary } from '../../lib/types';
+import { useFlowSteps } from '../../lib/useFlowSteps';
+import { clearLocalDraft, readLocalDraft, useDraftScope, writeLocalDraft } from '../../lib/localDraft';
 import { SoldierSearch } from '../issue/SoldierSearch';
 import { useCompanies } from '../companies/useCompanies';
 import { ChangeSummary, QmBasketEditor } from './QmBasketEditor';
@@ -19,6 +22,22 @@ import { overBooks, basketFrom, changesOf, kindOf, notesChanged, type QmBasketLi
 const t = he.quartermaster;
 
 type Step = 'soldier' | 'items' | 'sign' | 'done';
+const STEPS: readonly Step[] = ['soldier', 'items', 'sign', 'done'];
+
+/**
+ * His unsigned list, kept on the device per soldier so leaving the screen never costs it. Tied to the form it was
+ * edited from: once another form is signed for him, the list he holds has changed and an old draft would undo it.
+ */
+const itemShape = z.custom<QmItem>(
+  (v) => typeof v === 'object' && v !== null && 'id' in v && typeof v.id === 'string' && 'name' in v && typeof v.name === 'string',
+);
+const draftSchema = z.object({
+  basis: z.string(),
+  lines: z.array(z.object({ item: itemShape, quantity: z.number(), lineNotes: z.string() })),
+  receiptNo: z.string(),
+  notes: z.string(),
+});
+const draftName = (soldierId: string): string => `qm-issue:${soldierId}`;
 
 /** Who is being worked on: all the screen itself needs, so another screen can hand a soldier over by id and name. */
 export type PickedSoldier = Pick<SoldierSummary, 'id' | 'firstName' | 'lastName'>;
@@ -43,12 +62,23 @@ export function QuartermasterIssuePage() {
   // A soldier handed over by the grid or the רס"פים skips the search; read once, so later navigation inside the page is its own.
   const location = useLocation();
   const [handover] = useState(() => handedOver(location.state));
-  const [step, setStep] = useState<Step>(handover ? 'items' : 'soldier');
+  const flow = useFlowSteps<Step>('qm-issue', STEPS, handover ? 'items' : 'soldier');
+  const { step } = flow;
   const [soldier, setSoldier] = useState<PickedSoldier | null>(handover);
   const [form, setForm] = useState<QmForm | null>(null);
 
+  // Steps move with the system back as well as the buttons, so the screen squares itself with whatever step it lands
+  // on: back to the search lets go of the soldier, and a step that needs a soldier or a signed form it no longer has
+  // (after a reload, or forward into a finished run) starts over.
+  useEffect(() => {
+    if (step === 'soldier' && soldier) setSoldier(null);
+    if ((step === 'items' || step === 'sign') && !soldier) flow.restart();
+    if (step === 'done' && !form) flow.restart();
+    // Only a change of step: the flow's handlers are rebuilt on every render.
+  }, [step]);
+
   const reset = (): void => {
-    setStep('soldier');
+    flow.restart();
     setSoldier(null);
     setForm(null);
   };
@@ -67,14 +97,28 @@ export function QuartermasterIssuePage() {
           world="quartermaster"
           onPick={(s) => {
             setSoldier(s);
-            setStep('items');
+            flow.go('items');
           }}
         />
       )}
 
       {step !== 'soldier' && soldier && step !== 'done' && (
         // Re-keyed on the soldier: his list is read afresh, and the previous soldier's never carries over.
-        <Editing key={soldier.id} soldierId={soldier.id} step={step} onStep={setStep} onChangeSoldier={reset} onSigned={(f) => { setForm(f); setStep('done'); }} />
+        <Editing
+          key={soldier.id}
+          soldierId={soldier.id}
+          step={step}
+          onSign={() => flow.go('sign')}
+          onBackToItems={() => flow.back('items')}
+          onChangeSoldier={() => {
+            setSoldier(null);
+            flow.go('soldier');
+          }}
+          onSigned={(f) => {
+            setForm(f);
+            flow.finish('done');
+          }}
+        />
       )}
 
       {step === 'done' && form && <Signed form={form} onNew={reset} />}
@@ -109,13 +153,15 @@ function Trail({ step, soldier }: { step: Step; soldier: PickedSoldier | null })
 function Editing({
   soldierId,
   step,
-  onStep,
+  onSign,
+  onBackToItems,
   onChangeSoldier,
   onSigned,
 }: {
   soldierId: string;
   step: 'items' | 'sign';
-  onStep: (step: Step) => void;
+  onSign: () => void;
+  onBackToItems: () => void;
   onChangeSoldier: () => void;
   onSigned: (form: QmForm) => void;
 }) {
@@ -129,7 +175,8 @@ function Editing({
       state={state.data}
       items={items.data}
       step={step}
-      onStep={onStep}
+      onSign={onSign}
+      onBackToItems={onBackToItems}
       onChangeSoldier={onChangeSoldier}
       onSigned={onSigned}
     />
@@ -140,21 +187,29 @@ function Basket({
   state,
   items,
   step,
-  onStep,
+  onSign,
+  onBackToItems,
   onChangeSoldier,
   onSigned,
 }: {
   state: QmSoldierState;
   items: Parameters<typeof basketFrom>[1];
   step: 'items' | 'sign';
-  onStep: (step: Step) => void;
+  onSign: () => void;
+  onBackToItems: () => void;
   onChangeSoldier: () => void;
   onSigned: (form: QmForm) => void;
 }) {
   const { holdings } = state;
-  const [lines, setLines] = useState<QmBasketLine[]>(() => basketFrom(holdings, items));
-  const [receiptNo, setReceiptNo] = useState(state.suggestedReceiptNo ?? '');
-  const [notes, setNotes] = useState('');
+  const scope = useDraftScope();
+  const basis = state.latestForm?.id ?? 'none';
+  const [draft] = useState(() => {
+    const saved = readLocalDraft(draftName(state.soldier.id), scope, draftSchema);
+    return saved && saved.basis === basis ? saved : null;
+  });
+  const [lines, setLines] = useState<QmBasketLine[]>(() => draft?.lines ?? basketFrom(holdings, items));
+  const [receiptNo, setReceiptNo] = useState(draft?.receiptNo ?? state.suggestedReceiptNo ?? '');
+  const [notes, setNotes] = useState(draft?.notes ?? '');
   const [signature, setSignature] = useState<string | null>(null);
   const [create, { isLoading, error }] = useCreateQmFormMutation();
   const toast = useToast();
@@ -173,6 +228,13 @@ function Basket({
   const anyOverBooks = lines.some((l) => overBooks(l, heldMap) > 0);
   const readOnly = cannotHandOver && changes.some((c) => c.after > c.before);
 
+  useEffect(() => {
+    const name = draftName(state.soldier.id);
+    const typed = edited || notes.trim() !== '' || receiptNo !== (state.suggestedReceiptNo ?? '');
+    if (typed) writeLocalDraft(name, scope, { basis, lines, receiptNo, notes });
+    else clearLocalDraft(name, scope);
+  }, [lines, receiptNo, notes, edited, basis, scope, state.soldier.id, state.suggestedReceiptNo]);
+
   async function submit(): Promise<void> {
     if (handsOver && !signature) return;
     const result = await create({
@@ -184,6 +246,7 @@ function Basket({
       lines: lines.map((l) => ({ itemId: l.item.id, quantity: l.quantity, ...(l.lineNotes.trim() ? { lineNotes: l.lineNotes.trim() } : {}) })),
     });
     if (result.data) {
+      clearLocalDraft(draftName(state.soldier.id), scope);
       toast.success({ title: handsOver ? t.issue.done.signed : t.issue.credited, detail: `${t.issue.done.title(result.data.formNo)} · ${state.soldier.firstName} ${state.soldier.lastName}` });
       onSigned(result.data);
     } else {
@@ -219,7 +282,7 @@ function Basket({
                 </Button>
               )}
               {handsOver || !edited ? (
-                <Button disabled={!edited || nothingToSign || readOnly} onClick={() => onStep('sign')}>
+                <Button disabled={!edited || nothingToSign || readOnly} onClick={onSign}>
                   {t.issue.continueSign}
                 </Button>
               ) : (
@@ -281,7 +344,7 @@ function Basket({
               <Button onClick={() => void submit()} disabled={isLoading || !signature}>
                 {isLoading ? t.issue.sign.submitting : t.issue.sign.submit}
               </Button>
-              <Button variant="quiet" onClick={() => onStep('items')} disabled={isLoading}>
+              <Button variant="quiet" onClick={onBackToItems} disabled={isLoading}>
                 {t.issue.back}
               </Button>
             </div>

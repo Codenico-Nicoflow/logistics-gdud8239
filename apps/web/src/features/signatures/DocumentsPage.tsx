@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { z } from 'zod';
 import { useLocation } from 'react-router-dom';
 import {
   useIssueFormQuery,
@@ -43,6 +44,23 @@ import {
 } from '../../lib/types';
 import { BasketStep, newLine, type BasketLine } from '../issue/BasketStep';
 import { SignStep } from '../issue/SignStep';
+import { basketLineSchema } from '../issue/issueDraft';
+import { useFlowSteps } from '../../lib/useFlowSteps';
+import { clearLocalDraft, readLocalDraft, useDraftScope, writeLocalDraft } from '../../lib/localDraft';
+
+const REISSUE_STEPS = ['basket', 'sign'] as const;
+type ReissueStep = (typeof REISSUE_STEPS)[number];
+/**
+ * An unsigned re-issue, per soldier, so closing the dialog (or a back swipe past it) never costs the edit. Tied to
+ * what he held when it was made: once his signatures change, the old edit would undo someone else's handover.
+ */
+const reissueDraftSchema = z.object({
+  basis: z.string(),
+  lines: z.array(basketLineSchema),
+  receiptNo: z.string(),
+  notes: z.string(),
+});
+const reissueDraftName = (soldierId: string): string => `reissue:${soldierId}`;
 import { CompanyPrint } from './CompanyPrint';
 import { storedAtRisk } from './storedAtRisk';
 import { useCompanies } from '../companies/useCompanies';
@@ -589,10 +607,21 @@ function ReissueDialog({
 }) {
   const { data: soldier, isLoading: soldierLoading } = useSoldierQuery(soldierId);
   const items = useItemsQuery();
-  const [step, setStep] = useState<'basket' | 'sign'>('basket');
+  const flow = useFlowSteps<ReissueStep>('reissue', REISSUE_STEPS, 'basket', { fresh: true });
+  const { step } = flow;
+  // Null until edited: what is shown comes from his draft, or else from what he holds now.
   const [lines, setLines] = useState<BasketLine[] | null>(null);
-  const [receiptNo, setReceiptNo] = useState(original?.receiptNo ?? '');
-  const [notes, setNotes] = useState('');
+  const [typedReceiptNo, setReceiptNo] = useState<string | null>(null);
+  const [typedNotes, setNotes] = useState<string | null>(null);
+  const scope = useDraftScope();
+  const basis = soldier ? soldier.signatures.map((s) => s.id).sort().join(',') : null;
+  const draft = useMemo(() => {
+    if (basis === null) return null;
+    const saved = readLocalDraft(reissueDraftName(soldierId), scope, reissueDraftSchema);
+    return saved && saved.basis === basis ? saved : null;
+  }, [basis, scope, soldierId]);
+  const receiptNo = typedReceiptNo ?? draft?.receiptNo ?? original?.receiptNo ?? '';
+  const notes = typedNotes ?? draft?.notes ?? '';
   const [signature, setSignature] = useState<string | null>(null);
   const [confirmingStored, setConfirmingStored] = useState(false);
   const [reissueForm, { isLoading: formLoading, error: formError }] = useReissueIssueFormMutation();
@@ -621,6 +650,13 @@ function ReissueDialog({
       .filter((l): l is BasketLine => l !== null);
   }, [items.data, soldier, original]);
 
+  useEffect(() => {
+    if (basis === null || (lines === null && typedReceiptNo === null && typedNotes === null)) return;
+    const kept = lines ?? draft?.lines ?? initialLines;
+    if (kept) writeLocalDraft(reissueDraftName(soldierId), scope, { basis, lines: kept, receiptNo, notes });
+    // Only an edit writes: opening the dialog and looking is not unsaved work.
+  }, [lines, typedReceiptNo, typedNotes]);
+
   if (soldierLoading || !soldierSummary || !initialLines) {
     return (
       <Modal onClose={onClose}>
@@ -631,7 +667,7 @@ function ReissueDialog({
     );
   }
 
-  const basketLines = lines ?? initialLines;
+  const basketLines = lines ?? draft?.lines ?? initialLines;
 
   // A stored item the basket no longer carries (or carries fewer of) is credited with the rest, after a confirmation.
   const droppedStored = storedAtRisk(held, basketLines);
@@ -658,6 +694,7 @@ function ReissueDialog({
     };
     const result = original ? await reissueForm({ id: original.id, ...body }) : await reissueFirst(body);
     if (result.data) {
+      clearLocalDraft(reissueDraftName(soldierId), scope);
       toast.success({
         title: he.form1008.reissued,
         detail: `${he.form1008.created(result.data.formNo)} · ${soldierSummary.firstName} ${soldierSummary.lastName}`,
@@ -684,7 +721,7 @@ function ReissueDialog({
               lines={basketLines}
               onChange={setLines}
               onBack={onClose}
-              onContinue={() => setStep('sign')}
+              onContinue={() => flow.go('sign')}
             />
           ) : (
             <SignStep
@@ -696,7 +733,7 @@ function ReissueDialog({
               onNotes={setNotes}
               signature={signature}
               onSignature={setSignature}
-              onBack={() => setStep('basket')}
+              onBack={() => flow.back('basket')}
               onSubmit={() => void submit()}
               isSubmitting={isSubmitting}
               error={apiErrorMessage(error)}
