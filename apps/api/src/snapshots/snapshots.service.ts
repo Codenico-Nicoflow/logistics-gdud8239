@@ -128,11 +128,19 @@ export class SnapshotsService {
       const issued = await this.prisma.signature.count({ where: { returnedAt: null } });
       const today = new Date().toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
 
+      // Slack's iPhone preview of an Excel draws Hebrew as boxes, so the readable PDFs go beside it. They are a
+      // convenience: if one cannot be built the workbook (the actual backup) still goes.
+      const pdfs = await this.exporter.slackPdfs().catch((e: unknown) => {
+        this.logger.warn(`Snapshot PDFs skipped: ${e instanceof Error ? e.message : String(e)}`);
+        return [];
+      });
       const slack = new WebClient(token);
       await slack.filesUploadV2({
         channel_id: channel,
-        file: snapshot.filePath,
-        filename: snapshot.filePath.split('/').pop() ?? 'logistics.xlsx',
+        file_uploads: [
+          ...pdfs.map((p) => ({ file: p.buffer, filename: p.fileName })),
+          { file: snapshot.filePath, filename: snapshot.filePath.split('/').pop() ?? 'logistics.xlsx' },
+        ],
         initial_comment:
           `דוח צל"מ יומי — ${today}\n` +
           `חתימות פעילות: ${issued}`,
