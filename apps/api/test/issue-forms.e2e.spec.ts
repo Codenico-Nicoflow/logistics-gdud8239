@@ -196,6 +196,19 @@ describe('טופס 1008', () => {
     expect(movements.every((m) => m.performedByNameSnapshot === 'מנפק הבדיקה')).toBe(true);
   });
 
+  it('refuses a kit item (category ערכה): its contents are issued, never the item itself', async () => {
+    const kit = await prisma.item.create({
+      data: { name: `${ACCESSORY} ערכה`, category: 'KIT', isSerialized: false, inSummary: false, authorizedQty: 0 },
+    });
+    try {
+      const res = await post({ soldierId: soldierA, signatureImage: SIGNATURE, lines: [{ itemId: kit.id, quantity: 1 }] }).expect(400);
+      expect(res.body.message).toContain('פריט ערכה');
+      expect(await prisma.signature.count({ where: { soldierId: soldierA } })).toBe(0);
+    } finally {
+      await prisma.item.delete({ where: { id: kit.id } });
+    }
+  });
+
   it('refuses a serialized item with no מסד', async () => {
     await post({
       soldierId: soldierA,

@@ -114,9 +114,12 @@ export class ItemsService {
     const clash = await this.resolveByName(dto.name);
     if (clash) throw new ConflictException(`פריט בשם "${dto.name}" כבר קיים`);
 
-    this.checkDefaultQty(dto.defaultQty, dto.isSerialized);
-    const repairQty = dto.isSerialized ? 0 : (dto.repairQty ?? 0);
-    const repairSerials = dto.isSerialized ? [] : this.checkRepairSerials(dto.repairSerials ?? [], repairQty);
+    // A kit item is only a name that carries a kit: it is never held, counted, stored or listed.
+    const isKit = dto.category === 'KIT';
+    const isSerialized = isKit ? false : dto.isSerialized;
+    this.checkDefaultQty(isKit ? undefined : dto.defaultQty, isSerialized);
+    const repairQty = isSerialized || isKit ? 0 : (dto.repairQty ?? 0);
+    const repairSerials = isSerialized || isKit ? [] : this.checkRepairSerials(dto.repairSerials ?? [], repairQty);
 
     // A new item goes to the end of the list; the admin moves it from the catalog's סדר הצגה.
     const last = await this.prisma.item.aggregate({ _max: { sortOrder: true } });
@@ -126,14 +129,14 @@ export class ItemsService {
         name: dto.name.trim(),
         aliases: dto.aliases ?? [],
         category: dto.category,
-        isSerialized: dto.isSerialized,
-        ...(dto.inSummary !== undefined ? { inSummary: dto.inSummary } : {}),
-        ifsunAllowed: dto.ifsunAllowed ?? ['WEAPON', 'OPTICS', 'DRONE'].includes(dto.category),
-        authorizedQty: dto.authorizedQty,
-        yamahQty: dto.yamahQty ?? 0,
+        isSerialized,
+        ...(isKit ? { inSummary: false } : dto.inSummary !== undefined ? { inSummary: dto.inSummary } : {}),
+        ifsunAllowed: isKit ? false : (dto.ifsunAllowed ?? ['WEAPON', 'OPTICS', 'DRONE'].includes(dto.category)),
+        authorizedQty: isKit ? 0 : dto.authorizedQty,
+        yamahQty: isKit ? 0 : (dto.yamahQty ?? 0),
         repairQty,
         repairSerials,
-        ...(dto.defaultQty !== undefined ? { defaultQty: dto.defaultQty } : {}),
+        ...(dto.defaultQty !== undefined && !isKit ? { defaultQty: dto.defaultQty } : {}),
         unitPrice: dto.unitPrice ?? null,
       },
     });
@@ -166,9 +169,14 @@ export class ItemsService {
   async update(id: string, dto: UpdateItemDto): Promise<Item> {
     const item = await this.prisma.item.findUnique({
       where: { id },
-      include: { _count: { select: { signatures: { where: { returnedAt: null } } } } },
+      include: { _count: { select: { signatures: { where: { returnedAt: null } }, instances: true } } },
     });
     if (!item) throw new NotFoundException('הפריט אינו קיים');
+
+    // A kit item is never held, so an item that is held (or has numbered units) cannot become one.
+    if (dto.category === 'KIT' && item.category !== 'KIT' && (item._count.signatures > 0 || item._count.instances > 0)) {
+      throw new BadRequestException('לא ניתן להפוך לפריט ערכה פריט שמנופק או שיש לו מסדים');
+    }
 
     // Flipping serialization while items are signed out would leave existing
     // signatures inconsistent with the rule: either orphaned instances or
@@ -214,6 +222,7 @@ export class ItemsService {
       }
     }
 
+    const staysKit = (dto.category ?? item.category) === 'KIT';
     const updated = await this.prisma.item.update({
       where: { id },
       data: {
@@ -233,6 +242,10 @@ export class ItemsService {
         ...(repair ?? {}),
         ...(dto.unitPrice !== undefined ? { unitPrice: dto.unitPrice } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        // Last, so nothing typed can make a kit item counted, numbered or stored.
+        ...(staysKit
+          ? { isSerialized: false, inSummary: false, ifsunAllowed: false, authorizedQty: 0, yamahQty: 0, defaultQty: 1, repairQty: 0, repairSerials: [] }
+          : {}),
       },
     });
     return (await this.withRepair([updated]))[0] ?? updated;

@@ -16,6 +16,7 @@ import {
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import type { Item, IntakeRow } from '../../lib/types';
+import { isKitItem } from '../../lib/types';
 
 /** One row being typed into the grid, before it is sent. */
 type DraftRow = {
@@ -54,7 +55,7 @@ export function IntakePage() {
   const [submit, { isLoading, error }] = useSubmitIntakeMutation();
   const toast = useToast();
 
-  const catalog = useMemo(() => (items.data ?? []).filter((i) => i.isActive), [items.data]);
+  const catalog = useMemo(() => (items.data ?? []).filter((i) => i.isActive && !isKitItem(i)), [items.data]);
 
   function patch(key: string, changes: Partial<DraftRow>): void {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...changes } : r)));

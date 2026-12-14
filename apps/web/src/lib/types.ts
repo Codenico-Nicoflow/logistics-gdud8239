@@ -24,7 +24,10 @@ export type SlackOverview = {
 
 /** One of the battalion's companies, as `GET /companies` returns it. */
 export type CompanyInfo = { id: string; code: Company; name: string; sortOrder: number; isActive: boolean };
-export type ItemCategory = 'WEAPON' | 'OPTICS' | 'DRONE' | 'ACCESSORY' | 'GEAR' | 'AMMO';
+export type ItemCategory = 'WEAPON' | 'OPTICS' | 'DRONE' | 'ACCESSORY' | 'GEAR' | 'AMMO' | 'KIT';
+
+/** A kit item is only a name that carries a kit: never held, counted or listed, so every list but the catalog, the kits and the basket skips it. */
+export const isKitItem = (item: { category: ItemCategory }): boolean => item.category === 'KIT';
 export type InstanceStatus = 'OK' | 'FAULTY' | 'DISABLED' | 'IN_REPAIR';
 /** דוח תנועות holds weapon movements only: an item given out, or taken back. */
 export type MovementAction = 'ISSUE' | 'RETURN' | 'STORE' | 'COLLECT';

@@ -11,7 +11,7 @@ import { Button, CategoryDot, Modal, Panel, Serial, Tag, TextField } from '../..
 import { useModules } from '../modules/useModules';
 import { he } from '../../i18n/he';
 import { itemMatches, normalizeSearch } from '../../lib/search';
-import type { Item, SoldierSummary } from '../../lib/types';
+import { isKitItem, type Item, type SoldierSummary } from '../../lib/types';
 import { useCompanies } from '../companies/useCompanies';
 
 /** One row of the handover, as it is being assembled on screen. */
@@ -46,6 +46,21 @@ export function linesForKit(kit: { item: Item; quantity: number }[], taken: Read
         ? Array.from({ length: Math.max(1, b.quantity) }, () => newLine(b.item, 1))
         : [newLine(b.item, b.quantity)],
     );
+}
+
+/**
+ * The basket after adding `item` and whatever its kit brings. A kit item (e.g. אווטה זוג) is only the name that
+ * carries the kit: its contents are added and the item itself never is.
+ */
+export function basketAfterAdd(
+  current: BasketLine[],
+  item: Item,
+  quantity: number,
+  kit: { item: Item; quantity: number }[],
+): BasketLine[] {
+  const taken = new Set(current.map((l) => l.item.id));
+  taken.add(item.id);
+  return [...current, ...(isKitItem(item) ? [] : [newLine(item, quantity)]), ...linesForKit(kit, taken)];
 }
 
 /**
@@ -122,17 +137,13 @@ export function BasketStep({
   /** The lines to add for one item: the row itself plus whatever rides along with it. */
   async function build(req: AddRequest, current: BasketLine[]): Promise<BasketLine[]> {
     const { item, quantity } = req;
-    const base = newLine(item, quantity ?? item.defaultQty);
 
     // Whatever always goes out with this item — its kit from the ערכות screen, nested kits included
     // (M-4 → מחסניות, רצועה…; מטולון → M-203). Optics and the like are not kit: the soldier's own
     // entitlement list offers those as separate rows.
     const extra = (await fetchBundle(item.name)).data ?? [];
 
-    const taken = new Set(current.map((l) => l.item.id));
-    taken.add(item.id);
-    const extraLines = linesForKit(extra, taken);
-    return [...current, base, ...extraLines];
+    return basketAfterAdd(current, item, quantity ?? item.defaultQty, extra);
   }
 
   /** Adds items one by one, stopping at each warning for the operator's answer. */
@@ -154,7 +165,7 @@ export function BasketStep({
       // each with its own מסד) but unusual enough to confirm. A non-serialized
       // item would collapse into one signature server-side, so its quantity
       // is edited on the existing row instead.
-      const existing = latest.current.filter((l) => l.item.id === item.id);
+      const existing = isKitItem(item) ? [] : latest.current.filter((l) => l.item.id === item.id);
       if (existing.length > 0) {
         // A plain item collapses into one serial-less signature server-side, but any number of its units can carry
         // their own מסד: another row is only refused while the existing one has none.

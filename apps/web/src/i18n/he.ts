@@ -97,6 +97,7 @@ export const he = {
     ACCESSORY: 'אבזור',
     GEAR: 'ציוד',
     AMMO: 'תחמושת',
+    KIT: 'ערכה',
   },
 
   instanceStatus: {
@@ -1436,6 +1437,7 @@ export const he = {
   },
 
   catalog: {
+    kitHint: 'פריט ערכה הוא שם בלבד שנושא ערכה (למשל אווטה זוג). בניפוק מתווספת התכולה שלו ולא הוא עצמו, והוא לא מנופק, לא נספר ולא מופיע בדוחות וברשימות. את התכולה בונים במסך ערכות',
     notInStock: 'לא נספר במצבה',
     addToStock: 'הוסף למצבה',
     addedToStock: (serial: string) => `מסד ${serial} נוסף למצבה`,
