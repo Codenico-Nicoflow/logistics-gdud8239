@@ -67,6 +67,7 @@ export class IssueFormsService {
       const item = itemById.get(line.itemId);
       if (!item) throw new NotFoundException('אחד הפריטים אינו קיים');
       if (!item.isActive) throw new BadRequestException(`הפריט "${item.name}" אינו פעיל`);
+      if (item.category === 'KIT') throw new BadRequestException(`"${item.name}" הוא פריט ערכה ולא מנופק בעצמו — מנפקים את תכולתו`);
 
       const serial = line.serial?.trim();
       if (item.isSerialized && !serial) {
@@ -291,6 +292,7 @@ export class IssueFormsService {
       const item = itemById.get(line.itemId);
       if (!item) throw new NotFoundException('אחד הפריטים אינו קיים');
       if (!item.isActive) throw new BadRequestException(`הפריט "${item.name}" אינו פעיל`);
+      if (item.category === 'KIT') throw new BadRequestException(`"${item.name}" הוא פריט ערכה ולא מנופק בעצמו — מנפקים את תכולתו`);
       const serial = line.serial?.trim();
       if (item.isSerialized && !serial) {
         throw new BadRequestException(`הפריט "${item.name}" הוא פריט מסד — חובה להזין מסד`);

@@ -122,7 +122,7 @@ export class ReportsService {
 
     const perCompany = await this.issuedPerItemPerCompany();
 
-    const items = await this.prisma.item.findMany({ where: { isActive: true }, orderBy: ITEM_ORDER });
+    const items = await this.prisma.item.findMany({ where: { isActive: true, category: { not: 'KIT' } }, orderBy: ITEM_ORDER });
     // Every company, deactivated ones too: equipment a company still holds must not drop out of the totals.
     const codes = (await this.companies.list()).map((c) => c.code);
     const emptyByCompany = (): Record<CompanyCode, number> => Object.fromEntries(codes.map((c) => [c, 0]));

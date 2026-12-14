@@ -213,6 +213,7 @@ export class SignaturesService {
     if (!soldier.isActive) throw new BadRequestException('החייל אינו פעיל');
     if (!item) throw new NotFoundException('הפריט אינו קיים');
     if (!item.isActive) throw new BadRequestException('הפריט אינו פעיל');
+    if (item.category === 'KIT') throw new BadRequestException('פריט ערכה לא מנופק בעצמו — מנפקים את תכולתו');
 
     // A logistics user scoped to one company may only sign within it.
     if (actor.companyScope && soldier.company !== actor.companyScope) {

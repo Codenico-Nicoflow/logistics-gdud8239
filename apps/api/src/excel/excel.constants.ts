@@ -7,4 +7,5 @@ export const CATEGORY_HE: Record<ItemCategory, string> = {
   ACCESSORY: 'אבזור',
   GEAR: 'ציוד',
   AMMO: 'תחמושת',
+  KIT: 'ערכה',
 };
