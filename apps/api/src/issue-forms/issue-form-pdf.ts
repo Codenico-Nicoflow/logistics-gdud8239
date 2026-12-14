@@ -267,7 +267,7 @@ export function buildIssueFormsPdf(
   unit: Unit,
   nameOf: (code: string) => string | undefined,
   title: string,
-  wording: SheetWording = WORDING_1008,
+  wordingOf: SheetWording | ((form: FormForPrint) => SheetWording) = WORDING_1008,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: title }, autoFirstPage: false });
@@ -278,6 +278,7 @@ export function buildIssueFormsPdf(
     registerHebrewFonts(doc);
 
     for (const form of forms) {
+      const wording = typeof wordingOf === 'function' ? wordingOf(form) : wordingOf;
       const laid = form.lines.map((line) => ({ line, ...layoutRow(doc, line) }));
       const heights = new Map(laid.map((e) => [e.line, e.height]));
       const declaration = wrapText(doc, wording.declaration, WIDTH, SMALL);

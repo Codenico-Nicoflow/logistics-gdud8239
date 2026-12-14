@@ -768,6 +768,10 @@ export const api = createApi({
       query: (company) => `/quartermaster/grid?company=${encodeURIComponent(company)}`,
       providesTags: ['Qm'],
     }),
+    qmFormsCompanySummary: build.query<{ soldiers: number; forms: number; withoutForm: number }, string>({
+      query: (company) => `/quartermaster/forms/company-print/summary?company=${encodeURIComponent(company)}`,
+      providesTags: ['Qm'],
+    }),
     qmRasaps: build.query<QmRasapCompany[], void>({
       query: () => '/quartermaster/rasaps',
       providesTags: ['Qm'],
@@ -1212,6 +1216,7 @@ export const {
   useQmSoldierStateQuery,
   useCreateQmFormMutation,
   useQmFormsQuery,
+  useQmFormsCompanySummaryQuery,
   useQmGridQuery,
   useAttentionQuery,
   useAttentionSetSerialMutation,

@@ -384,8 +384,9 @@ export function renderIssueFormBatch(
   nonce: string,
   title: string,
   nameOf: (code: string) => string | undefined,
-  wording: SheetWording = WORDING_1008,
+  wording: SheetWording | ((form: FormForPrint) => SheetWording) = WORDING_1008,
 ): string {
-  const sheets = forms.map((f) => sheetsOfForm(f, unit, nameOf(f.companySnapshot) ?? f.companySnapshot, wording)).join('\n');
+  const wordingOf = typeof wording === 'function' ? wording : () => wording;
+  const sheets = forms.map((f) => sheetsOfForm(f, unit, nameOf(f.companySnapshot) ?? f.companySnapshot, wordingOf(f))).join('\n');
   return documentOf(title, sheets, nonce);
 }

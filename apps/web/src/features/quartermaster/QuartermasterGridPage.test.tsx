@@ -22,7 +22,7 @@ const gridA: QmGrid = {
     { id: 'helmet', name: 'קסדה ב׳', unitOfMeasure: "יח'" },
   ],
   soldiers: [
-    { id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1111', phone: null, isActive: true, isRasap: true, cells: { vest: 1, helmet: 2 }, hiddenKinds: 1 },
+    { id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1111', phone: null, isActive: true, isRasap: true, cells: { vest: 1, helmet: 2 }, hiddenKinds: 1, latestFormId: 'form-1' },
     { id: 's2', firstName: 'רון', lastName: 'לוי', personalNumber: '2222', phone: null, isActive: true, isRasap: false, cells: {}, hiddenKinds: 0 },
     { id: 's3', firstName: 'שחרר', lastName: 'ישן', personalNumber: null, phone: null, isActive: false, isRasap: false, cells: { vest: 1 }, hiddenKinds: 0 },
   ],
@@ -46,6 +46,7 @@ function Where() {
 function show(): void {
   respond({
     '/api/companies': { status: 200, body: COMPANIES },
+    '/api/quartermaster/forms/company-print/summary': { status: 200, body: { soldiers: 3, forms: 2, withoutForm: 1 } },
     '/api/quartermaster/grid': ({ search }) => ({ status: 200, body: search.get('company') === 'B' ? gridB : search.get('company') === '' ? gridAll : gridA }),
   });
   render(
@@ -67,6 +68,18 @@ afterEach(() => {
 });
 
 describe('the grid', () => {
+  it('opens a soldier’s latest signed form for printing, and prints the whole company’s forms', async () => {
+    show();
+    await screen.findAllByText('דנה כהן');
+    const links = screen.getAllByRole('link', { name: t.openForm }).filter((a) => a.getAttribute('href') === '/api/quartermaster/forms/form-1/print');
+    expect(links.length).toBeGreaterThan(0);
+    // Only soldiers with a form get the link: Ron has none.
+    expect(screen.getAllByRole('link', { name: t.openForm }).every((a) => a.getAttribute('href')?.includes('form-1'))).toBe(true);
+    expect((await screen.findByRole('link', { name: t.printCompany })).getAttribute('href')).toBe('/api/quartermaster/forms/company-print?company=A');
+    expect(screen.getByText(t.printCount(2))).toBeTruthy();
+    expect(screen.getByText(t.printWithoutForm(1))).toBeTruthy();
+  });
+
   it('opens on the first company and shows a column per item with each soldier’s quantities', async () => {
     show();
     const table = (await screen.findAllByRole('table'))[0] as HTMLElement;

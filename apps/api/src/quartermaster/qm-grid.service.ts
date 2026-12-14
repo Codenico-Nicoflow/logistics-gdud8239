@@ -19,6 +19,8 @@ export type GridRow = {
   others: Record<string, number>;
   /** How many of the things he holds have no column (unit equipment), so a row never hides what he is responsible for. */
   hiddenKinds: number;
+  /** His latest signed form, to open it for printing; null when nothing was ever signed for him. */
+  latestFormId: string | null;
 };
 
 /** The soldiers-by-equipment table of one company (or of every company), and the רס"פים. Read-only: quantities change only on a signed form. */
@@ -34,7 +36,7 @@ export class QmGridService {
     }
     const inCompany = company === '' ? {} : { company };
 
-    const [soldiers, holdings, rasapRows, catalog] = await Promise.all([
+    const [soldiers, holdings, rasapRows, catalog, latestForms] = await Promise.all([
       this.prisma.soldier.findMany({
         // A soldier no longer active stays while he still holds something: his equipment is still out.
         where: { ...inCompany, OR: [{ isActive: true }, { qmHoldings: { some: {} } }] },
@@ -48,7 +50,14 @@ export class QmGridService {
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
         select: { id: true, name: true, unitOfMeasure: true, isActive: true },
       }),
+      this.prisma.qmForm.findMany({
+        where: { soldier: inCompany },
+        orderBy: { formNo: 'desc' },
+        distinct: ['soldierId'],
+        select: { id: true, soldierId: true },
+      }),
     ]);
+    const latestFormOf = new Map(latestForms.map((f) => [f.soldierId, f.id]));
 
     const rasapIds = new Set(rasapRows.map((r) => r.soldierId));
     const heldItemIds = new Set(holdings.map((h) => h.itemId));
@@ -78,7 +87,7 @@ export class QmGridService {
           otherItems.set(h.itemId, { id: h.itemId, name: h.item.name, unitOfMeasure: h.item.unitOfMeasure });
         }
       }
-      return { ...s, isRasap: rasapIds.has(s.id), cells, others, hiddenKinds };
+      return { ...s, isRasap: rasapIds.has(s.id), cells, others, hiddenKinds, latestFormId: latestFormOf.get(s.id) ?? null };
     });
 
     return {
