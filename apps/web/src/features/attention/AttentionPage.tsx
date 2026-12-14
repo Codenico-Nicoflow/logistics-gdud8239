@@ -16,6 +16,7 @@ import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { normalizeSearch } from '../../lib/search';
 import type { AttentionList, AttentionPerson } from '../../lib/types';
+import { isKitItem } from '../../lib/types';
 import { useCompanies } from '../companies/useCompanies';
 
 const t = he.attention;
@@ -214,7 +215,7 @@ export function AttentionPage({ isAdmin }: { isAdmin: boolean }) {
   const [q, setQ] = useState('');
   const [company, setCompany] = useState('');
 
-  const itemOptions = useMemo(() => (items.data ?? []).map((i) => ({ value: i.id, label: i.name })), [items.data]);
+  const itemOptions = useMemo(() => (items.data ?? []).filter((i) => !isKitItem(i)).map((i) => ({ value: i.id, label: i.name })), [items.data]);
 
   const filtered = useMemo(() => {
     if (!data) return null;

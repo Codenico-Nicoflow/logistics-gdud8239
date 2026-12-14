@@ -10,6 +10,7 @@ import {
 import { apiErrorMessage, Button, CategoryDot, Panel, Select, TableScroll, Td, Th } from '../../components/ui';
 import { he } from '../../i18n/he';
 import type { Company, CompanyAllocationRow } from '../../lib/types';
+import { isKitItem } from '../../lib/types';
 import { useCompanies } from '../companies/useCompanies';
 
 /**
@@ -76,7 +77,7 @@ export function CompanyAllocationGrid({
 
   const onGrid = new Set((rows ?? []).map((r) => r.itemId));
   const addable = useMemo(
-    () => (items.data ?? []).filter((i) => i.isActive && !onGrid.has(i.id)),
+    () => (items.data ?? []).filter((i) => i.isActive && !isKitItem(i) && !onGrid.has(i.id)),
     [items.data, onGrid],
   );
 
