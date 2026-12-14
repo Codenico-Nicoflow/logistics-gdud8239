@@ -29,6 +29,7 @@ import { type IfsunRecord, type IfsunStatus, type SignatureHolder } from '../../
 import { SignerFields, type SignerValue } from './SignerFields';
 import { StoreDialog, storedQty, type StorableSignature } from './StoreDialog';
 import { useCompanies } from '../companies/useCompanies';
+import { useUrlTab } from '../../lib/useUrlTab';
 
 const PAGE_SIZE = 25;
 type Tab = 'STORED' | 'ALL';
@@ -40,7 +41,7 @@ type Closing = { record: IfsunRecord; mode: 'collect' | 'credit' };
  */
 export function IfsunPage() {
   const { nameOf } = useCompanies();
-  const [tab, setTab] = useState<Tab>('STORED');
+  const [tab, setTab] = useUrlTab<Tab>('tab', ['STORED', 'ALL'], 'STORED');
   const [q, setQ] = useState('');
   // History can run to thousands of rows, so it is filtered on the server and read a page at a time.
   const [from, setFrom] = useState('');
