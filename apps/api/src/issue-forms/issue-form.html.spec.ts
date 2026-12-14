@@ -33,35 +33,35 @@ describe('renderIssueForm layout', () => {
     expect(html.indexOf('class="items"')).toBeLessThan(html.indexOf('class="parties"'));
   });
 
-  it('pads the table with ruled empty rows up to the 12 of the paper form', () => {
-    expect(renderIssueForm(form(6), UNIT, 'n').match(/class="blank"/g)).toHaveLength(6);
-    expect(renderIssueForm(form(12), UNIT, 'n')).not.toContain('class="blank"');
+  it('pads the table with ruled empty rows up to a full sheet', () => {
+    expect(renderIssueForm(form(6), UNIT, 'n').match(/class="blank"/g)).toHaveLength(ROWS_PER_PAGE - 6);
+    expect(renderIssueForm(form(ROWS_PER_PAGE), UNIT, 'n')).not.toContain('class="blank"');
   });
 
-  it('is one sheet, with no page marker, up to the 12 rows of the paper form', () => {
+  it('is one sheet, with no page marker, up to a full sheet of rows', () => {
     const html = renderIssueForm(form(ROWS_PER_PAGE), UNIT, 'n');
     expect(html.match(/class="sheet"/g)).toHaveLength(1);
     expect(html).not.toContain('עמוד');
   });
 
-  it('continues on another whole sheet once there are more lines than the paper form has rows', () => {
-    const html = renderIssueForm(form(37), UNIT, 'n');
+  it('continues on another whole sheet once there are more lines than a sheet has rows', () => {
+    const html = renderIssueForm(form(2 * ROWS_PER_PAGE + 1), UNIT, 'n');
     const sheets = html.match(/class="sheet"/g) ?? [];
-    expect(sheets).toHaveLength(4);
+    expect(sheets).toHaveLength(3);
     // Each sheet is a complete 1008 with the one signature repeated, so any page can be checked on its own.
-    expect(html.match(/class="parties"/g)).toHaveLength(4);
-    expect(html.match(/alt="חתימת השואל"/g)).toHaveLength(4);
-    expect(html.match(/class="declaration"/g)).toHaveLength(4);
-    expect(html.match(/class="header-box"/g)).toHaveLength(4);
-    for (const n of [1, 2, 3, 4]) expect(html).toContain(`עמוד ${n} מתוך 4`);
+    expect(html.match(/class="parties"/g)).toHaveLength(3);
+    expect(html.match(/alt="חתימת השואל"/g)).toHaveLength(3);
+    expect(html.match(/class="declaration"/g)).toHaveLength(3);
+    expect(html.match(/class="header-box"/g)).toHaveLength(3);
+    for (const n of [1, 2, 3]) expect(html).toContain(`עמוד ${n} מתוך 3`);
   });
 
-  it('fills each page to twelve rows before starting the next, and pads only the last', () => {
-    const html = renderIssueForm(form(37), UNIT, 'n');
+  it('fills each page before starting the next, and pads only the last', () => {
+    const html = renderIssueForm(form(2 * ROWS_PER_PAGE + 1), UNIT, 'n');
     const numbers = [...html.matchAll(/<td class="c narrow">(\d+)<\/td>\s*(?:<td class="desc">|<td><\/td>)/g)].map((m) => Number(m[1]));
-    // 4 pages x 12 rows, numbered straight through; 37 real lines, so the last page has 1 line and 11 empty rows.
-    expect(numbers).toEqual(Array.from({ length: 48 }, (_, i) => i + 1));
-    expect(html.match(/class="blank"/g)).toHaveLength(11);
+    // 3 full pages, numbered straight through; the last has 1 line and the rest empty rows.
+    expect(numbers).toEqual(Array.from({ length: 3 * ROWS_PER_PAGE }, (_, i) => i + 1));
+    expect(html.match(/class="blank"/g)).toHaveLength(ROWS_PER_PAGE - 1);
   });
 
   it('prints no form number and no system note, only what the operator wrote', () => {
@@ -100,22 +100,23 @@ describe('renderIssueForm layout', () => {
 describe('paginate', () => {
   const sizes = (n: number) => paginate(Array.from({ length: n }, (_, i) => i)).map((p) => p.length);
 
-  it('keeps a form of up to twelve lines on one page, even an empty one', () => {
+  it('keeps a form of up to a sheet of lines on one page, even an empty one', () => {
     expect(sizes(0)).toEqual([0]);
-    expect(sizes(12)).toEqual([12]);
+    expect(sizes(ROWS_PER_PAGE)).toEqual([ROWS_PER_PAGE]);
   });
 
   it('fills a page before starting the next, the last taking the remainder', () => {
-    expect(sizes(13)).toEqual([12, 1]);
-    expect(sizes(24)).toEqual([12, 12]);
-    expect(sizes(37)).toEqual([12, 12, 12, 1]);
+    const R = ROWS_PER_PAGE;
+    expect(sizes(R + 1)).toEqual([R, 1]);
+    expect(sizes(2 * R)).toEqual([R, R]);
+    expect(sizes(3 * R + 1)).toEqual([R, R, R, 1]);
   });
 
-  it('never puts more than twelve rows on a page and loses no line', () => {
+  it('never puts more than a sheet of rows on a page and loses no line', () => {
     for (let n = 0; n <= 80; n++) {
       const pages = paginate(Array.from({ length: n }, (_, i) => i));
       expect(pages.flat()).toEqual(Array.from({ length: n }, (_, i) => i));
-      expect(Math.max(...pages.map((p) => p.length))).toBeLessThanOrEqual(12);
+      expect(Math.max(...pages.map((p) => p.length))).toBeLessThanOrEqual(ROWS_PER_PAGE);
     }
   });
 });
@@ -126,15 +127,15 @@ describe('rowHeightMm', () => {
   });
 
   it('is one line for ordinary text', () => {
-    expect(rowHeightMm(line('M-4'))).toBeCloseTo(8.4);
+    expect(rowHeightMm(line('M-4'))).toBeCloseTo(5.7);
   });
 
   it('grows with the tallest cell: the narrow identifier column breaks first, then notes, then the description', () => {
-    expect(rowHeightMm(line('M-4', '9'.repeat(40)))).toBeCloseTo(8.4 + 3 * 5.7);
-    expect(rowHeightMm(line('M-4', null, 'x'.repeat(200)))).toBeCloseTo(8.4 + 9 * 5.7);
-    expect(rowHeightMm(line('x'.repeat(80)))).toBeCloseTo(8.4 + 2 * 5.7);
+    expect(rowHeightMm(line('M-4', '9'.repeat(40)))).toBeCloseTo(5.7 + 2 * 4);
+    expect(rowHeightMm(line('M-4', null, 'x'.repeat(200)))).toBeCloseTo(5.7 + 7 * 4);
+    expect(rowHeightMm(line('x'.repeat(80)))).toBeCloseTo(5.7 + 2 * 4);
     // The tallest wins, the cells do not add up.
-    expect(rowHeightMm(line('x'.repeat(80), '9'.repeat(40), 'x'.repeat(200)))).toBeCloseTo(8.4 + 9 * 5.7);
+    expect(rowHeightMm(line('x'.repeat(80), '9'.repeat(40), 'x'.repeat(200)))).toBeCloseTo(5.7 + 7 * 4);
   });
 
   it('gives notes their own share of the sheet', () => {
@@ -146,7 +147,7 @@ describe('rowHeightMm', () => {
 describe('paginate by height', () => {
   const tall = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-  it('starts a new page when the next row would not fit, before twelve rows', () => {
+  it('starts a new page when the next row would not fit, before a sheet is full by row count', () => {
     // Rows of 20 mm in a 142 mm budget: seven fit.
     expect(paginate(tall(15), () => 20, 142).map((p) => p.length)).toEqual([7, 7, 1]);
   });
@@ -164,7 +165,7 @@ describe('paginate by height', () => {
       const pages = paginate(lines, (n) => heights[n] ?? 8.4, 142);
       expect(pages.flat()).toEqual(lines);
       for (const page of pages) {
-        expect(page.length).toBeLessThanOrEqual(12);
+        expect(page.length).toBeLessThanOrEqual(ROWS_PER_PAGE);
         if (page.length > 1) expect(page.reduce((sum, n) => sum + (heights[n] ?? 0), 0)).toBeLessThanOrEqual(142);
       }
     }
@@ -180,14 +181,14 @@ describe('renderIssueForm with long text', () => {
     })),
   });
 
-  it('does not pad a page of tall rows to twelve, which would push the sheet past the page', () => {
-    const html = renderIssueForm(longForm(7), UNIT, 'n');
-    // Seven 3-line rows use the room of about sixteen one-line rows, so there is none left for blanks.
+  it('does not pad a page of tall rows to a full sheet, which would push it past the page', () => {
+    const html = renderIssueForm(longForm(10), UNIT, 'n');
+    // Ten 3-line rows use the room of about twenty-four one-line rows, so there is none left for blanks.
     expect(html.match(/class="blank"/g) ?? []).toHaveLength(0);
     expect(html.match(/class="sheet"/g)).toHaveLength(1);
   });
 
-  it('splits twelve long rows over several sheets instead of cramming them onto one', () => {
+  it('splits a dozen long rows over several sheets instead of cramming them onto one', () => {
     expect((renderIssueForm(longForm(12), UNIT, 'n').match(/class="sheet"/g) ?? []).length).toBeGreaterThan(1);
   });
 

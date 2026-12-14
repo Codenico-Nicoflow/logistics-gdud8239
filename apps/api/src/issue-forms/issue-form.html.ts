@@ -60,17 +60,21 @@ export function formatTime(d: Date): string {
  * Black on white with ruled borders, so it survives a photocopier and no
  * colour carries meaning.
  */
-/** The paper form has twelve ruled rows; more lines than this and the form continues on a further page. */
-export const ROWS_PER_PAGE = 12;
+/**
+ * Ruled rows per sheet. The paper form had twelve tall ones; a רס"פ signs for dozens of items, so the rows are kept
+ * low (9pt text) to fit twice as many and the form runs to fewer sheets. A sheet always pads up to this many rows,
+ * so it fills the A4 page whatever it holds.
+ */
+export const ROWS_PER_PAGE = 24;
 
 /**
- * How tall a row prints, in mm, measured in Chromium's print layout with the fixed column widths below: 8.4 for a
- * row of one line plus 5.7 for each further line. The characters that fit on a line are what a column's width holds
+ * How tall a row prints, in mm, with the fixed column widths below and the table's 9pt text: 5.7 for a row of
+ * one line (its `height`, 16pt) plus 4.0 (one 11.25pt line) for each further line. The characters that fit on a line are what a column's width holds
  * at the sheet's font (the identifier column is narrow and breaks anywhere, so it holds the fewest).
  */
-const CHARS_PER_LINE = { name: 27, id: 11, remarks: 21 } as const;
-const FIRST_LINE_MM = 8.4;
-const EXTRA_LINE_MM = 5.7;
+const CHARS_PER_LINE = { name: 33, id: 14, remarks: 26 } as const;
+const FIRST_LINE_MM = 5.7;
+const EXTRA_LINE_MM = 4.0;
 /** Room for rows on a sheet (about 154 mm measured), less a margin for a wrapped header or party name. */
 const BODY_MM = 142;
 /** The form's notes print above the declaration on every sheet and take their share of it. */
@@ -297,8 +301,9 @@ const STYLE = `<style>
   /* Fixed column widths: with auto widths a long note widened its column and squeezed the others, so how tall a row
      would be depended on its neighbours. Fixed, a row's height follows from its own text (see rowCost in the TypeScript). */
   table { width: 100%; border-collapse: collapse; margin-bottom: 8pt; table-layout: fixed; }
-  th, td { border: 1px solid #000; padding: 3.5pt 6pt; text-align: right; vertical-align: top; }
-  th { background: #e8e8e8; font-size: 9.5pt; font-weight: 700; text-align: center; }
+  th, td { border: 1px solid #000; padding: 1.5pt 5pt; text-align: right; vertical-align: middle; }
+  .items table { font-size: 9pt; line-height: 1.25; }
+  th { background: #e8e8e8; font-size: 9pt; font-weight: 700; text-align: center; }
   td.c { text-align: center; }
   .narrow { width: 8%; }
   .desc { width: 32%; }
@@ -306,7 +311,7 @@ const STYLE = `<style>
   .remarks { width: 26%; }
   td { overflow-wrap: anywhere; }
   /* Every row starts at the same height, so the extra room the table takes up is shared evenly: filled and ruled-empty rows look alike. */
-  tbody td { height: 18pt; }
+  tbody td { height: 16pt; }
   tr.blank td.narrow { color: #777; font-weight: 400; }
 
   .declaration { font-size: 9.5pt; margin: 0 0 8pt; }
