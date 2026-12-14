@@ -24,7 +24,10 @@ export function CompanyAllocationPage({ isAdmin }: { isAdmin: boolean }) {
   const { options: companyOptions } = useCompanies();
   const periods = useServicePeriodsQuery();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [company, setCompany] = useState<Company | ''>('');
+  const [picked, setPicked] = useState<Company | ''>('');
+  // No "all companies" choice: the grid is one company's soldiers, and an empty pick left the screen blank. The
+  // first company is the default until the admin chooses another.
+  const company: Company | '' = picked || companyOptions[0]?.value || '';
 
   if (periods.isLoading) return <Spinner />;
 
@@ -43,11 +46,8 @@ export function CompanyAllocationPage({ isAdmin }: { isAdmin: boolean }) {
             <Select
               label={he.servicePeriods.chooseCompany}
               value={company}
-              onChange={setCompany}
-              options={[
-                { value: '', label: he.soldiers.allCompanies },
-                ...companyOptions,
-              ]}
+              onChange={setPicked}
+              options={companyOptions}
               className="max-w-xs"
             />
           </div>

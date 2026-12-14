@@ -49,7 +49,7 @@ export const he = {
     hubs: {
       issue: 'נשקיה',
       quartermaster: 'אפסנאות',
-      periods: 'תקופת שרות',
+      periods: 'הקצאות',
       reports: 'דוחות',
       equipment: 'ציוד',
       system: 'מערכת',
