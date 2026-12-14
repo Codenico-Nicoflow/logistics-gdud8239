@@ -36,6 +36,6 @@ export class PushController {
   @Tier('heavy')
   @HttpCode(200)
   test(@CurrentUser() user: AuthUser): Promise<SendOutcome> {
-    return this.push.sendToUser(user.id, { title: 'בדיקת התראות', body: 'אם זה הגיע — ההתראות עובדות במכשיר הזה.', url: '/system/notifications', tag: 'push-test' });
+    return this.push.sendToUser(user.id, { title: 'בדיקת התראות', body: 'אם זה הגיע — ההתראות עובדות במכשיר הזה.', url: '/notifications', tag: 'push-test' });
   }
 }

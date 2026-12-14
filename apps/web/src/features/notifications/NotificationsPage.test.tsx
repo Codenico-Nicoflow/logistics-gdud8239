@@ -20,7 +20,7 @@ function show(status: PushStatus): void {
   render(
     <Provider store={store}>
       <ToastProvider>
-        <NotificationsPage />
+        <NotificationsPage isAdmin />
       </ToastProvider>
     </Provider>,
   );

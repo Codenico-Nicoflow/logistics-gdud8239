@@ -4,6 +4,8 @@ import { useBattalionQuery, useCompaniesQuery, useLogoutMutation } from '../lib/
 import { ActingBanner } from '../features/platform/ActingBanner';
 import { BattalionSwitcher } from '../features/platform/BattalionSwitcher';
 import { BattalionMark } from '../components/BattalionMark';
+import { BellIcon, NotificationBell } from '../features/notifications/NotificationBell';
+import { EnablePushBanner } from '../features/notifications/EnablePushBanner';
 import { he } from '../i18n/he';
 import type { AuthUser } from '../lib/types';
 import { HUBS, hubEntryAddress, visibleTabs, type HubDef, type HubGroup, type HubId, type Viewer } from './navConfig';
@@ -108,6 +110,7 @@ const HUB_HUES: Record<HubId, string> = {
   reports: '#2dd4bf',
   equipment: '#f59e5b',
   system: '#f472b6',
+  notifications: '#facc15',
   help: '#38bdf8',
   security: '#fb7185',
 };
@@ -121,6 +124,7 @@ const HUB_ICONS: Record<HubId, ReactNode> = {
   reports: <SummaryIcon />,
   equipment: <CatalogIcon />,
   system: <SystemIcon />,
+  notifications: <BellIcon />,
   help: <HelpIcon />,
   security: <SecurityIcon />,
 };
@@ -148,6 +152,8 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
 
   const { pathname } = useLocation();
   const initial = user.displayName.trim().charAt(0) || '?';
+  // Only the roles a notification is ever sent to; for anyone else the bell would always be empty.
+  const notified = user.role === 'admin' || user.role === 'logistics';
 
   const hubsByGroup = RAIL_GROUPS.map(({ group, heading }) => ({
     group,
@@ -226,6 +232,8 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
               </div>
             </div>
           </Link>
+          <div className="flex shrink-0 items-center gap-2">
+          {notified && <NotificationBell />}
           <button
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? he.common.close : he.nav.menu}
@@ -248,6 +256,7 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
               }`}
             />
           </button>
+          </div>
         </div>
       </header>
 
@@ -266,20 +275,21 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
           <span className="liquid-blob liquid-blob-b" />
           <span className="liquid-blob liquid-blob-c" />
         </div>
-        <Link
-          to="/"
-          className="relative z-10 hidden items-center gap-3 border-b border-white/10 px-5 py-5 transition-opacity hover:opacity-90 lg:flex"
-        >
-          <BattalionMark className="h-12 w-12" />
-          <div className="min-w-0">
-            <div className="truncate text-head font-extrabold leading-none tracking-tight text-white">
-              {battalion?.name}
+        <div className="relative z-10 hidden items-center gap-2 border-b border-white/10 py-5 pe-3 ps-5 lg:flex">
+          <Link to="/" className="flex min-w-0 flex-1 items-center gap-3 transition-opacity hover:opacity-90">
+            <BattalionMark className="h-12 w-12 shrink-0" />
+            <div className="min-w-0">
+              <div className="truncate text-head font-extrabold leading-none tracking-tight text-white">
+                {battalion?.name}
+              </div>
+              <div className="mt-1.5 text-micro font-medium tracking-[0.04em] text-brass-bright">
+                {he.app.name}
+              </div>
             </div>
-            <div className="mt-1.5 text-micro font-medium tracking-[0.04em] text-brass-bright">
-              {he.app.name}
-            </div>
-          </div>
-        </Link>
+          </Link>
+          {/* Below lg this header is hidden and the bar's bell is the one in reach; both share one query. */}
+          {notified && <NotificationBell />}
+        </div>
 
         <div ref={listRef} className="scroll-slim-dark relative z-10 min-h-0 flex-1 overflow-y-auto px-3 py-4">
           {pill && (
@@ -410,6 +420,7 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
 
       <main className="app-canvas scroll-slim min-w-0 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-5 lg:h-screen lg:overflow-y-auto lg:px-8 lg:py-8">
         <ActingBanner user={user} />
+        {notified && <EnablePushBanner />}
         <Outlet />
       </main>
     </div>

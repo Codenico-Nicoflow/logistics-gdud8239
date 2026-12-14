@@ -179,6 +179,7 @@ model Battalion {
   attendanceWeekSends        AttendanceWeekSend[]
   appSettings                AppSetting[]
   pushSubscriptions          PushSubscription[]
+  notifications              Notification[]
   securityEvents             SecurityEvent[]
 
   @@map("battalions")
@@ -293,6 +294,7 @@ model User {
   dailySummaryLines   DailySummaryLine[]
   countReopens        CountSessionReopen[]
   pushSubscriptions   PushSubscription[]
+  notifications       Notification[]
 
   @@unique([actsForId, battalionId])
   @@index([battalionId])
@@ -340,6 +342,37 @@ model PushSubscription {
   @@unique([userId, endpoint])
   @@index([battalionId, userId])
   @@map("push_subscriptions")
+}
+
+/// One notification for one person: what the bell lists, and what was pushed to their devices. A row per
+/// recipient, so reading it is per person. Kept 30 days; the real record of what happened lives elsewhere.
+/// See docs/feat-notifications-foundation.md.
+model Notification {
+  id          String    @id @default(uuid())
+  /// Tenant. Defaults to the current battalion in the DB (`current_battalion_id()`), so a create
+  /// never has to pass it; see docs/feat-mt-foundation.md.
+  battalionId String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion   Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// A NotificationType (notification-types.ts). Text, not an enum, so a new kind needs no migration.
+  type        String
+  title       String
+  body        String
+  /// Where a tap opens the app.
+  url         String?
+  /// Same key, same person: never twice. A scheduled check uses the day, so a restart mid-run cannot repeat it.
+  dedupeKey   String?   @map("dedupe_key")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  readAt      DateTime? @map("read_at")
+  /// Set when what it asked for was done after all (the מסכם was finished at 19:40): shown as טופל.
+  resolvedAt  DateTime? @map("resolved_at")
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
+  @@index([battalionId, type, dedupeKey])
+  @@index([createdAt])
+  @@map("notifications")
 }
 
 // ---------- people ----------

@@ -65,7 +65,7 @@ describe('the אפסנאות hub', () => {
 describe('no screen leaks across the worlds', () => {
   // The only screens that belong to neither world. A new screen with no `domain` fails here until it is tagged or
   // added to this list on purpose.
-  const NEUTRAL = ['soldiers', 'attendance', 'help', 'security'];
+  const NEUTRAL = ['soldiers', 'attendance', 'help', 'notifications', 'security'];
   const worldOf = (id: string): 'armory' | 'quartermaster' | undefined => HUBS.flatMap((h) => h.tabs).find((t) => t.id === id)?.domain;
 
   it.each([

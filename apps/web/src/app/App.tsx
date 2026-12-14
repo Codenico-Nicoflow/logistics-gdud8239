@@ -110,7 +110,7 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
     case 'slack':
       return <SlackPage />;
     case 'notifications':
-      return <NotificationsPage />;
+      return <NotificationsPage isAdmin={user.role === 'admin'} />;
     case 'battalions':
       return <BattalionsPage user={user} />;
     case 'backups':

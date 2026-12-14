@@ -14,8 +14,12 @@ self.addEventListener('push', (event) => {
   } catch {
     msg = { body: event.data ? event.data.text() : '' };
   }
+  // An open app refreshes its bell now instead of at the next poll.
+  const tellOpenApps = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((windows) => windows.forEach((w) => w.postMessage({ kind: 'push' })));
   event.waitUntil(
-    self.registration.showNotification(msg.title || 'לוגיסטיקה', {
+    Promise.all([tellOpenApps, self.registration.showNotification(msg.title || 'לוגיסטיקה', {
       body: msg.body || '',
       tag: msg.tag,
       dir: 'rtl',
@@ -23,7 +27,7 @@ self.addEventListener('push', (event) => {
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       data: { url: msg.url || '/' },
-    }),
+    })]),
   );
 });
 
