@@ -28,10 +28,14 @@ export function StoreDialog({
   signatures,
   soldierName,
   onClose,
+  onDone,
 }: {
   signatures: StorableSignature[];
   soldierName: string;
+  /** Leaving without storing (cancel, or back). */
   onClose: () => void;
+  /** After storing; defaults to onClose. Opened from a picker, cancelling returns to it while storing ends it. */
+  onDone?: () => void;
 }) {
   const [store, { isLoading }] = useStoreItemMutation();
   const toast = useToast();
@@ -79,7 +83,7 @@ export function StoreDialog({
       title: he.ifsun.storeDone,
       detail: `${soldierName} · ${signatures.map((s) => s.itemName).join(', ')}`,
     });
-    onClose();
+    (onDone ?? onClose)();
   }
 
   const remaining = signatures.filter((s) => !done.includes(s.id));

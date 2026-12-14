@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useFlowSteps } from '../../lib/useFlowSteps';
 import {
   useCollectStoredMutation,
   useCreditStoredMutation,
@@ -340,11 +341,22 @@ function CloseDialog({ closing, onClose }: { closing: Closing; onClose: () => vo
   );
 }
 
+const NEW_IFSUN_STEPS = ['holder', 'items'] as const;
+type NewIfsunStep = (typeof NEW_IFSUN_STEPS)[number];
+
 /** Find the soldier, then the signed item to store. Uses the same holders list as חתימות. */
 function NewIfsunDialog({ onClose }: { onClose: () => void }) {
   const { nameOf } = useCompanies();
   const [q, setQ] = useState('');
   const [holder, setHolder] = useState<SignatureHolder | null>(null);
+  // Soldier, then his items, as steps the system back walks too; the signing is a dialog of its own on top,
+  // so back from it returns to the items.
+  const flow = useFlowSteps<NewIfsunStep>('ifsun-new', NEW_IFSUN_STEPS, 'holder', { fresh: true });
+  const shown = holder && flow.step === 'items' ? holder : null;
+  useEffect(() => {
+    if (flow.step === 'holder' && holder) setHolder(null);
+    // Only a change of step.
+  }, [flow.step]);
   // Signature ids ticked for the deposit; they all go in one signed אפסון.
   const [picked, setPicked] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
@@ -355,37 +367,28 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
       (s) => s.item.ifsunAllowed && storedQty(s) < s.quantity,
     ) ?? [];
 
-  if (confirming && holder) {
-    const chosen: StorableSignature[] = free
-      .filter((s) => picked.includes(s.id))
-      .map((s) => ({
-        id: s.id,
-        itemName: s.item.name,
-        quantity: s.quantity - storedQty(s),
-        serial: s.itemInstance?.serial ?? null,
-      }));
-    return (
-      <StoreDialog
-        signatures={chosen}
-        soldierName={`${holder.firstName} ${holder.lastName}`}
-        onClose={onClose}
-      />
-    );
-  }
+  const chosen: StorableSignature[] = free
+    .filter((s) => picked.includes(s.id))
+    .map((s) => ({
+      id: s.id,
+      itemName: s.item.name,
+      quantity: s.quantity - storedQty(s),
+      serial: s.itemInstance?.serial ?? null,
+    }));
 
   return (
     <Modal onClose={onClose} anchor="top" scroll={false} className="flex h-[min(60dvh,30rem)] w-full max-w-md flex-col sm:h-[min(70dvh,34rem)]">
       <div className="space-y-3 border-b border-rule px-5 py-4">
         <h2 className="text-lead font-semibold">{he.ifsun.newAction}</h2>
-        {!holder && <SearchField value={q} onSearch={setQ} placeholder={he.ifsun.pickSoldier} autoFocus />}
-        {holder && (
+        {!shown && <SearchField value={q} onSearch={setQ} placeholder={he.ifsun.pickSoldier} autoFocus />}
+        {shown && (
           <p className="text-meta text-ink-soft">
-            {he.ifsun.pickItems} — {holder.firstName} {holder.lastName}
+            {he.ifsun.pickItems} — {shown.firstName} {shown.lastName}
           </p>
         )}
       </div>
       <div className="scroll-slim min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain">
-        {!holder ? (
+        {!shown ? (
           isFetching ? (
             <Spinner />
           ) : q && data && data.rows.length === 0 ? (
@@ -398,6 +401,7 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
                     type="button"
                     onClick={() => {
                       setHolder(h);
+                      flow.go('items');
                       setPicked([]);
                     }}
                     className="flex w-full items-center justify-between px-5 py-3 text-start hover:bg-card"
@@ -449,13 +453,13 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="flex gap-2 border-t border-rule px-5 py-3">
-        {holder && free.length > 0 && (
+        {shown && free.length > 0 && (
           <Button onClick={() => setConfirming(true)} disabled={picked.length === 0}>
             {he.ifsun.storePicked(picked.length)}
           </Button>
         )}
-        {holder && (
-          <Button variant="quiet" onClick={() => setHolder(null)}>
+        {shown && (
+          <Button variant="quiet" onClick={() => flow.back('holder')}>
             {he.common.back}
           </Button>
         )}
@@ -463,6 +467,14 @@ function NewIfsunDialog({ onClose }: { onClose: () => void }) {
           {he.common.cancel}
         </Button>
       </div>
+      {confirming && shown && (
+        <StoreDialog
+          signatures={chosen}
+          soldierName={`${shown.firstName} ${shown.lastName}`}
+          onClose={() => setConfirming(false)}
+          onDone={onClose}
+        />
+      )}
     </Modal>
   );
 }
