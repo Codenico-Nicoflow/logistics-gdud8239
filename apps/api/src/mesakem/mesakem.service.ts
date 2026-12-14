@@ -1,3 +1,5 @@
+import { NotificationsService } from '../notifications/notifications.service';
+import { deadlineKey } from '../notifications/armory-deadlines.service';
 import { repairSerialsByItem, whereabouts } from '../allocations/compute-on-hand';
 import { ITEM_ORDER } from '../common/item-order';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -75,6 +77,7 @@ export class MesakemService {
     private readonly config: ConfigService,
     private readonly battalion: BattalionService,
     private readonly slackConfig: SlackConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -327,6 +330,8 @@ export class MesakemService {
         gapCount: filled.filter((r) => r.gap !== 0).length,
       },
     });
+    // The day counts as finished once it is kept, whatever Slack does next: the 19:00 reminder shows טופל.
+    await this.notifications.resolve('MESAKEM_NOT_FINISHED', deadlineKey.mesakem(date.toISOString().slice(0, 10)));
 
     const token = this.config.get<string>('SLACK_BOT_TOKEN');
     // Its own channel, separate from the snapshots one — מסכם is a daily business document for the

@@ -1,3 +1,5 @@
+import { NotificationsService } from '../notifications/notifications.service';
+import { deadlineKey } from '../notifications/armory-deadlines.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CountShift } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -41,6 +43,7 @@ export class CountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mesakem: MesakemService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -287,6 +290,10 @@ export class CountsService {
       }),
       this.prisma.countSession.update({ where: { id }, data: { isClosed: true } }),
     ]);
+    await this.notifications.resolve(
+      session.shift === 'EVENING' ? 'EVENING_COUNT_OPEN' : 'MORNING_COUNT_OPEN',
+      deadlineKey.count(session.shift, session.sessionDate.toISOString().slice(0, 10)),
+    );
     return { id: updated.id, isClosed: updated.isClosed };
   }
 
