@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { liveState } from './historyState';
 
 /**
  * The steps of a flow (ניפוק, אפסנאות, a re-issue) as browser history, so every "back" the platform has — an
@@ -64,7 +65,7 @@ function readEntry(state: unknown, name: string): FlowEntry | null {
 
 /** Whatever else the entry carries (a soldier handed over by another screen, an open dialog) is kept. */
 function withEntry(state: unknown, entry: FlowEntry): Record<string, unknown> {
-  return { ...(isRecord(state) ? state : {}), [keyOf(entry.name)]: entry };
+  return { ...liveState(state), [keyOf(entry.name)]: entry };
 }
 
 export type FlowSteps<S extends string> = {

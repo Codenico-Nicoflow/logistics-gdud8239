@@ -45,3 +45,19 @@ New multi-step flows must use this hook rather than a `useState` step.
 Per battalion and person, 24 hours, checked with zod on read. ניפוק keeps its own `issueDraft.ts`.
 אפסנאות issue and the re-issue dialog keep a draft per soldier, tied to what he held when it was made
 (the latest form / his open signatures), so a draft never undoes a later handover.
+
+## Dialogs and the phone menu: `BackCloses` (`apps/web/src/lib/BackCloses.tsx`)
+
+Every `Modal` renders `<BackCloses>` (when inside a router), and so does the phone menu in `Shell.tsx`.
+
+- Opening pushes a history entry marked with the layer's id (`location.state.layers`), merged into the entry's
+  live state so a flow's step underneath is kept (`lib/historyState.ts#liveState`: two effects of one render can
+  both write the entry, and each must merge into what the other just wrote).
+- Back pops it and the layer's `onClose` runs. For every `alertdialog` in the app `onClose` is the cancel, so back
+  never confirms anything.
+- Closed by its own button, the layer takes its entries back off history (including steps a flow inside it
+  pushed), so the next back is not swallowed. It does not when the closing tap also navigated: popping would undo
+  that navigation. Several layers closed in one tap pop once, to the lowest point.
+- A rail link tapped in the open phone menu uses `replace`, so the screen takes the menu's own entry.
+- Steps inside a dialog use `useFlowSteps(..., { fresh: true })` (the add-אפסון picker: soldier → items). Its
+  signing step is a dialog on top, so back from it returns to the items, and storing closes everything.

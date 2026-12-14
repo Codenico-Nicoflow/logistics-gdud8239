@@ -29,7 +29,8 @@ function useRolling(target: number): number {
   return typeof target === 'number' ? shown : target;
 }
 
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useInRouterContext, useLocation } from 'react-router-dom';
+import { BackCloses } from '../lib/BackCloses';
 import { he } from '../i18n/he';
 import type { ItemCategory } from '../lib/types';
 
@@ -92,6 +93,8 @@ export function Modal({
   children: ReactNode;
 }) {
   const downOnBackdrop = useRef(false);
+  // Outside a router (a test rendering one component) there is no history to tie the dialog to.
+  const inRouter = useInRouterContext();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -138,6 +141,9 @@ export function Modal({
         className={`${className} max-h-[calc(100dvh-2rem)] ${scroll ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} rounded-panel border border-white/60 bg-[rgba(255,255,255,0.97)] shadow-lift sm:bg-[rgba(255,255,255,0.94)] sm:backdrop-blur-xl modal-sheet`}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Back closes the dialog rather than the page under it. On a confirmation that is its cancel: onClose of
+            every alertdialog here is the way out that does nothing. */}
+        {inRouter && <BackCloses onClose={() => onCloseRef.current()} />}
         {children}
       </div>
     </div>,

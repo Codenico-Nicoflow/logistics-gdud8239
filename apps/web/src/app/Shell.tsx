@@ -4,6 +4,7 @@ import { useBattalionQuery, useCompaniesQuery, useLogoutMutation } from '../lib/
 import { ActingBanner } from '../features/platform/ActingBanner';
 import { BattalionSwitcher } from '../features/platform/BattalionSwitcher';
 import { BattalionMark } from '../components/BattalionMark';
+import { BackCloses } from '../lib/BackCloses';
 import { he } from '../i18n/he';
 import type { AuthUser } from '../lib/types';
 import { HUBS, hubEntryAddress, visibleTabs, type HubDef, type HubGroup, type HubId, type Viewer } from './navConfig';
@@ -213,9 +214,11 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
     <div className="pt-[calc(3.5rem+var(--safe-top))] lg:grid lg:h-screen lg:grid-cols-[17rem_1fr] lg:pt-0">
       {/* On a phone the rail collapses behind a toggle. The bar is fixed at a height that includes the
           notch inset, so the menu panel below starts on exactly the same line on every device. */}
+      {/* Back (a swipe, Android's key) closes the open phone menu instead of leaving the page under it. */}
+      {menuOpen && <BackCloses onClose={() => setMenuOpen(false)} />}
       <header className="liquid-bar fixed inset-x-0 top-0 z-40 pt-[var(--safe-top)] shadow-[0_1px_0_rgba(255,255,255,0.1)] lg:hidden">
         <div className="flex h-14 items-center justify-between gap-3 px-4">
-          <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-w-0 items-center gap-2.5 rounded-ctl">
+          <Link to="/" replace={menuOpen} onClick={() => setMenuOpen(false)} className="flex min-w-0 items-center gap-2.5 rounded-ctl">
             <BattalionMark className="h-9 w-9 shrink-0" />
             <div className="min-w-0">
               <div className="truncate text-lead font-extrabold leading-none tracking-tight text-white">
@@ -326,6 +329,9 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
                         else itemRefs.current.delete(hub.id);
                       }}
                       to={hubEntryAddress(hub, viewer)}
+                      // Chosen from the open phone menu, the screen takes the menu's own history entry, so back from
+                      // it returns to the screen before, not to the same screen with the menu gone.
+                      replace={menuOpen}
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => setMenuOpen(false)}
                       style={{ '--i': i, '--hue': HUB_HUES[hub.id] } as CSSProperties}
