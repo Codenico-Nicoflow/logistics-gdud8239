@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   useItemKitHistoryQuery,
   useItemKitQuery,
+  useIssueBundleQuery,
   useItemKitsQuery,
   useItemsQuery,
   useSaveItemKitMutation,
@@ -253,8 +254,44 @@ function KitDraft({ kit, allItems }: { kit: ItemKitDetail; allItems: Item[] }) {
         </div>
       </Panel>
 
+      {kit.lines.length > 0 && <KitExpanded baseName={kit.baseItem.name} />}
+
       <KitHistory baseItemId={kit.baseItem.id} />
     </div>
+  );
+}
+
+/** What the saved kit really hands out once nested kits are expanded and multiplied, as the 1008 basket will get it. */
+function KitExpanded({ baseName }: { baseName: string }) {
+  const bundle = useIssueBundleQuery(baseName);
+  const kits = useItemKitsQuery();
+  const hasKit = new Set((kits.data ?? []).map((k) => k.baseItem.id));
+  return (
+    <Panel>
+      <div className="space-y-3 p-4">
+        <h2 className="text-title font-bold">{he.kits.expandedTitle}</h2>
+        {bundle.isLoading ? (
+          <Spinner />
+        ) : (
+          <ul className="divide-y divide-rule">
+            {(bundle.data ?? []).map((l) => (
+              <li key={l.item.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="font-semibold">
+                  {l.item.name}
+                  {hasKit.has(l.item.id) && (
+                    <span className="ms-2">
+                      <Tag tone="brass">{he.kits.expandedNested}</Tag>
+                    </span>
+                  )}
+                </span>
+                <span className="serial">{`×${l.quantity}`}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-meta text-graphite">{he.kits.expandedHint}</p>
+      </div>
+    </Panel>
   );
 }
 

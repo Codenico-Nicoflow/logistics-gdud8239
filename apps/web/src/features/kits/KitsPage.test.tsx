@@ -34,6 +34,13 @@ function show(over: Record<string, unknown> = {}): void {
     '/api/items': { status: 200, body: [RIFLE, MAG, SLING, SCOPE] },
     '/api/item-kits': { status: 200, body: [{ baseItem: { id: 'rifle', name: 'M-4', category: 'WEAPON' }, lineCount: 2, updatedAt: KIT.updatedAt }] },
     '/api/item-kits/rifle': { status: 200, body: KIT },
+    '/api/issue-bundle': {
+      status: 200,
+      body: [
+        { item: MAG, quantity: 5 },
+        { item: SCOPE, quantity: 2 },
+      ],
+    },
     '/api/item-kits/sling': { status: 200, body: { baseItem: SLING, lines: [], updatedAt: null } },
     '/api/item-kits/rifle/history': {
       status: 200,
@@ -80,6 +87,13 @@ describe('KitsPage', () => {
     expect(await screen.findByText(he.kits.editing('M-4'))).toBeTruthy();
     expect((screen.getAllByLabelText(he.kits.quantity) as HTMLInputElement[]).map((i) => i.value)).toEqual(['5', '1']);
     expect(screen.queryByLabelText(/מתי מתווסף/)).toBeNull();
+  });
+
+  it('previews what the saved kit really hands out, nested kits expanded', async () => {
+    show();
+    await pick('M-4');
+    expect(await screen.findByText(he.kits.expandedTitle)).toBeTruthy();
+    expect(await screen.findByText('×2')).toBeTruthy(); // the scope's 1 in the kit, 2 once expanded
   });
 
   it('keeps save disabled until something changes, and discard puts it back', async () => {
