@@ -6,7 +6,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { BattalionService } from '../battalion/battalion.service';
-import { sendPrintPage } from '../common/print-page';
+import { sendPdf, sendPrintPage } from '../common/print-page';
+import { buildIssueFormsPdf } from '../issue-forms/issue-form-pdf';
 import { BoundedIntPipe, OptionalUuidPipe } from '../common/pipes';
 import { Tier } from '../common/throttle-tiers';
 import { CompaniesService } from '../companies/companies.service';
@@ -90,5 +91,17 @@ export class QmFormsController {
         WORDING[form.kind],
       ),
     );
+  }
+
+  /** The same sheet as a PDF file, for a phone that cannot print a web page. */
+  @Tier('print')
+  @Get('forms/:id/pdf')
+  async pdf(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response): Promise<void> {
+    const form = await this.forms.findOne(id);
+    const names = await this.companies.nameByCode();
+    const unit = await this.battalion.unit();
+    const wording = WORDING[form.kind];
+    const sheet = { ...form, issuerPersonalNumber: null, lines: form.lines.map((l) => ({ ...l, serialSnapshot: null })) };
+    sendPdf(res, await buildIssueFormsPdf([sheet], unit, (c) => names.get(c), wording.title, wording), `qm-${form.id}.pdf`);
   }
 }

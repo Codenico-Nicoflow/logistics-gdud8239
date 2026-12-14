@@ -11,7 +11,8 @@ import { SaveCountDto } from './dto/save-count.dto';
 import { DeleteCountDto } from './dto/delete-count.dto';
 import { ReopenCountDto } from './dto/reopen-count.dto';
 import { renderCountSession } from './count-session.html';
-import { sendPrintPage } from '../common/print-page';
+import { sendPdf, sendPrintPage } from '../common/print-page';
+import { buildCountSessionPdf } from './count-session-pdf';
 import { IsoDatePipe } from '../common/pipes';
 import type { AuthUser } from '../auth/auth.types';
 
@@ -54,6 +55,16 @@ export class CountsController {
     const { session, rows } = await this.counts.forPrint(id);
     const unit = await this.battalion.unit();
     sendPrintPage(res, (nonce) => renderCountSession({ ...session, rows }, unit, nonce));
+  }
+
+  /** The same sheet as a PDF file: what a phone that cannot print a web page (an installed web app on iOS) shares or saves. */
+  @Tier('print')
+  @Get(':id/pdf')
+  @Roles('admin', 'logistics')
+  async pdf(@Param('id') id: string, @Res() res: Response): Promise<void> {
+    const { session, rows } = await this.counts.forPrint(id);
+    const unit = await this.battalion.unit();
+    sendPdf(res, await buildCountSessionPdf({ ...session, rows }, unit), `count-${session.sessionDate.toISOString().slice(0, 10)}.pdf`);
   }
 
   @Post(':id/close')

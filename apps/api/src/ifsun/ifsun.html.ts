@@ -9,13 +9,13 @@ function esc(value: string | number | null | undefined): string {
   );
 }
 
-function when(d: Date | null): string {
+export function when(d: Date | null): string {
   return d
     ? d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' })
     : '';
 }
 
-const STATUS_HE = { STORED: 'מאופסן', COLLECTED: 'נלקח', CREDITED: 'זוכה' } as const;
+export const STATUS_HE = { STORED: 'מאופסן', COLLECTED: 'נלקח', CREDITED: 'זוכה' } as const;
 
 /**
  * The אפסון document as a print-ready page: the item, who left it and when with

@@ -3,7 +3,8 @@ import { RequireDomain } from '../auth/decorators/domain.decorator';
 import { Tier } from '../common/throttle-tiers';
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { sendPrintPage } from '../common/print-page';
+import { sendPdf, sendPrintPage } from '../common/print-page';
+import { buildIfsunPdf } from './ifsun-pdf';
 import { renderIfsun } from './ifsun.html';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -39,6 +40,15 @@ export class IfsunController {
     const record = await this.ifsun.findOne(id);
     const unit = await this.battalion.unit();
     sendPrintPage(res, (nonce) => renderIfsun(record, unit, nonce));
+  }
+
+  /** The same document as a PDF file, for a phone that cannot print a web page. */
+  @Tier('print')
+  @Get(':id/pdf')
+  async pdf(@Param('id') id: string, @Res() res: Response): Promise<void> {
+    const record = await this.ifsun.findOne(id);
+    const unit = await this.battalion.unit();
+    sendPdf(res, await buildIfsunPdf(record, unit), `ifsun-${record.id}.pdf`);
   }
 
   @Get(':id')
