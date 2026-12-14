@@ -19,6 +19,7 @@ import { ItemKitsModule } from './item-kits/item-kits.module';
 import { QuartermasterModule } from './quartermaster/quartermaster.module';
 import { SlackModule } from './slack/slack.module';
 import { PushModule } from './push/push.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { ModulesModule } from './modules/modules.module';
 import { ModulesGuard } from './modules/modules.guard';
 import { DomainGuard } from './auth/guards/domain.guard';
@@ -120,6 +121,7 @@ import { PlatformAdminGuard } from './auth/guards/platform-admin.guard';
     ModulesModule,
     SlackModule,
     PushModule,
+    NotificationsModule,
     PermissionsModule,
     IntakeModule,
     ArmoryImportModule,

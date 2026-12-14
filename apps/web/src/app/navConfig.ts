@@ -15,7 +15,7 @@ const OLD_ROLES: readonly Role[] = ['admin', 'logistics', 'viewer'];
 const STAFF: readonly Role[] = ['admin', 'logistics'];
 const ADMIN: readonly Role[] = ['admin'];
 
-export type HubId = 'issue' | 'quartermaster' | 'periods' | 'soldiers' | 'attendance' | 'reports' | 'equipment' | 'system' | 'help' | 'security';
+export type HubId = 'issue' | 'quartermaster' | 'periods' | 'soldiers' | 'attendance' | 'reports' | 'equipment' | 'system' | 'notifications' | 'help' | 'security';
 export type TabId =
   | 'issue'
   | 'documents'
@@ -193,7 +193,6 @@ export const HUBS: readonly HubDef[] = [
       { id: 'identity', path: 'identity', label: he.nav.identity, chip: he.nav.chips.identity, book: 'org', roles: ADMIN },
       { id: 'modules', path: 'modules', label: he.nav.modules, chip: he.nav.chips.modules, book: 'settings', roles: ADMIN, platformOnly: true },
       { id: 'slack', path: 'slack', label: he.nav.slack, chip: he.nav.chips.slack, book: 'settings', roles: ADMIN, platformOnly: true },
-      { id: 'notifications', path: 'notifications', label: he.nav.notifications, chip: he.nav.chips.notifications, book: 'settings', roles: ADMIN },
       { id: 'battalions', path: 'battalions', label: he.nav.battalions, chip: he.nav.chips.battalions, book: 'platform', roles: ADMIN, platformOnly: true },
       { id: 'backups', path: 'backups', label: he.nav.backups, chip: he.nav.chips.backups, book: 'platform', roles: ADMIN, platformOnly: true },
     ],
@@ -213,6 +212,14 @@ export const HUBS: readonly HubDef[] = [
     label: he.nav.help,
     group: 'account',
     tabs: [{ id: 'help', path: '', label: he.nav.help, roles: STAFF }],
+  },
+  {
+    // Every person who can receive notifications turns them on for their own devices here.
+    id: 'notifications',
+    path: '/notifications',
+    label: he.nav.notifications,
+    group: 'account',
+    tabs: [{ id: 'notifications', path: '', label: he.nav.notifications, roles: STAFF }],
   },
   {
     id: 'security',
@@ -301,6 +308,7 @@ function landingTab(role: Role): TabId {
  * keep working; whoever lands on a new address they may not open is bounced by the catch-all as before.
  */
 export const LEGACY_REDIRECTS: Record<string, TabId> = {
+  '/system/notifications': 'notifications',
   '/documents': 'documents',
   '/ifsun': 'ifsun',
   '/service-periods': 'servicePeriods',

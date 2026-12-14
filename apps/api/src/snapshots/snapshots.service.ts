@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notifications/notifications.service';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
@@ -12,6 +13,9 @@ import { SlackConfigService } from '../slack/slack-config.service';
 import { ExcelExportService } from '../excel/excel-export.service';
 import type { AuthUser } from '../auth/auth.types';
 
+const JOB = 'הגיבוי היומי';
+const NOT_CONFIGURED = 'Slack אינו מוגדר';
+
 @Injectable()
 export class SnapshotsService {
   private readonly logger = new Logger(SnapshotsService.name);
@@ -22,6 +26,7 @@ export class SnapshotsService {
     private readonly config: ConfigService,
     private readonly tenants: TenantService,
     private readonly slackConfig: SlackConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private get dir(): string {
@@ -104,12 +109,17 @@ export class SnapshotsService {
     this.logger.log('Running daily snapshot');
     // One snapshot per battalion, each from that battalion's own rows.
     await this.tenants.forEachBattalion(
-      async () => {
+      async (battalionId) => {
         const { id } = await this.create('daily');
-        await this.sendToSlack(id);
+        const sent = await this.sendToSlack(id);
+        // A battalion with no channel has no Slack by choice; only a real failure is news.
+        if (!sent.sent && sent.error !== NOT_CONFIGURED) await this.notifications.jobFailed(JOB, battalionId, `נשמר אבל לא נשלח לסלאק (${sent.error ?? 'שגיאה'})`);
         await this.pruneOldDaily();
       },
-      (battalionId, e) => this.logger.error(`Daily snapshot failed for ${battalionId}`, e instanceof Error ? e.stack : String(e)),
+      (battalionId, e) => {
+        this.logger.error(`Daily snapshot failed for ${battalionId}`, e instanceof Error ? e.stack : String(e));
+        void this.notifications.jobFailed(JOB, battalionId, e instanceof Error ? e.message : String(e));
+      },
     );
   }
 

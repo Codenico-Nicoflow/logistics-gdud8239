@@ -8,6 +8,7 @@ import type {
   PushStatus,
   PushSendOutcome,
   PushSubscriptionBody,
+  NotificationsList,
   CreatedBattalion,
   NewBattalionInput,
   PlatformBattalion,
@@ -160,6 +161,7 @@ export const api = createApi({
     'Modules',
     'Slack',
     'Push',
+    'Notifications',
     'Platform',
     'Signatures',
     'Soldiers',
@@ -583,6 +585,19 @@ export const api = createApi({
     sendTestPush: build.mutation<PushSendOutcome, void>({
       query: () => ({ url: '/push/test', method: 'POST' }),
       invalidatesTags: ['Push'],
+    }),
+    // --- the bell: this user's notifications ---
+    notifications: build.query<NotificationsList, void>({
+      query: () => '/notifications',
+      providesTags: ['Notifications'],
+    }),
+    markNotificationRead: build.mutation<void, string>({
+      query: (id) => ({ url: `/notifications/${id}/read`, method: 'POST' }),
+      invalidatesTags: ['Notifications'],
+    }),
+    markAllNotificationsRead: build.mutation<void, void>({
+      query: () => ({ url: '/notifications/read-all', method: 'POST' }),
+      invalidatesTags: ['Notifications'],
     }),
     // --- optional modules ---
     modules: build.query<ModulesInfo, void>({
@@ -1219,6 +1234,9 @@ export const {
   useSubscribePushMutation,
   useUnsubscribePushMutation,
   useSendTestPushMutation,
+  useNotificationsQuery,
+  useMarkNotificationReadMutation,
+  useMarkAllNotificationsReadMutation,
   useSetModuleMutation,
   usePlatformBattalionsQuery,
   useCreateBattalionMutation,

@@ -28,6 +28,20 @@ export type PushStatus = { publicKey: string | null; devices: number };
 /** What a test send reached: delivered, dropped as gone (app deleted, permission revoked), or failed. */
 export type PushSendOutcome = { sent: number; removed: number; failed: number };
 
+/** One entry in the bell. `resolvedAt`: what it asked for was done after all (shown as טופל). */
+export type NotificationItem = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  url: string | null;
+  createdAt: string;
+  readAt: string | null;
+  resolvedAt: string | null;
+};
+
+export type NotificationsList = { items: NotificationItem[]; unread: number };
+
 /** `PushSubscription.toJSON()` as the API takes it. */
 export type PushSubscriptionBody = { endpoint: string; keys: { p256dh: string; auth: string } };
 

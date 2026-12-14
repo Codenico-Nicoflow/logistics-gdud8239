@@ -815,3 +815,23 @@ input[type='date']::-webkit-date-and-time-value {
 @media (prefers-reduced-motion: reduce) {
   .stock-pop, .qm-row { animation: none !important; }
 }
+
+/* The bell's panel drops from the bell: down from the bar on a phone, out of the rail on a desk. A ring pulses
+ * once on the badge when new notifications arrive, not forever. */
+.bell-panel {
+  animation: bell-panel-in 320ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
+  transform-origin: top right;
+}
+@keyframes bell-panel-in {
+  from { opacity: 0; transform: translateY(-0.5rem) scale(0.97); }
+}
+.bell-item {
+  animation: view-in 340ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+.bell-badge-pop {
+  animation: stock-pop 520ms cubic-bezier(0.34, 1.6, 0.5, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bell-panel, .bell-item, .bell-badge-pop { animation: none !important; }
+}
