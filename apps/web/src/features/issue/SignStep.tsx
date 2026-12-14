@@ -101,7 +101,7 @@ export function SignStep({
           <p className="text-meta text-ink-soft">{he.form1008.declaration}</p>
         </div>
 
-        <SignaturePad onChange={onSignature} disabled={isSubmitting} />
+        <SignaturePad value={signature} onChange={onSignature} disabled={isSubmitting} />
 
         {error && (
           <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">

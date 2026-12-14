@@ -42,6 +42,7 @@ export function SignerFields({
         {he.ifsun.signHere} <span className="font-normal text-graphite">— {hint}</span>
       </p>
       <SignaturePad
+        value={image}
         disabled={disabled}
         onChange={(v) => {
           setImage(v);

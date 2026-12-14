@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from './ui';
 import { he } from '../i18n/he';
 
+// Wider than the ~20px iOS reserves for its edge swipe, with room for a finger's width.
+const EDGE_GESTURE_ZONE = 28;
+
 /**
  * Where the soldier signs.
  *
@@ -13,13 +16,22 @@ import { he } from '../i18n/he';
  */
 export function SignaturePad({
   onChange,
+  value = null,
   disabled = false,
 }: {
   /** The drawing as a PNG data URL, or null once it is cleared. */
   onChange: (dataUrl: string | null) => void;
+  /**
+   * A signature already drawn in this run, painted back when the pad mounts. Stepping back from the sign
+   * step and forward again remounts the pad; without this the box looked empty while the form still held
+   * (and would submit) the earlier drawing.
+   */
+  value?: string | null;
   disabled?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const initialValue = useRef(value);
   const drawing = useRef(false);
   const [hasInk, setHasInk] = useState(false);
   // The stroke's own record of whether anything was drawn. `hasInk` is state, so a quick stroke can lift
@@ -52,14 +64,46 @@ export function SignaturePad({
     ctx.strokeStyle = '#14181c';
   }, []);
 
+  /**
+   * iOS Safari (and Android's gesture navigation) take a swipe that starts near the screen's edge as
+   * "back" before the page ever sees it, so `touch-action: none` cannot keep it: a stroke begun at the
+   * side of a full-width box left the form. On touch screens the box is pulled in until it clears that zone.
+   */
+  const clearEdges = useCallback(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const rect = box.getBoundingClientRect();
+    const left = touch ? Math.max(0, EDGE_GESTURE_ZONE - rect.left) : 0;
+    const right = touch ? Math.max(0, EDGE_GESTURE_ZONE - (window.innerWidth - rect.right)) : 0;
+    box.style.paddingLeft = `${left}px`;
+    box.style.paddingRight = `${right}px`;
+  }, []);
+
   useEffect(() => {
+    clearEdges();
     fit();
+    const initial = initialValue.current;
+    if (initial) {
+      const canvas = canvasRef.current;
+      const image = new Image();
+      image.onload = () => {
+        const ctx = canvas?.getContext('2d');
+        if (!canvas || !ctx || inked.current) return;
+        const rect = canvas.getBoundingClientRect();
+        ctx.drawImage(image, 0, 0, rect.width, rect.height);
+        inked.current = true;
+        setHasInk(true);
+      };
+      image.src = initial;
+    }
     // Rotating a phone mid-signature resizes the canvas, which clears it; the
     // soldier is told by the empty box and signs again, rather than the form
     // keeping a half-drawn stroke.
     // Only a real change of width. A phone's address bar or keyboard also fires resize, and wiping a
     // finished signature for that would look like the pad "does nothing".
     const onResize = (): void => {
+      clearEdges();
       const width = canvasRef.current?.getBoundingClientRect().width ?? 0;
       if (Math.abs(width - lastWidth.current) < 1) return;
       fit();
@@ -69,7 +113,7 @@ export function SignaturePad({
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [fit]);
+  }, [fit, clearEdges]);
 
   function pointIn(e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -123,27 +167,29 @@ export function SignaturePad({
 
   return (
     <div>
-      <div className="relative">
-        <canvas
-          ref={canvasRef}
-          onPointerDown={start}
-          onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={end}
-          // Without this a drag on a phone scrolls the page instead of drawing.
-          style={{ touchAction: 'none' }}
-          className={`block h-40 w-full rounded-ctl border-2 bg-white ${
-            hasInk ? 'border-field' : 'border-dashed border-rule-strong'
-          } ${disabled ? 'opacity-50' : 'cursor-crosshair'}`}
-        />
-        {/* The baseline, as on the paper form. Drawn behind the ink rather than
+      <div ref={boxRef}>
+        <div className="relative">
+          <canvas
+            ref={canvasRef}
+            onPointerDown={start}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerCancel={end}
+            // Without this a drag on a phone scrolls the page instead of drawing.
+            style={{ touchAction: 'none' }}
+            className={`block h-40 w-full rounded-ctl border-2 bg-white ${
+              hasInk ? 'border-field' : 'border-dashed border-rule-strong'
+            } ${disabled ? 'opacity-50' : 'cursor-crosshair'}`}
+          />
+          {/* The baseline, as on the paper form. Drawn behind the ink rather than
             on the canvas, so clearing the signature does not erase it. */}
-        <span className="pointer-events-none absolute inset-x-6 bottom-9 border-b border-rule-strong" />
-        {!hasInk && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-meta text-graphite">
-            {he.form1008.signHere}
-          </span>
-        )}
+          <span className="pointer-events-none absolute inset-x-6 bottom-9 border-b border-rule-strong" />
+          {!hasInk && (
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-meta text-graphite">
+              {he.form1008.signHere}
+            </span>
+          )}
+        </div>
       </div>
       <div className="mt-2 flex items-center justify-between">
         <span className="text-meta text-graphite">{he.form1008.signHint}</span>
