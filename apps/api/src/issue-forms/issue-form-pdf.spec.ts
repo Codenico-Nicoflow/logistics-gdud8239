@@ -37,7 +37,7 @@ describe('issue form PDF', () => {
   });
 
   it('continues a long form on further whole sheets', async () => {
-    const pdf = await buildIssueFormsPdf([form(30, null)], unit, () => undefined, 't');
+    const pdf = await buildIssueFormsPdf([form(60, null)], unit, () => undefined, 't');
     expect(pages(pdf)).toBe(3);
   });
 

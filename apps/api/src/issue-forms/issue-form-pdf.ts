@@ -21,11 +21,11 @@ const LEFT = MARGIN;
 const RIGHT = PAGE_W - MARGIN;
 const WIDTH = RIGHT - LEFT;
 
-const BODY = 10.5;
+const BODY = 9;
 const SMALL = 9;
-const LINE = 13.5;
-const PAD = 5;
-const MIN_ROW = 20;
+const LINE = 11.5;
+const PAD = 3;
+const MIN_ROW = 16;
 const GREY = '#e8e8e8';
 const MUTED = '#777777';
 
