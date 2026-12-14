@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../prisma/prisma.service';
 import { isPushEndpoint } from './push-endpoint';
+import { WebPushError } from 'web-push';
 import { PushService } from './push.service';
 
 const sendNotification = vi.hoisted(() => vi.fn());
@@ -9,7 +10,6 @@ vi.mock('web-push', async (importOriginal) => {
   const real = await importOriginal<typeof import('web-push')>();
   return { ...real, sendNotification };
 });
-const { WebPushError } = await import('web-push');
 
 describe('isPushEndpoint', () => {
   it.each([
