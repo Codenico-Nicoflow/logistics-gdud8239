@@ -64,6 +64,8 @@ const reissueDraftName = (soldierId: string): string => `reissue:${soldierId}`;
 import { CompanyPrint } from './CompanyPrint';
 import { storedAtRisk } from './storedAtRisk';
 import { useCompanies } from '../companies/useCompanies';
+import { useHistorySelection } from '../../lib/useHistorySelection';
+import { useUrlTab } from '../../lib/useUrlTab';
 
 const PAGE_SIZE = 100;
 
@@ -103,7 +105,7 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
   const [company, setCompany] = useState<Company | ''>('');
   const [itemIds, setItemIds] = useState<string[]>([]);
   const [match, setMatch] = useState<ItemMatch>('any');
-  const [selectedId, setSelectedId] = useState<string | null>(arrivedWith?.soldierId ?? null);
+  const [selectedId, setSelectedId] = useHistorySelection('soldier', arrivedWith?.soldierId ?? null);
 
   const items = useItemsQuery();
   const { data, isLoading, isFetching } = useSignatureHoldersQuery({
@@ -230,7 +232,7 @@ function SoldierDetail({
   isAdmin: boolean;
 }) {
   const { nameOf } = useCompanies();
-  const [tab, setTab] = useState<'items' | 'form'>('items');
+  const [tab, setTab] = useUrlTab('tab', ['items', 'form'] as const, 'items');
   const [reissuing, setReissuing] = useState(false);
   const [confirmingReturnAll, setConfirmingReturnAll] = useState(false);
   const [storing, setStoring] = useState<StorableSignature | null>(null);

@@ -7,6 +7,7 @@ import { normalizeSearch } from '../../lib/search';
 import type { QmSummaryRow } from '../../lib/types';
 import { CountDetail } from './CountDetail';
 import { countedValue, EMPTY_DRAFT, loadCountDraft, saveCountDraft, type CountDraft } from './qmCountDraft';
+import { useUrlTab } from '../../lib/useUrlTab';
 
 const t = he.quartermaster.summary;
 
@@ -25,7 +26,7 @@ const gapOf = (row: QmSummaryRow, counted: number): number => counted + row.held
  * moves the stock; a gap is put right with a קליטה or a גריעה, so every correction has its own reason.
  */
 export function QuartermasterSummaryPage() {
-  const [view, setView] = useState<'count' | 'history'>('count');
+  const [view, setView] = useUrlTab('view', ['count', 'history'] as const, 'count');
   return (
     <div className="space-y-5">
       <div>

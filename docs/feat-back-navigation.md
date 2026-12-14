@@ -61,3 +61,21 @@ Every `Modal` renders `<BackCloses>` (when inside a router), and so does the pho
 - A rail link tapped in the open phone menu uses `replace`, so the screen takes the menu's own entry.
 - Steps inside a dialog use `useFlowSteps(..., { fresh: true })` (the add-אפסון picker: soldier → items). Its
   signing step is a dialog on top, so back from it returns to the items, and storing closes everything.
+
+## List/detail and tabs
+
+- `useHistorySelection(key, initial)` (`lib/useHistorySelection.ts`), used by חתימות (soldier) and ערכות (item).
+  On a narrow screen (below `lg`, where the detail replaces the list) picking a row pushes an entry, so back
+  returns to the list with its search and filters, scrolled to where it was. On a wide screen picking replaces the
+  entry. The "back to the list" button is the same back.
+- `useUrlTab(param, values, fallback)` (`lib/useUrlTab.ts`): tabs and views inside a screen live in the address
+  with `replace` (a reload keeps them; back ignores them). Used by the soldier's tabs on חתימות, the אפסון tabs,
+  the מסכם today/history view and the אפסנאות summary's count/history view.
+
+## Checklist for new screens
+
+- Several steps → `useFlowSteps`, never a `useState` step.
+- A dialog → `Modal` (it handles back); its `onClose` must be the harmless way out.
+- List replaced by detail on a phone → `useHistorySelection`.
+- Tabs → `useUrlTab`.
+- Typed work that is not sent yet → a draft (`lib/localDraft.ts`); signatures never.

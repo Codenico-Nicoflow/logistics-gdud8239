@@ -23,6 +23,7 @@ import { useSlack } from '../slack/useSlack';
 import { he } from '../../i18n/he';
 import { todayIso } from '../../lib/dates';
 import { MesakemHistory } from './MesakemHistory';
+import { useUrlTab } from '../../lib/useUrlTab';
 
 /** Why מצבה here is less than the total: where the rest is. Nothing when everything is at the armory. */
 function AwayNote({ row }: { row: { authorizedQty: number; yamahQty: number; repairQty: number } }) {
@@ -32,7 +33,7 @@ function AwayNote({ row }: { row: { authorizedQty: number; yamahQty: number; rep
 
 /** The מסכם: today's sheet, and the days already finished. */
 export function SummaryPage() {
-  const [view, setView] = useState<'today' | 'history'>('today');
+  const [view, setView] = useUrlTab('view', ['today', 'history'] as const, 'today');
   return (
     <div className="space-y-5">
       <div>

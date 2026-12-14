@@ -25,6 +25,7 @@ import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { itemMatches, normalizeSearch } from '../../lib/search';
 import type { Item, ItemKitDetail, KitSnapshotLine } from '../../lib/types';
+import { useHistorySelection } from '../../lib/useHistorySelection';
 
 type DraftLine = { item: Item; quantity: string };
 
@@ -42,7 +43,7 @@ export function KitsPage() {
   const items = useItemsQuery();
   const kits = useItemKitsQuery();
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useHistorySelection('kit');
 
   const lineCountById = useMemo(
     () => new Map((kits.data ?? []).map((k) => [k.baseItem.id, k.lineCount])),

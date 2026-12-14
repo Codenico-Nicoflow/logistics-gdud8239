@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
 import { store } from '../../app/store';
 import { ToastProvider } from '../../components/toast';
 import { he } from '../../i18n/he';
@@ -58,7 +59,9 @@ function show(over: Record<string, unknown> = {}): void {
   render(
     <Provider store={store}>
       <ToastProvider>
-        <KitsPage />
+        <MemoryRouter>
+          <KitsPage />
+        </MemoryRouter>
       </ToastProvider>
     </Provider>,
   );
