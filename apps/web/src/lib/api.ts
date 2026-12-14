@@ -5,6 +5,9 @@ import type {
   BattalionInfo,
   ModulesInfo,
   SlackOverview,
+  PushStatus,
+  PushSendOutcome,
+  PushSubscriptionBody,
   CreatedBattalion,
   NewBattalionInput,
   PlatformBattalion,
@@ -156,6 +159,7 @@ export const api = createApi({
     'Battalion',
     'Modules',
     'Slack',
+    'Push',
     'Platform',
     'Signatures',
     'Soldiers',
@@ -562,6 +566,23 @@ export const api = createApi({
     setSlackChannel: build.mutation<SlackOverview, { kind: string; channelId: string | null }>({
       query: ({ kind, channelId }) => ({ url: `/slack/${kind}`, method: 'PUT', body: { channelId } }),
       invalidatesTags: ['Slack'],
+    }),
+    // --- push notifications: this user's devices ---
+    pushStatus: build.query<PushStatus, void>({
+      query: () => '/push',
+      providesTags: ['Push'],
+    }),
+    subscribePush: build.mutation<void, PushSubscriptionBody>({
+      query: (body) => ({ url: '/push/subscriptions', method: 'POST', body }),
+      invalidatesTags: ['Push'],
+    }),
+    unsubscribePush: build.mutation<void, string>({
+      query: (endpoint) => ({ url: '/push/subscriptions', method: 'DELETE', body: { endpoint } }),
+      invalidatesTags: ['Push'],
+    }),
+    sendTestPush: build.mutation<PushSendOutcome, void>({
+      query: () => ({ url: '/push/test', method: 'POST' }),
+      invalidatesTags: ['Push'],
     }),
     // --- optional modules ---
     modules: build.query<ModulesInfo, void>({
@@ -1194,6 +1215,10 @@ export const {
   useModulesQuery,
   useSlackQuery,
   useSetSlackChannelMutation,
+  usePushStatusQuery,
+  useSubscribePushMutation,
+  useUnsubscribePushMutation,
+  useSendTestPushMutation,
   useSetModuleMutation,
   usePlatformBattalionsQuery,
   useCreateBattalionMutation,

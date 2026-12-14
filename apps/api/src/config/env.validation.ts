@@ -66,6 +66,20 @@ export class EnvVars {
   @IsNumberString()
   TRUST_PROXY_HOPS?: string;
 
+  /** Web Push (VAPID). All three or none: without them the app has no push notifications. See docs/feat-push-spike.md. */
+  @IsOptional()
+  @IsString()
+  VAPID_PUBLIC_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  VAPID_PRIVATE_KEY?: string;
+
+  /** A mailto: or https: contact the push services can reach; Apple rejects a localhost one. */
+  @IsOptional()
+  @IsString()
+  VAPID_SUBJECT?: string;
+
   /** Test-only escape hatch for rate limits; never set this in production. */
   @IsOptional()
   @IsBooleanString()

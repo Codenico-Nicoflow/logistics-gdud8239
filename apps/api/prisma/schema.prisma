@@ -178,6 +178,7 @@ model Battalion {
   ifsunRecords               IfsunRecord[]
   attendanceWeekSends        AttendanceWeekSend[]
   appSettings                AppSetting[]
+  pushSubscriptions          PushSubscription[]
   securityEvents             SecurityEvent[]
 
   @@map("battalions")
@@ -291,6 +292,7 @@ model User {
   issueFormAmendments IssueFormAmendment[]
   dailySummaryLines   DailySummaryLine[]
   countReopens        CountSessionReopen[]
+  pushSubscriptions   PushSubscription[]
 
   @@unique([actsForId, battalionId])
   @@index([battalionId])
@@ -315,6 +317,29 @@ model RefreshToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+/// A device that agreed to receive push notifications for this user: a phone with the app on its home
+/// screen, or a desktop browser. One user may have several. Removed when the push service reports it gone.
+/// See docs/feat-push-spike.md.
+model PushSubscription {
+  id          String    @id @default(uuid())
+  /// Tenant. Defaults to the current battalion in the DB (`current_battalion_id()`), so a create
+  /// never has to pass it; see docs/feat-mt-foundation.md.
+  battalionId String    @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion   Battalion @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The push service URL the browser handed out; posting to it is how a message reaches the device.
+  endpoint    String
+  p256dh      String
+  auth        String
+  userAgent   String?   @map("user_agent")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@unique([userId, endpoint])
+  @@index([battalionId, userId])
+  @@map("push_subscriptions")
 }
 
 // ---------- people ----------
