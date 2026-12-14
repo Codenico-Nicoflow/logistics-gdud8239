@@ -34,7 +34,7 @@ import { he } from '../../i18n/he';
 import { ItemOrderDialog } from './ItemOrderDialog';
 import { IFSUN_DEFAULT_CATEGORIES, type DeletionCheck, type Item, type ItemCategory, type ItemInstanceWithHolder } from '../../lib/types';
 
-const CATEGORIES: ItemCategory[] = ['WEAPON', 'OPTICS', 'DRONE', 'GEAR', 'AMMO'];
+const CATEGORIES: ItemCategory[] = ['WEAPON', 'OPTICS', 'DRONE', 'ACCESSORY', 'GEAR', 'AMMO'];
 
 export function CatalogPage() {
   const { data: items, isLoading } = useItemsQuery();
