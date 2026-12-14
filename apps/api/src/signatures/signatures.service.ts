@@ -38,22 +38,16 @@ function searchClauses(raw: string): Prisma.SignatureWhereInput[] {
     { itemInstance: { serial: { contains: q, mode: 'insensitive' } } },
   ];
 
+  // Every word of a long or compound name must be found in the first or the last name, in any order.
   const parts = q.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
-    const [first, ...rest] = parts;
-    const last = rest.join(' ');
     clauses.push({
-      AND: [
-        { soldier: { firstName: { contains: first as string, mode: 'insensitive' } } },
-        { soldier: { lastName: { contains: last, mode: 'insensitive' } } },
-      ],
-    });
-    // Also the other way round, since people write the surname first too.
-    clauses.push({
-      AND: [
-        { soldier: { lastName: { contains: first as string, mode: 'insensitive' } } },
-        { soldier: { firstName: { contains: last, mode: 'insensitive' } } },
-      ],
+      AND: parts.map((word) => ({
+        OR: [
+          { soldier: { firstName: { contains: word, mode: 'insensitive' } } },
+          { soldier: { lastName: { contains: word, mode: 'insensitive' } } },
+        ],
+      })),
     });
   }
   return clauses;
@@ -80,12 +74,10 @@ function soldierClauses(raw: string): Prisma.SoldierWhereInput[] {
 
   const parts = q.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
-    const [first, ...rest] = parts;
     clauses.push({
-      AND: [
-        { firstName: { contains: first as string, mode: 'insensitive' } },
-        { lastName: { contains: rest.join(' '), mode: 'insensitive' } },
-      ],
+      AND: parts.map((word) => ({
+        OR: [{ firstName: { contains: word, mode: 'insensitive' } }, { lastName: { contains: word, mode: 'insensitive' } }],
+      })),
     });
   }
   return clauses;
