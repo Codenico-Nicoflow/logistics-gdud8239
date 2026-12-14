@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { createPortal } from 'react-dom';
 import { useItemsQuery, useSubmitIntakeMutation } from '../../lib/api';
 import {
@@ -16,6 +17,7 @@ import {
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import type { Item, IntakeRow } from '../../lib/types';
+import { clearLocalDraft, readLocalDraft, useDraftScope, writeLocalDraft } from '../../lib/localDraft';
 import { isKitItem } from '../../lib/types';
 
 /** One row being typed into the grid, before it is sent. */
@@ -28,6 +30,26 @@ type DraftRow = {
   quantity: string;
   notes: string;
 };
+
+const DRAFT = 'intake';
+const itemShape = z.custom<Item>(
+  (v) => typeof v === 'object' && v !== null && 'id' in v && typeof v.id === 'string' && 'name' in v && typeof v.name === 'string',
+);
+const draftSchema = z.array(
+  z.object({
+    key: z.string(),
+    query: z.string(),
+    item: itemShape.nullable(),
+    kind: z.enum(['serial', 'bulk']),
+    serial: z.string(),
+    quantity: z.string(),
+    notes: z.string(),
+  }),
+);
+
+function isBlank(r: DraftRow): boolean {
+  return !r.item && !r.query.trim() && !r.serial.trim() && !r.quantity.trim() && !r.notes.trim();
+}
 
 function emptyRow(): DraftRow {
   return {
@@ -52,6 +74,20 @@ function emptyRow(): DraftRow {
 export function IntakePage() {
   const items = useItemsQuery();
   const [rows, setRows] = useState<DraftRow[]>([emptyRow()]);
+  // A long list of מסדים typed from a delivery sheet is exactly what a stray back swipe used to wipe out.
+  const scope = useDraftScope();
+  const [restoredFor, setRestoredFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (scope === null || restoredFor === scope) return;
+    setRestoredFor(scope);
+    const saved = readLocalDraft(DRAFT, scope, draftSchema);
+    if (saved && saved.length > 0) setRows(saved);
+  }, [scope, restoredFor]);
+  useEffect(() => {
+    if (restoredFor === null) return;
+    if (rows.every(isBlank)) clearLocalDraft(DRAFT, restoredFor);
+    else writeLocalDraft(DRAFT, restoredFor, rows);
+  }, [rows, restoredFor]);
   const [submit, { isLoading, error }] = useSubmitIntakeMutation();
   const toast = useToast();
 

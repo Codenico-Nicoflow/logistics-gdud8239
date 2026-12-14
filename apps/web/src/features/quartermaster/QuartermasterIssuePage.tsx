@@ -269,7 +269,7 @@ function Basket({
               <p className="text-meta text-ink-soft">{t.issue.sign.declaration[kind === 'ISSUE' ? 'ISSUE' : 'UPDATE']}</p>
             </div>
 
-            <SignaturePad onChange={setSignature} disabled={isLoading} />
+            <SignaturePad value={signature} onChange={setSignature} disabled={isLoading} />
 
             {apiErrorMessage(error) && (
               <p role="alert" className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">

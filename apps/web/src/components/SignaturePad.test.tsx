@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { SignaturePad } from './SignaturePad';
+import { he } from '../i18n/he';
 
 const PNG = 'data:image/png;base64,AAAA';
 
@@ -39,5 +40,39 @@ describe('SignaturePad', () => {
     onChange.mockClear();
     window.dispatchEvent(new Event('resize'));
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('pulls the box clear of the screen edges on a touch screen, where a stroke there is taken as "back"', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' }));
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: window.innerWidth - 14, height: 160, left: 4, top: 0, right: window.innerWidth - 10, bottom: 160, x: 4, y: 0, toJSON: () => ({}),
+    });
+    const { container } = render(<SignaturePad onChange={vi.fn()} />);
+    const box = canvas(container).parentElement?.parentElement as HTMLElement;
+    expect(box.style.paddingLeft).toBe('24px');
+    expect(box.style.paddingRight).toBe('18px');
+    vi.unstubAllGlobals();
+  });
+
+  it('leaves the box alone with a mouse, where there is no edge gesture', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const { container } = render(<SignaturePad onChange={vi.fn()} />);
+    const box = canvas(container).parentElement?.parentElement as HTMLElement;
+    expect(box.style.paddingLeft).toBe('0px');
+    vi.unstubAllGlobals();
+  });
+
+  it('paints back a signature already drawn in this run, so stepping back and forward does not hide it', () => {
+    class LoadingImage {
+      onload: (() => void) | null = null;
+      set src(_: string) {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal('Image', LoadingImage);
+    const { container, queryByText } = render(<SignaturePad value={PNG} onChange={vi.fn()} />);
+    expect(canvas(container).className).toContain('border-field');
+    expect(queryByText(he.form1008.signHere)).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

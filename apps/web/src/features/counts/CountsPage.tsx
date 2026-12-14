@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { z } from 'zod';
+import { clearLocalDraft, readLocalDraft, useDraftScope, writeLocalDraft } from '../../lib/localDraft';
 import {
   useCountSheetQuery,
   useSaveCountMutation,
@@ -28,6 +30,19 @@ import { he } from '../../i18n/he';
 import { todayIso } from '../../lib/dates';
 import type { CountShift } from '../../lib/types';
 
+// The typed signer details of a sheet not yet saved. The signature images are left out on purpose:
+// they are drawn for exactly what is on screen and never kept on the device.
+const signerDraftSchema = z.object({
+  responsibleName: z.string(),
+  responsiblePn: z.string(),
+  responsibleRank: z.string(),
+  officerName: z.string(),
+  officerPn: z.string(),
+  officerRank: z.string(),
+});
+type SignerDraft = z.infer<typeof signerDraftSchema>;
+const signerDraftName = (date: string, shift: CountShift): string => `counts-signers:${date}:${shift}`;
+
 /**
  * `ספירת נשקיה` — the two-party sign-off on the day's already-entered מסכם
  * figure (`בנשקייה`). Shows only that one number per item, read-only: the
@@ -48,6 +63,27 @@ export function CountsPage() {
   const [officerSignature, setOfficerSignature] = useState<string | null>(null);
 
   const { data, isLoading, isFetching } = useCountSheetQuery({ date, shift });
+  const scope = useDraftScope();
+  const draftName = signerDraftName(date, shift);
+  const signerText: SignerDraft = {
+    responsibleName,
+    responsiblePn,
+    responsibleRank,
+    officerName,
+    officerPn,
+    officerRank,
+  };
+  /** Only what the operator typed is drafted: a value that merely came from the server is not unsaved work. */
+  function editSigner(patch: Partial<SignerDraft>): void {
+    const next = { ...signerText, ...patch };
+    setResponsibleName(next.responsibleName);
+    setResponsiblePn(next.responsiblePn);
+    setResponsibleRank(next.responsibleRank);
+    setOfficerName(next.officerName);
+    setOfficerPn(next.officerPn);
+    setOfficerRank(next.officerRank);
+    writeLocalDraft(draftName, scope, next);
+  }
   const [save, { isLoading: isSaving, error }] = useSaveCountMutation();
   const [close, { isLoading: isClosing, error: closeError }] = useCloseCountMutation();
   const [reopen, { isLoading: isReopening }] = useReopenCountMutation();
@@ -82,7 +118,19 @@ export function CountsPage() {
     setOfficerPn(signers.officerPn ?? '');
     setOfficerRank(signers.officerRank ?? '');
     setOfficerSignature(signers.officerSignatureImage ?? null);
-  }, [signers]);
+    // Details typed but not yet saved win over the stored ones, so leaving the screen mid-sheet costs nothing.
+    const draft = readLocalDraft(draftName, scope, signerDraftSchema);
+    if (draft) {
+      setResponsibleName(draft.responsibleName);
+      setResponsiblePn(draft.responsiblePn);
+      setResponsibleRank(draft.responsibleRank);
+      setOfficerName(draft.officerName);
+      setOfficerPn(draft.officerPn);
+      setOfficerRank(draft.officerRank);
+    }
+    // Not keyed on the draft's name: it changes with the date the moment it is picked, while `signers` still holds
+    // the previous sheet's, and the draft of one day must never be laid over another day's signers.
+  }, [signers, scope]);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
@@ -104,6 +152,7 @@ export function CountsPage() {
   async function submit(): Promise<void> {
     const result = await save(buildBody());
     if (result.data) {
+      clearLocalDraft(draftName, scope);
       toast.success({ title: he.toast.countSaved });
     } else {
       toast.error({ title: he.toast.failed, detail: apiErrorMessage(result.error) ?? undefined });
@@ -151,6 +200,7 @@ export function CountsPage() {
       toast.error({ title: he.toast.failed, detail: apiErrorMessage(saveResult.error) ?? undefined });
       return;
     }
+    clearLocalDraft(draftName, scope);
     const closeResult = await close(saveResult.data.id);
     if (closeResult.data) {
       toast.success({ title: he.counts.closed });
@@ -302,11 +352,11 @@ export function CountsPage() {
           <SignerCard
             title={he.counts.responsible}
             name={responsibleName}
-            onNameChange={setResponsibleName}
+            onNameChange={(v) => editSigner({ responsibleName: v })}
             pn={responsiblePn}
-            onPnChange={setResponsiblePn}
+            onPnChange={(v) => editSigner({ responsiblePn: v })}
             rank={responsibleRank}
-            onRankChange={setResponsibleRank}
+            onRankChange={(v) => editSigner({ responsibleRank: v })}
             signature={responsibleSignature}
             onSignatureChange={setResponsibleSignature}
             disabled={isClosed}
@@ -314,11 +364,11 @@ export function CountsPage() {
           <SignerCard
             title={he.counts.officer}
             name={officerName}
-            onNameChange={setOfficerName}
+            onNameChange={(v) => editSigner({ officerName: v })}
             pn={officerPn}
-            onPnChange={setOfficerPn}
+            onPnChange={(v) => editSigner({ officerPn: v })}
             rank={officerRank}
-            onRankChange={setOfficerRank}
+            onRankChange={(v) => editSigner({ officerRank: v })}
             signature={officerSignature}
             onSignatureChange={setOfficerSignature}
             disabled={isClosed}
@@ -603,7 +653,7 @@ function SignerCard({
             </div>
           )
         ) : (
-          <SignaturePad onChange={onSignatureChange} />
+          <SignaturePad value={signature} onChange={onSignatureChange} />
         )}
       </div>
     </div>
