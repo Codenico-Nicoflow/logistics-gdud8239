@@ -65,8 +65,18 @@ export const he = {
       dailyMovements: 'תנועות',
       qmSummary: 'מסכם וספירה',
       qmMovements: 'תנועות',
+      users: 'משתמשים',
+      companies: 'פלוגות',
+      identity: 'זהות הגדוד',
+      modules: 'מודולים',
+      slack: 'Slack',
+      notifications: 'התראות',
+      battalions: 'גדודים',
+      backups: 'גיבויים',
     },
     chipsLabel: 'דוחות בקבוצה',
+    /** The books inside מערכת: one top tab each, the individual screens as chips under it. */
+    systemBooks: { org: 'ארגון', settings: 'הגדרות', platform: 'פלטפורמה' },
   },
 
   auth: {
