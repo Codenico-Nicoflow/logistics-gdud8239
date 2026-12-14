@@ -19,6 +19,8 @@ import { RETURN_EVERYONE_PHRASE, type ReturnEveryoneDto } from './dto/return-eve
 import type { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { Paginated } from '../common/pagination.dto';
 import type { CompanyCode } from '../companies/company-code';
+import { CompaniesService } from '../companies/companies.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** Postgres error code for a unique-constraint violation. */
 const UNIQUE_VIOLATION = 'P2002';
@@ -83,13 +85,62 @@ function soldierClauses(raw: string): Prisma.SoldierWhereInput[] {
   return clauses;
 }
 
+/** A soldier released from the armory while still holding אפסנאות equipment (an admin's override). */
+export type ReleasedWithQm = { soldierId: string; name: string; company: CompanyCode; kinds: number };
+
 @Injectable()
 export class SignaturesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly modules: ModulesService,
     private readonly events: SecurityEventsService,
+    private readonly notifications: NotificationsService,
+    private readonly companies: CompaniesService,
   ) {}
+
+  /**
+   * Soldiers an admin let leave the armory clear while אפסנאות still had equipment on them, per transaction. Kept
+   * aside and announced only after the commit: a return that rolled back must not tell anyone a soldier left.
+   */
+  private readonly releases = new WeakMap<object, ReleasedWithQm[]>();
+
+  /** For a caller that runs its own transaction (the Excel sync): collect here, then `announceReleases` after it commits. */
+  trackReleases(tx: Prisma.TransactionClient): ReleasedWithQm[] {
+    const list: ReleasedWithQm[] = [];
+    this.releases.set(tx, list);
+    return list;
+  }
+
+  private async returning<T>(actor: AuthUser, run: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout: number; maxWait: number }): Promise<T> {
+    let released: ReleasedWithQm[] = [];
+    const result = await this.prisma.$transaction(async (tx) => {
+      released = this.trackReleases(tx);
+      return run(tx);
+    }, options);
+    await this.announceReleases(released, actor);
+    return result;
+  }
+
+  /** One notification per action, however many soldiers it released: crediting everyone must not send 40. */
+  async announceReleases(released: ReleasedWithQm[], actor: AuthUser): Promise<void> {
+    const unique = [...new Map(released.map((r) => [r.soldierId, r])).values()];
+    const first = unique[0];
+    if (!first) return;
+    const names = await this.companies.nameByCode();
+    const who = (r: ReleasedWithQm): string => `${r.name} (${names.get(r.company) ?? r.company})`;
+    const body =
+      unique.length === 1
+        ? `${who(first)} זוכה בנשקיה אבל עדיין מחזיק ציוד אפסנאות: ${first.kinds} סוגים.`
+        : `${unique.length} חיילים זוכו בנשקיה ועדיין מחזיקים ציוד אפסנאות: ${unique.slice(0, 5).map(who).join(', ')}${unique.length > 5 ? '…' : ''}`;
+    await this.notifications.notify({
+      type: 'QM_RETURN_OVERRIDE',
+      audience: ['quartermaster', 'admins'],
+      title: 'זוכה בנשקיה עם ציוד אפסנאות פתוח',
+      body,
+      url: '/quartermaster/soldiers',
+      exceptUserId: actor.id,
+    });
+  }
 
   async findAll(query: QuerySignaturesDto): Promise<Paginated<unknown>> {
     const where: Prisma.SignatureWhereInput = {
@@ -388,7 +439,7 @@ export class SignaturesService {
    * partially, which decrements the quantity and leaves the signature open.
    */
   async return(signatureId: string, dto: ReturnDto, actor: AuthUser): Promise<Signature> {
-    return this.prisma.$transaction((tx) => this.returnOne(tx, signatureId, dto, actor));
+    return this.returning(actor, (tx) => this.returnOne(tx, signatureId, dto, actor));
   }
 
   /**
@@ -396,7 +447,7 @@ export class SignaturesService {
    * operator did not confirm, the אפסנאות hold-back) nothing is returned, so a failure never leaves him half-cleared.
    */
   async returnAllOfSoldier(soldierId: string, dto: ReturnDto, actor: AuthUser): Promise<{ returned: number }> {
-    return this.prisma.$transaction(async (tx) => {
+    return this.returning(actor, async (tx) => {
       const open = await tx.signature.findMany({ where: { soldierId, returnedAt: null }, orderBy: { signedAt: 'asc' }, select: { id: true } });
       if (open.length === 0) throw new NotFoundException('אין לחייל ציוד חתום');
       for (const s of open) await this.returnOne(tx, s.id, { ...dto, quantity: undefined }, actor);
@@ -477,7 +528,8 @@ export class SignaturesService {
     if (actor.role !== 'admin') throw new ForbiddenException('רק מנהל יכול לזכות את כולם');
     if (dto.confirm.trim() !== RETURN_EVERYONE_PHRASE) throw new BadRequestException(`כדי לזכות את כולם יש להקליד: ${RETURN_EVERYONE_PHRASE}`);
     const reason = dto.reason.trim();
-    const done = await this.prisma.$transaction(
+    const done = await this.returning(
+      actor,
       async (tx) => {
         const ready = (await this.openForBulk(tx)).filter((o) => o.qty > 0);
         for (const o of ready) await this.applyReturn(tx, o.signature, o.qty, `זיכוי המוני: ${reason}`, actor, reason);
@@ -559,6 +611,12 @@ export class SignaturesService {
         await this.events.record(SecurityEventType.QM_RETURN_OVERRIDE, {
           actorUserId: actor.id,
           detail: `soldier ${signature.soldierId}; ${kinds} kinds; ${qmOverrideReason}`.slice(0, 500),
+        });
+        this.releases.get(tx)?.push({
+          soldierId: signature.soldierId,
+          name: `${signature.soldier.firstName} ${signature.soldier.lastName}`,
+          company: signature.soldier.company,
+          kinds,
         });
       }
     }

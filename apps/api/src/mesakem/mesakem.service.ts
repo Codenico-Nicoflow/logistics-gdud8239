@@ -1,5 +1,6 @@
 import { NotificationsService } from '../notifications/notifications.service';
 import { deadlineKey } from '../notifications/armory-deadlines.service';
+import { dayLabel } from '../notifications/day-label';
 import { repairSerialsByItem, whereabouts } from '../allocations/compute-on-hand';
 import { ITEM_ORDER } from '../common/item-order';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -191,6 +192,18 @@ export class MesakemService {
       ),
     ]);
 
+    if (signed.length > 0) {
+      // Admins only (decided): the logistics staff are not told that a מסכם was corrected after it was signed.
+      const counts = signed.map((c) => `ספירת ה${c.shift === 'EVENING' ? 'ערב' : 'בוקר'} (${dayLabel(c.date)})`).join(' ו');
+      await this.notifications.notify({
+        type: 'MESAKEM_CORRECTED',
+        audience: ['admins'],
+        title: 'מסכם תוקן אחרי חתימה',
+        body: `המסכם של ${dayLabel(date.toISOString().slice(0, 10))} תוקן (${actor.displayName}: ${reason}). ${counts} ${signed.length > 1 ? 'נפתחו' : 'נפתחה'} מחדש לחתימה.`,
+        url: '/reports/counts',
+        exceptUserId: actor.id,
+      });
+    }
     return { saved: lines.length, reopened: signed.length };
   }
 
