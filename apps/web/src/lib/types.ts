@@ -22,6 +22,15 @@ export type SlackOverview = {
   channels: Record<SlackKind, string | null> | null;
 };
 
+/** `GET /push`: the key a browser subscribes with (null: push is not set up on the server) and this user's devices. */
+export type PushStatus = { publicKey: string | null; devices: number };
+
+/** What a test send reached: delivered, dropped as gone (app deleted, permission revoked), or failed. */
+export type PushSendOutcome = { sent: number; removed: number; failed: number };
+
+/** `PushSubscription.toJSON()` as the API takes it. */
+export type PushSubscriptionBody = { endpoint: string; keys: { p256dh: string; auth: string } };
+
 /** One of the battalion's companies, as `GET /companies` returns it. */
 export type CompanyInfo = { id: string; code: Company; name: string; sortOrder: number; isActive: boolean };
 export type ItemCategory = 'WEAPON' | 'OPTICS' | 'DRONE' | 'ACCESSORY' | 'GEAR' | 'AMMO' | 'KIT';

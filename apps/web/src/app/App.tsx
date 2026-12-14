@@ -24,6 +24,7 @@ import { KitsPage } from '../features/kits/KitsPage';
 import { NamingPage } from '../features/naming/NamingPage';
 import { BattalionsPage } from '../features/platform/BattalionsPage';
 import { SlackPage } from '../features/slack/SlackPage';
+import { NotificationsPage } from '../features/notifications/NotificationsPage';
 import { ModulesPage } from '../features/modules/ModulesPage';
 import { QuartermasterCatalogPage } from '../features/quartermaster/QuartermasterCatalogPage';
 import { QuartermasterGridPage } from '../features/quartermaster/QuartermasterGridPage';
@@ -108,6 +109,8 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
       return <ModulesPage />;
     case 'slack':
       return <SlackPage />;
+    case 'notifications':
+      return <NotificationsPage />;
     case 'battalions':
       return <BattalionsPage user={user} />;
     case 'backups':

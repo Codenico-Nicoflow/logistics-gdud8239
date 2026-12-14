@@ -53,6 +53,14 @@ services:
       # ימי יציאה: the Thursday 15:00 post and the "send to Slack" button (a channel ID, C…).
       - key: ATTENDANCE_SLACK_CHANNEL_ID
         sync: false
+      # Web Push (notifications to phones and browsers). Generate once with `npx web-push generate-vapid-keys`;
+      # changing the pair invalidates every device already registered. Subject: mailto: or https: contact.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
       # Proxy hops in front of the API (Vercel rewrite + Render). Set it from GET /api/auth/debug-ip, see
       # docs/fix-platform-hardening-and-throttling.md. Unset = every visitor looks like one IP.
       - key: TRUST_PROXY_HOPS
