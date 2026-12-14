@@ -245,6 +245,7 @@ export function CategoryTag({ category }: { category: ItemCategory }) {
     ACCESSORY: 'bg-cat-accessory-wash text-cat-accessory border-cat-accessory/25',
     GEAR: 'bg-cat-gear-wash text-cat-gear border-cat-gear/25',
     AMMO: 'bg-cat-ammo-wash text-cat-ammo border-cat-ammo/25',
+    KIT: 'bg-cat-gear-wash text-cat-gear border-cat-gear/25',
   };
   return (
     <span
@@ -268,6 +269,7 @@ export function CategoryDot({ category }: { category: ItemCategory }) {
     ACCESSORY: 'bg-cat-accessory',
     GEAR: 'bg-cat-gear',
     AMMO: 'bg-cat-ammo',
+    KIT: 'bg-cat-gear',
   };
   return (
     <span

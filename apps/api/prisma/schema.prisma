@@ -40,6 +40,9 @@ enum ItemCategory {
   ACCESSORY @map("אבזור")
   GEAR      @map("ציוד")
   AMMO      @map("תחמושת")
+  /// A name that only carries a kit (אווטה זוג): adding it at ניפוק adds its contents and never the item itself.
+  /// Never held, counted, stored or listed in a report: `isSerialized`, `inSummary` and `ifsunAllowed` are forced off.
+  KIT       @map("ערכה")
 }
 
 enum InstanceStatus {

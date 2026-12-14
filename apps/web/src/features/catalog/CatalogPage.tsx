@@ -34,7 +34,7 @@ import { he } from '../../i18n/he';
 import { ItemOrderDialog } from './ItemOrderDialog';
 import { IFSUN_DEFAULT_CATEGORIES, type DeletionCheck, type Item, type ItemCategory, type ItemInstanceWithHolder } from '../../lib/types';
 
-const CATEGORIES: ItemCategory[] = ['WEAPON', 'OPTICS', 'DRONE', 'ACCESSORY', 'GEAR', 'AMMO'];
+const CATEGORIES: ItemCategory[] = ['WEAPON', 'OPTICS', 'DRONE', 'ACCESSORY', 'GEAR', 'AMMO', 'KIT'];
 
 export function CatalogPage() {
   const { data: items, isLoading } = useItemsQuery();
@@ -668,6 +668,10 @@ function ItemDialog({
         }}
         options={CATEGORIES.map((c) => ({ value: c, label: he.categories[c] }))}
       />
+      {category === 'KIT' ? (
+        <p className="rounded-ctl bg-card px-3 py-2 text-meta text-ink-soft">{he.catalog.kitHint}</p>
+      ) : (
+        <>
       <CheckRow
         label={he.catalog.serialized}
         hint={he.catalog.serializedHint}
@@ -736,6 +740,8 @@ function ItemDialog({
             required
           />
           <RepairSerialsEditor serials={repairSerials} onChange={setRepairSerials} units={Number(repairQty) || 0} />
+        </>
+      )}
         </>
       )}
       <TextField

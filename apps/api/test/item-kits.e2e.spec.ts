@@ -235,3 +235,29 @@ describe('an item that is in a kit', () => {
     expect(rows[0]?.baseItemName).toBe(PREFIX + 'עמוק3');
   });
 });
+
+describe('kit items (category ערכה)', () => {
+  const create = (body: object) => request(app.getHttpServer()).post('/api/items').set('Cookie', adminJar).send(body);
+
+  it('is only a name that carries a kit: never numbered, counted, stored or stocked', async () => {
+    const res = await create({
+      name: PREFIX + 'ערכת זוג', category: 'KIT', isSerialized: true, inSummary: true, ifsunAllowed: true, authorizedQty: 5, yamahQty: 2, defaultQty: 3,
+    }).expect(201);
+    expect(res.body).toMatchObject({ category: 'KIT', isSerialized: false, inSummary: false, ifsunAllowed: false, authorizedQty: 0, yamahQty: 0, defaultQty: 1 });
+
+    // Switching an ordinary item to a kit item forces the same, and nothing typed afterwards can undo it.
+    const plain = await create({ name: PREFIX + 'רגיל', category: 'GEAR', isSerialized: false, authorizedQty: 4 }).expect(201);
+    const asKit = await api(adminJar).patch(`/items/${plain.body.id}`, { category: 'KIT', inSummary: true, authorizedQty: 9 }).expect(200);
+    expect(asKit.body).toMatchObject({ category: 'KIT', inSummary: false, authorizedQty: 0 });
+    const again = await api(adminJar).patch(`/items/${plain.body.id}`, { inSummary: true, isSerialized: true }).expect(200);
+    expect(again.body).toMatchObject({ inSummary: false, isSerialized: false });
+  });
+
+  it('cannot be made from an item that has numbered units', async () => {
+    const withUnit = await create({ name: PREFIX + 'עם מסד', category: 'WEAPON', isSerialized: true, authorizedQty: 1 }).expect(201);
+    await request(app.getHttpServer()).post(`/api/items/${withUnit.body.id}/instances`).set('Cookie', adminJar).send({ serial: 'E2EK-1' }).expect(201);
+    const res = await api(adminJar).patch(`/items/${withUnit.body.id}`, { category: 'KIT' }).expect(400);
+    expect(res.body.message).toContain('פריט ערכה');
+    await prisma.itemInstance.deleteMany({ where: { itemId: withUnit.body.id } });
+  });
+});

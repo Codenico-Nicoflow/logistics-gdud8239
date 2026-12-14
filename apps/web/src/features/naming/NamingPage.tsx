@@ -13,6 +13,7 @@ import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { itemMatches, normalizeSearch } from '../../lib/search';
 import type { Item } from '../../lib/types';
+import { isKitItem } from '../../lib/types';
 
 /**
  * מיפוי שמות — reference only, not used anywhere else in the app's logic.
@@ -29,7 +30,7 @@ export function NamingPage() {
   const [query, setQuery] = useState('');
 
   const catalog = useMemo(() => {
-    const all = (items.data ?? []).filter((i) => i.isActive);
+    const all = (items.data ?? []).filter((i) => i.isActive && !isKitItem(i));
     if (!query.trim()) return all;
     const q = normalizeSearch(query);
     return all.filter((i) => itemMatches(i, q));

@@ -51,6 +51,7 @@ export const CATEGORY_TONE: Record<string, Tone> = {
   ACCESSORY: 'brass',
   GEAR: 'graphite',
   AMMO: 'oxide',
+  KIT: 'graphite',
 };
 
 export function solid(argb: string): ExcelJS.Fill {
