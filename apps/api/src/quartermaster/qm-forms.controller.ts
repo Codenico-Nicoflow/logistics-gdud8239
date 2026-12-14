@@ -66,6 +66,14 @@ export class QmFormsController {
     return this.forms.findAll({ ...(soldierId ? { soldierId } : {}), take: take ?? 50, skip: skip ?? 0 });
   }
 
+  /** How many forms a company's print would hold, before the operator opens it. Declared before `forms/:id`. */
+  @Get('forms/company-print/summary')
+  async companySummary(@Query('company') company: string | undefined) {
+    if (!company) throw new BadRequestException('חסרה פלוגה');
+    const { soldiers, forms, withoutForm } = await this.forms.latestFormsOfCompany(company);
+    return { soldiers, forms: forms.length, withoutForm };
+  }
+
   /**
    * Every holder's latest form of one company as a single document, one form per page, for the printed file the
    * company keeps. Declared before `forms/:id`, which would otherwise take "company-print" for an id.

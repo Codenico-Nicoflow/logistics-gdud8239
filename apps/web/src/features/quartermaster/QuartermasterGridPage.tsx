@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { useQmGridQuery } from '../../lib/api';
+import { useQmFormsCompanySummaryQuery, useQmGridQuery } from '../../lib/api';
 import { EmptyState, Panel, Skeleton, Tag } from '../../components/ui';
 import { he } from '../../i18n/he';
 import { addressOf } from '../../app/navConfig';
@@ -35,6 +35,32 @@ function UpdateLink({ soldier, wide }: { soldier: QmGridRow; wide?: boolean }) {
       </svg>
       {t.update}
     </Link>
+  );
+}
+
+/** What a company's print holds, said before it is opened: the count, the soldiers it leaves out, the way in. */
+function CompanyPrint({ company }: { company: string }) {
+  const summary = useQmFormsCompanySummaryQuery(company);
+  const data = summary.data;
+  if (summary.isLoading || !data) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-rule bg-card-raised px-4 py-3">
+      <div className="min-w-0 space-y-0.5">
+        <p className="font-semibold">{data.forms > 0 ? t.printCount(data.forms) : t.printNone}</p>
+        {data.forms > 0 && <p className="text-meta text-graphite">{t.printCompanyHint}</p>}
+        {data.withoutForm > 0 && <p className="text-meta text-brass">{t.printWithoutForm(data.withoutForm)}</p>}
+      </div>
+      {data.forms > 0 && (
+        <a
+          href={`/api/quartermaster/forms/company-print?company=${encodeURIComponent(company)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-11 items-center rounded-ctl bg-field px-4 text-body font-semibold text-white transition-colors hover:bg-field-bright"
+        >
+          {t.printCompany}
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -117,19 +143,7 @@ export function QuartermasterGridPage() {
 
       <p className="rounded-ctl border border-field/25 bg-field-wash px-3 py-2 text-meta text-field-dark">{t.howTo}</p>
 
-      {!showCompany && company !== '' && (
-        <div className="flex flex-wrap items-center gap-3">
-          <a
-            href={`/api/quartermaster/forms/company-print?company=${encodeURIComponent(company)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-11 items-center rounded-ctl border border-field/40 bg-card-raised px-4 text-body font-semibold text-field-dark transition-colors hover:bg-field-wash"
-          >
-            {t.printCompany}
-          </a>
-          <span className="text-meta text-graphite">{t.printCompanyHint}</span>
-        </div>
-      )}
+      {!showCompany && company !== '' && <CompanyPrint company={company} />}
 
       {companiesLoading || grid.isLoading ? (
         <Skeleton />

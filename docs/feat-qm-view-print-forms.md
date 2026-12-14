@@ -14,3 +14,11 @@ On חיילים וציוד:
 
 The batch renderers take a wording per form for this (`renderIssueFormBatch` / `buildIssueFormsPdf` accept a
 function as well as one wording; the 1008 batch is unchanged).
+
+## Same behaviour as the armory when a soldier has no form
+
+The selection matches the armory's company print: every soldier who holds equipment, his latest form, and a holder
+with no signed form is left out (equipment that came in as an opening balance nobody signed). Like the armory, the
+screen says so before the print is opened: `GET /quartermaster/forms/company-print/summary?company=` returns
+`{ soldiers, forms, withoutForm }`; the grid shows "N forms to print", "X soldiers with equipment but no signed form
+will not be included", and hides the button when there is nothing to print.

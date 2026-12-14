@@ -46,6 +46,7 @@ function Where() {
 function show(): void {
   respond({
     '/api/companies': { status: 200, body: COMPANIES },
+    '/api/quartermaster/forms/company-print/summary': { status: 200, body: { soldiers: 3, forms: 2, withoutForm: 1 } },
     '/api/quartermaster/grid': ({ search }) => ({ status: 200, body: search.get('company') === 'B' ? gridB : search.get('company') === '' ? gridAll : gridA }),
   });
   render(
@@ -74,7 +75,9 @@ describe('the grid', () => {
     expect(links.length).toBeGreaterThan(0);
     // Only soldiers with a form get the link: Ron has none.
     expect(screen.getAllByRole('link', { name: t.openForm }).every((a) => a.getAttribute('href')?.includes('form-1'))).toBe(true);
-    expect(screen.getByRole('link', { name: t.printCompany }).getAttribute('href')).toBe('/api/quartermaster/forms/company-print?company=A');
+    expect((await screen.findByRole('link', { name: t.printCompany })).getAttribute('href')).toBe('/api/quartermaster/forms/company-print?company=A');
+    expect(screen.getByText(t.printCount(2))).toBeTruthy();
+    expect(screen.getByText(t.printWithoutForm(1))).toBeTruthy();
   });
 
   it('opens on the first company and shows a column per item with each soldier’s quantities', async () => {

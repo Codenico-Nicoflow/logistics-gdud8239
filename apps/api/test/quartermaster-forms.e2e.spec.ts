@@ -338,6 +338,9 @@ describe('the sheet', () => {
     expect(batch.text).toContain('pdf-btn');
     const batchPdf = await api('get', '/forms/company-pdf?company=A', 'qm').expect(200);
     expect(Buffer.from(batchPdf.body).subarray(0, 5).toString()).toBe('%PDF-');
+    const summary = await api('get', '/forms/company-print/summary?company=A', 'qm').expect(200);
+    expect(summary.body.forms).toBeGreaterThan(0);
+    expect(summary.body).toHaveProperty('withoutForm');
     await api('get', '/forms/company-print', 'qm').expect(400);
 
     const back = await sign('qm', soldier.b, []).expect(201);
