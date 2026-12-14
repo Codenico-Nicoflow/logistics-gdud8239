@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notifications/notifications.service';
 import { BattalionService } from '../battalion/battalion.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -10,6 +11,9 @@ import { addDaysIso, israelToday } from '../common/israel-date';
 import { ModulesService } from '../modules/modules.service';
 import { AttendanceService, type Week } from './attendance.service';
 import { buildWeekPdf } from './attendance-pdf';
+
+const JOB = 'שליחת ימי יציאה לסלאק';
+const QUIET = new Set(['Slack אינו מוגדר', 'השבוע כבר נשלח']);
 
 export type SendWeekResult = { sent: boolean; error?: string; weekStart: string };
 
@@ -37,6 +41,7 @@ export class AttendanceSlackService {
     private readonly tenants: TenantService,
     private readonly battalion: BattalionService,
     private readonly modules: ModulesService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -51,9 +56,16 @@ export class AttendanceSlackService {
       async (battalionId) => {
         if (!(await this.modules.isOn('attendance'))) return;
         const result = await this.sendWeek(addDaysIso(israelToday(), 7), 'cron');
-        if (!result.sent && result.error) this.logger.error(`Weekly ימי יציאה not sent for ${battalionId}: ${result.error}`);
+        if (!result.sent && result.error) {
+          this.logger.error(`Weekly ימי יציאה not sent for ${battalionId}: ${result.error}`);
+          // No channel, or another instance already sent this week: not a failure.
+          if (!QUIET.has(result.error)) await this.notifications.jobFailed(JOB, battalionId, result.error);
+        }
       },
-      (battalionId, e) => this.logger.error(`Weekly ימי יציאה failed for ${battalionId}`, e instanceof Error ? e.stack : String(e)),
+      (battalionId, e) => {
+        this.logger.error(`Weekly ימי יציאה failed for ${battalionId}`, e instanceof Error ? e.stack : String(e));
+        void this.notifications.jobFailed(JOB, battalionId, e instanceof Error ? e.message : String(e));
+      },
     );
   }
 
