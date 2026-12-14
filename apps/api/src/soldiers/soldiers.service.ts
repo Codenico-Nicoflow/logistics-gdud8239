@@ -162,8 +162,9 @@ export class SoldiersService {
     if (!soldier) throw new NotFoundException('החייל אינו קיים');
     assertInScope(soldier, scope);
 
-    const activePeriod = await this.prisma.servicePeriod.findFirst({ where: { status: 'ACTIVE' } });
-    if (!activePeriod) throw new BadRequestException('אין תקופת שרות פעילה');
+    // Same period the issue gate reads: a different one made a soldier show מחויל yet be refused a weapon.
+    const activePeriod = await findOperationalServicePeriod(this.prisma);
+    if (!activePeriod) throw new BadRequestException('אין תעסוקה מבצעית פעילה כעת');
 
     if (enlisted) {
       await this.prisma.soldierEnlistment.upsert({
@@ -181,7 +182,7 @@ export class SoldiersService {
 
   /** What חייל את כולם would do: the active soldiers not yet מחויל for the active תקופת שרות. */
   async enlistAllPreview(): Promise<{ period: string | null; toEnlist: number; alreadyEnlisted: number }> {
-    const period = await this.prisma.servicePeriod.findFirst({ where: { status: 'ACTIVE' } });
+    const period = await findOperationalServicePeriod(this.prisma);
     if (!period) return { period: null, toEnlist: 0, alreadyEnlisted: 0 };
     const [active, enlisted] = await Promise.all([
       this.prisma.soldier.count({ where: { isActive: true } }),
@@ -196,8 +197,8 @@ export class SoldiersService {
    * left as they are, and a soldier can still be un-enlisted one at a time afterwards.
    */
   async enlistAll(): Promise<{ enlisted: number }> {
-    const period = await this.prisma.servicePeriod.findFirst({ where: { status: 'ACTIVE' } });
-    if (!period) throw new BadRequestException('אין תקופת שרות פעילה');
+    const period = await findOperationalServicePeriod(this.prisma);
+    if (!period) throw new BadRequestException('אין תעסוקה מבצעית פעילה כעת');
     const soldiers = await this.prisma.soldier.findMany({
       where: { isActive: true, enlistments: { none: { servicePeriodId: period.id } } },
       select: { id: true },

@@ -69,6 +69,8 @@ beforeAll(async () => {
   soldier.b = await person(B, 'ב', 2);
   soldier.gone = await person(B, 'שחרר', 3, false);
   soldier.other = await person(OTHER, 'אחר', 4);
+  // A planned-ahead period that is ACTIVE but not running yet, created first: enlisting must still land on the running one.
+  await runAsBattalion(B, () => prisma.servicePeriod.create({ data: { name: 'E2E עתידית', startsAt: new Date(Date.now() + 30 * 86_400_000), endsAt: new Date(Date.now() + 40 * 86_400_000), status: 'ACTIVE' } }));
   await runAsBattalion(B, () => prisma.servicePeriod.create({ data: { name: 'E2E תעסוקה', startsAt: new Date(), endsAt: new Date(Date.now() + 86_400_000), status: 'ACTIVE' } }));
   await runAsBattalion(OTHER, () => prisma.servicePeriod.create({ data: { name: 'E2E אחר', startsAt: new Date(), endsAt: new Date(Date.now() + 86_400_000), status: 'ACTIVE' } }));
 });
