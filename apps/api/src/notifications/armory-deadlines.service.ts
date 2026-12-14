@@ -6,6 +6,7 @@ import { israelToday } from '../common/israel-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantService } from '../tenancy/tenant.service';
 import { NotificationsService } from './notifications.service';
+import { dayLabel } from './day-label';
 
 const TZ = 'Asia/Jerusalem';
 const SUMMARY_URL = '/reports';
@@ -17,10 +18,7 @@ export const deadlineKey = {
   count: (shift: CountShift, day: string): string => `${shift === 'EVENING' ? 'evening' : 'morning'}:${day}`,
 };
 
-const label = (day: string): string => {
-  const [y, m, d] = day.split('-');
-  return `${d}.${m}.${y?.slice(2)}`;
-};
+const label = dayLabel;
 
 /**
  * The armory's daily cycle, checked against the clock: the מסכם by 19:00, the evening count by 20:00, the
