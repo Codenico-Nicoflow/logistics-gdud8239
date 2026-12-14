@@ -302,4 +302,29 @@ export class QmFormsService {
     if (!form) throw new NotFoundException('הטופס אינו קיים');
     return form;
   }
+
+  /**
+   * The latest signed form of every soldier of a company who holds אפסנאות equipment, for printing them in one go.
+   * A soldier holding nothing has nothing to file, so he is left out.
+   */
+  async latestFormsOfCompany(company: string) {
+    const exists = await this.prisma.company.findFirst({ where: { code: company }, select: { code: true } });
+    if (!exists) throw new NotFoundException('הפלוגה אינה קיימת');
+    const holders = await this.prisma.soldier.findMany({
+      where: { company, qmHoldings: { some: {} } },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      select: { id: true },
+    });
+    const forms = [];
+    let withoutForm = 0;
+    for (const { id } of holders) {
+      const latest = await this.prisma.qmForm.findFirst({ where: { soldierId: id }, orderBy: { formNo: 'desc' }, select: { id: true } });
+      if (!latest) {
+        withoutForm += 1;
+        continue;
+      }
+      forms.push(await this.findOne(latest.id));
+    }
+    return { soldiers: holders.length, forms, withoutForm };
+  }
 }

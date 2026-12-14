@@ -38,6 +38,22 @@ function UpdateLink({ soldier, wide }: { soldier: QmGridRow; wide?: boolean }) {
   );
 }
 
+/** His latest signed form, opened in a new tab to print or save. Only when one was ever signed for him. */
+function FormLink({ soldier, wide }: { soldier: QmGridRow; wide?: boolean }) {
+  if (!soldier.latestFormId) return null;
+  return (
+    <a
+      href={`/api/quartermaster/forms/${soldier.latestFormId}/print`}
+      target="_blank"
+      rel="noreferrer"
+      title={t.openFormTitle(fullName(soldier))}
+      className={`inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-ctl border border-field/40 px-3.5 text-meta font-semibold text-field-dark transition-colors hover:bg-field-wash ${wide ? 'w-full' : ''}`}
+    >
+      {t.openForm}
+    </a>
+  );
+}
+
 /** His name, which is also a way in: the same place the button goes. */
 function SoldierName({ soldier }: { soldier: QmGridRow }) {
   return (
@@ -100,6 +116,20 @@ export function QuartermasterGridPage() {
       </div>
 
       <p className="rounded-ctl border border-field/25 bg-field-wash px-3 py-2 text-meta text-field-dark">{t.howTo}</p>
+
+      {!showCompany && company !== '' && (
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href={`/api/quartermaster/forms/company-print?company=${encodeURIComponent(company)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center rounded-ctl border border-field/40 bg-card-raised px-4 text-body font-semibold text-field-dark transition-colors hover:bg-field-wash"
+          >
+            {t.printCompany}
+          </a>
+          <span className="text-meta text-graphite">{t.printCompanyHint}</span>
+        </div>
+      )}
 
       {companiesLoading || grid.isLoading ? (
         <Skeleton />
@@ -173,7 +203,10 @@ function GridView({ grid, rows, filter, companyName }: { grid: QmGrid; rows: QmG
                   )}
                 </div>
               )}
-              <UpdateLink soldier={s} wide />
+              <div className="flex flex-wrap gap-2">
+                <div className="min-w-0 flex-1"><UpdateLink soldier={s} wide /></div>
+                <FormLink soldier={s} />
+              </div>
             </li>
           );
         })}
@@ -221,7 +254,10 @@ function GridView({ grid, rows, filter, companyName }: { grid: QmGrid; rows: QmG
                       );
                     })}
                     <td className="sticky end-0 z-10 border-b border-rule bg-card-raised px-2 py-2 text-end">
-                      <UpdateLink soldier={s} />
+                      <div className="flex items-center justify-end gap-2">
+                        <FormLink soldier={s} />
+                        <UpdateLink soldier={s} />
+                      </div>
                     </td>
                   </tr>
                 ))}

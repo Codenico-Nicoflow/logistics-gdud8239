@@ -331,6 +331,15 @@ describe('the sheet', () => {
     expect(pdf.headers['content-type']).toContain('application/pdf');
     expect(Buffer.from(pdf.body).subarray(0, 5).toString()).toBe('%PDF-');
 
+    // A company's holders' latest forms, in one document: HTML and PDF.
+    const batch = await api('get', '/forms/company-print?company=A', 'qm').expect(200);
+    expect(batch.headers['content-type']).toContain('text/html');
+    expect(batch.text).toContain('רון E2E-טפסים');
+    expect(batch.text).toContain('pdf-btn');
+    const batchPdf = await api('get', '/forms/company-pdf?company=A', 'qm').expect(200);
+    expect(Buffer.from(batchPdf.body).subarray(0, 5).toString()).toBe('%PDF-');
+    await api('get', '/forms/company-print', 'qm').expect(400);
+
     const back = await sign('qm', soldier.b, []).expect(201);
     const returned = await api('get', `/forms/${back.body.id}/print`, 'qm').expect(200);
     expect(returned.text).toContain('החזרה');

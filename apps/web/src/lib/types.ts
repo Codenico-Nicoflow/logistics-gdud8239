@@ -413,6 +413,8 @@ export type QmGridRow = {
   others?: Record<string, number>;
   /** How many of the things he holds have no column (unit equipment). */
   hiddenKinds: number;
+  /** His latest signed form, to open for printing; null when none was ever signed. */
+  latestFormId?: string | null;
 };
 
 export type QmGrid = {
