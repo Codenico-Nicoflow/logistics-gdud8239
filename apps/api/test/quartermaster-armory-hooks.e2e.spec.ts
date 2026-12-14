@@ -50,7 +50,7 @@ async function cleanup(): Promise<void> {
      DELETE FROM ifsun_records WHERE battalion_id = '${B}';
      DELETE FROM signatures WHERE battalion_id = '${B}'`,
   );
-  for (const t of ['qm_holdings', 'qm_form_counters', 'qm_items', 'item_instances', 'items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
+  for (const t of ['notifications', 'qm_holdings', 'qm_form_counters', 'qm_items', 'item_instances', 'items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
     await ownerExec(`DELETE FROM ${t} WHERE battalion_id = '${B}'`);
   }
   await ownerExec(`DELETE FROM users WHERE username LIKE 'e2e_qh_%'`);
@@ -185,6 +185,12 @@ describe('the override', () => {
     const events = await ownerQuery<{ type: string; detail: string }>(`SELECT type, detail FROM security_events WHERE battalion_id = '${B}' AND type = 'QM_RETURN_OVERRIDE'`);
     expect(events).toHaveLength(1);
     expect(events[0]?.detail).toContain('שוחרר מהשירות');
+    // אפסנאות is told the soldier left with its equipment; the admin who let him go already knows.
+    const told = await ownerQuery<{ username: string; body: string }>(
+      `SELECT u.username, n.body FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.battalion_id = '${B}' AND n.type = 'QM_RETURN_OVERRIDE'`,
+    );
+    expect(told.map((t) => t.username)).toEqual([NAMES.qm]);
+    expect(told[0]?.body).toContain('מחזיק');
   });
 
   it('is not recorded when nothing was holding the return back', async () => {
@@ -195,6 +201,8 @@ describe('the override', () => {
     await as('admin').post(`/signatures/${sig?.id}/return`).send({ qmOverrideReason: 'לא נחוץ' }).expect(201);
     const after = await ownerQuery<{ n: string }>(`SELECT count(*)::text AS n FROM security_events WHERE battalion_id = '${B}' AND type = 'QM_RETURN_OVERRIDE'`);
     expect(after[0]?.n).toBe(before[0]?.n);
+    const told = await ownerQuery<{ n: string }>(`SELECT count(*)::text AS n FROM notifications WHERE battalion_id = '${B}' AND type = 'QM_RETURN_OVERRIDE'`);
+    expect(told[0]?.n).toBe('1');
   });
 });
 

@@ -48,7 +48,7 @@ async function cleanup(): Promise<void> {
      DELETE FROM qm_form_lines WHERE battalion_id IN (${ids});
      DELETE FROM qm_forms WHERE battalion_id IN (${ids})`,
   );
-  for (const t of ['qm_holdings', 'qm_form_counters', 'qm_items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
+  for (const t of ['notifications', 'qm_holdings', 'qm_form_counters', 'qm_items', 'soldier_enlistments', 'service_periods', 'soldiers', 'app_settings', 'security_events']) {
     await ownerExec(`DELETE FROM ${t} WHERE battalion_id IN (${ids})`);
   }
   await ownerExec(`DELETE FROM users WHERE username LIKE 'e2e_qc_%'`);
@@ -142,6 +142,16 @@ describe('a count', () => {
     expect(res.body.lines.find((l: { itemId: string }) => l.itemId === item.helmet)).toMatchObject({ gap: 2 });
   });
 
+  it('tells the admins and the אפסנאות staff what is missing, not the person who counted, and not of a surplus', async () => {
+    const told = await ownerQuery<{ username: string; title: string; body: string }>(
+      `SELECT u.username, n.title, n.body FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.battalion_id = '${B}' AND n.type = 'QM_COUNT_MISSING'`,
+    );
+    expect(told.map((t) => t.username)).toEqual([NAMES.admin]);
+    expect(told[0]?.title).toContain('חסר פריט אחד');
+    expect(told[0]?.body).toContain('1 × ');
+    expect(told[0]?.body).not.toContain('2 × ');
+  });
+
   it('does not move the stock: a gap is put right with a קליטה or a גריעה', async () => {
     const vest = (await summary()).rows.find((r) => r.itemId === item.vest);
     expect(vest?.stockQty).toBe(10);
@@ -161,6 +171,8 @@ describe('a count', () => {
     expect(old).toMatchObject({ stockSnapshot: 10, gap: -1 });
     const next = await count([{ itemId: item.vest, counted: 10 }]).expect(201);
     expect(next.body.lines[0]).toMatchObject({ stockSnapshot: 15, heldSnapshot: 5, gap: 0 });
+    const told = await ownerQuery<{ n: string }>(`SELECT count(*)::text AS n FROM notifications WHERE battalion_id = '${B}' AND type = 'QM_COUNT_MISSING'`);
+    expect(told[0]?.n).toBe('1');
   });
 
   it('may count part of the shelf', async () => {

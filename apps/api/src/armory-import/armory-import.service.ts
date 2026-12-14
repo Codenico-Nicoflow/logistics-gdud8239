@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityEventsService, SecurityEventType } from '../security-events/security-events.service';
-import { SignaturesService } from '../signatures/signatures.service';
+import { SignaturesService, type ReleasedWithQm } from '../signatures/signatures.service';
 import { SnapshotsService } from '../snapshots/snapshots.service';
 import { parseArmoryFile, type ParsedSheet } from './parse-sheet';
 import { issueKey, planSync, type SyncOps, type SyncOptions, type SyncPlan, type SyncState } from './plan-sync';
@@ -73,9 +73,11 @@ export class ArmoryImportService {
 
     let result: SyncResult;
     let plan: SyncPlan;
+    let released: ReleasedWithQm[] = [];
     try {
       ({ plan, result } = await this.prisma.$transaction(
         async (tx) => {
+          released = this.signatures.trackReleases(tx);
           const again = await this.planOf(tx, sheet, options);
           this.assertCommittable(again.plan, fingerprintOf(again.ops), expect, confirm);
           return { plan: again.plan, result: await this.apply(tx, again.ops, again.plan, actor) };
@@ -93,6 +95,7 @@ export class ArmoryImportService {
       actorUserId: actor.id,
       detail: JSON.stringify(result).slice(0, 500),
     });
+    await this.signatures.announceReleases(released, actor);
     return { plan, result };
   }
 

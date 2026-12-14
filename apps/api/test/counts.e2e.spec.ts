@@ -415,6 +415,11 @@ describe('correcting מסכם around a count', () => {
 
     const ok = await saveMesakem(6, 'ניפוק חירום ב-19:30').expect(201);
     expect(ok.body.reopened).toBe(1);
+    // The admins are told, with who and why; the logistics staff who made the change are not (decided).
+    const told = await prisma.notification.findMany({ where: { type: 'MESAKEM_CORRECTED', user: { username: { in: [ADMIN.username, STAFF.username] } } }, include: { user: true } });
+    expect(told.map((n) => n.user.username)).toEqual([ADMIN.username]);
+    expect(told[0]?.body).toContain('ניפוק חירום ב-19:30');
+    expect(told[0]?.body).toContain('ספירת הערב');
     const after = await prisma.countSession.findUniqueOrThrow({ where: { id } });
     expect(after.isClosed).toBe(false);
     expect(after.responsibleSignatureImage).toBeNull();

@@ -3,6 +3,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import type { SaveQmCountDto } from './dto/qm-count.dto';
 import { gapOf } from './stock';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /**
  * The מסכם and the ספירה. The summary is the sheet's: per item, מצבה, what each company holds, what is left on the
@@ -11,7 +12,10 @@ import { gapOf } from './stock';
  */
 @Injectable()
 export class QmCountsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async summary() {
     const [items, companies, holdings, lastLines] = await Promise.all([
@@ -58,7 +62,7 @@ export class QmCountsService {
     const ids = dto.lines.map((l) => l.itemId);
     if (new Set(ids).size !== ids.length) throw new BadRequestException('אותו פריט מופיע בספירה יותר מפעם אחת');
 
-    return this.prisma.$transaction(async (tx) => {
+    const saved = await this.prisma.$transaction(async (tx) => {
       const items = await tx.qmItem.findMany({ where: { id: { in: ids } } });
       if (items.length !== ids.length) throw new NotFoundException('אחד הפריטים אינו קיים');
       const byId = new Map(items.map((i) => [i.id, i]));
@@ -86,6 +90,27 @@ export class QmCountsService {
         });
       }
       return tx.qmCount.findUniqueOrThrow({ where: { id: count.id }, include: { lines: { orderBy: { itemNameSnapshot: 'asc' } } } });
+    });
+    await this.announceMissing(saved.lines, actor);
+    return saved;
+  }
+
+  /**
+   * Only lines that were actually counted exist (an empty field is not sent), so an item nobody counted today
+   * never shows as missing. A surplus alone is not news; a missing item is.
+   */
+  private async announceMissing(lines: { itemNameSnapshot: string; gap: number }[], actor: AuthUser): Promise<void> {
+    const missing = lines.filter((l) => l.gap < 0);
+    if (missing.length === 0) return;
+    const total = missing.reduce((n, l) => n - l.gap, 0);
+    const list = missing.slice(0, 6).map((l) => `${-l.gap} × ${l.itemNameSnapshot}`).join(', ');
+    await this.notifications.notify({
+      type: 'QM_COUNT_MISSING',
+      audience: ['quartermaster', 'admins'],
+      title: `ספירת אפסנאות: ${total === 1 ? 'חסר פריט אחד' : `חסרים ${total} פריטים`}`,
+      body: `${list}${missing.length > 6 ? '…' : ''} · ${actor.displayName}`,
+      url: '/reports/qm-summary',
+      exceptUserId: actor.id,
     });
   }
 

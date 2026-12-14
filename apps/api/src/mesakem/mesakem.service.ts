@@ -1,3 +1,6 @@
+import { NotificationsService } from '../notifications/notifications.service';
+import { deadlineKey } from '../notifications/armory-deadlines.service';
+import { dayLabel } from '../notifications/day-label';
 import { repairSerialsByItem, whereabouts } from '../allocations/compute-on-hand';
 import { ITEM_ORDER } from '../common/item-order';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -75,6 +78,7 @@ export class MesakemService {
     private readonly config: ConfigService,
     private readonly battalion: BattalionService,
     private readonly slackConfig: SlackConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -188,6 +192,18 @@ export class MesakemService {
       ),
     ]);
 
+    if (signed.length > 0) {
+      // Admins only (decided): the logistics staff are not told that a מסכם was corrected after it was signed.
+      const counts = signed.map((c) => `ספירת ה${c.shift === 'EVENING' ? 'ערב' : 'בוקר'} (${dayLabel(c.date)})`).join(' ו');
+      await this.notifications.notify({
+        type: 'MESAKEM_CORRECTED',
+        audience: ['admins'],
+        title: 'מסכם תוקן אחרי חתימה',
+        body: `המסכם של ${dayLabel(date.toISOString().slice(0, 10))} תוקן (${actor.displayName}: ${reason}). ${counts} ${signed.length > 1 ? 'נפתחו' : 'נפתחה'} מחדש לחתימה.`,
+        url: '/reports/counts',
+        exceptUserId: actor.id,
+      });
+    }
     return { saved: lines.length, reopened: signed.length };
   }
 
@@ -327,6 +343,8 @@ export class MesakemService {
         gapCount: filled.filter((r) => r.gap !== 0).length,
       },
     });
+    // The day counts as finished once it is kept, whatever Slack does next: the 19:00 reminder shows טופל.
+    await this.notifications.resolve('MESAKEM_NOT_FINISHED', deadlineKey.mesakem(date.toISOString().slice(0, 10)));
 
     const token = this.config.get<string>('SLACK_BOT_TOKEN');
     // Its own channel, separate from the snapshots one — מסכם is a daily business document for the

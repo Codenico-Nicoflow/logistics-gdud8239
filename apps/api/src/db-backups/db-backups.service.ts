@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notifications/notifications.service';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
@@ -12,6 +13,8 @@ import { pipeline } from 'node:stream/promises';
 import { forPgDump } from './pg-url';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../auth/auth.types';
+
+const JOB = 'גיבוי מסד הנתונים המלא';
 
 /**
  * Full-database disaster-recovery backup — a raw `pg_dump` of every table,
@@ -34,6 +37,7 @@ export class DbBackupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private get dir(): string {
@@ -162,10 +166,12 @@ export class DbBackupsService {
     this.logger.log('Running daily DB backup');
     try {
       const { id } = await this.create('daily');
-      await this.sendToSlack(id);
+      const sent = await this.sendToSlack(id);
+      if (!sent.sent) await this.notifications.jobFailed(JOB, null, `נשמר בשרת אבל לא נשלח לסלאק (${sent.error ?? 'שגיאה'})`);
       await this.pruneOldDaily();
     } catch (e) {
       this.logger.error('Daily DB backup failed', e instanceof Error ? e.stack : String(e));
+      await this.notifications.jobFailed(JOB, null, e instanceof Error ? e.message : String(e));
     }
   }
 

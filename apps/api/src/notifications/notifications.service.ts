@@ -5,6 +5,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
 import { TenantService } from '../tenancy/tenant.service';
 import type { Audience, NotificationType } from './notification-types';
+import { israelToday } from '../common/israel-date';
+import { runAsBattalion } from '../tenancy/tenant-context';
 
 export type NotifyInput = {
   type: NotificationType;
@@ -92,6 +94,34 @@ export class NotificationsService {
     } catch (e) {
       this.logger.error(`Notification ${input.type} failed`, e instanceof Error ? e.stack : String(e));
       return 0;
+    }
+  }
+
+  /**
+   * A scheduled job that failed (a backup, a Slack post). Only the platform operator hears of it, never a
+   * battalion's admins (decided). They are found in every battalion rather than assumed to sit in one, each
+   * row written inside its own battalion's scope. Once per job, battalion and day.
+   */
+  async jobFailed(job: string, battalionId: string | null, detail: string): Promise<void> {
+    try {
+      const where = battalionId ? ` · ${await runAsBattalion(battalionId, async () => (await this.prisma.battalion.findFirst({ select: { name: true } }))?.name ?? battalionId)}` : '';
+      const title = `נכשל: ${job}`;
+      const body = `${job}${where}: ${detail}`.slice(0, 400);
+      const dedupeKey = `job:${job}:${battalionId ?? 'platform'}:${israelToday()}`;
+      for (const id of await this.tenants.battalionIds()) {
+        await runAsBattalion(id, async () => {
+          const operators = await this.prisma.user.findMany({ where: { isPlatformAdmin: true, actsForId: null, isActive: true }, select: { id: true } });
+          if (operators.length === 0) return;
+          const created = await this.prisma.notification.createManyAndReturn({
+            data: operators.map((o) => ({ userId: o.id, type: 'JOB_FAILED', title, body, dedupeKey })),
+            skipDuplicates: true,
+            select: { id: true, userId: true },
+          });
+          for (const n of created) await this.push.sendToUser(n.userId, { title, body, tag: `JOB_FAILED:${dedupeKey}` });
+        });
+      }
+    } catch (e) {
+      this.logger.error(`Could not report the failure of ${job}`, e instanceof Error ? e.stack : String(e));
     }
   }
 
