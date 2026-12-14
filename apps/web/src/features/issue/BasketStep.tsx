@@ -36,6 +36,18 @@ export function newLine(item: Item, quantity: number, serial = '', lineNotes = '
   return { id: crypto.randomUUID(), item, quantity, serial, lineNotes };
 }
 
+/** The basket rows a kit adds, minus what is already there. A numbered item is one unit per row (each needs its own
+ *  מסד), so a kit asking for two drones is two rows, not one row of two. */
+export function linesForKit(kit: { item: Item; quantity: number }[], taken: ReadonlySet<string>): BasketLine[] {
+  return kit
+    .filter((b) => !taken.has(b.item.id))
+    .flatMap((b) =>
+      b.item.isSerialized
+        ? Array.from({ length: Math.max(1, b.quantity) }, () => newLine(b.item, 1))
+        : [newLine(b.item, b.quantity)],
+    );
+}
+
 /**
  * Step 3 — what is going out.
  *
@@ -119,9 +131,7 @@ export function BasketStep({
 
     const taken = new Set(current.map((l) => l.item.id));
     taken.add(item.id);
-    const extraLines = extra
-      .filter((b) => !taken.has(b.item.id))
-      .map((b) => newLine(b.item, b.quantity));
+    const extraLines = linesForKit(extra, taken);
     return [...current, base, ...extraLines];
   }
 

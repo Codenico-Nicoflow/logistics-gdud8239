@@ -1429,6 +1429,9 @@ export const he = {
     before: 'לפני:',
     after: 'אחרי:',
     historyLine: (name: string, qty: number) => `${name} × ${qty}`,
+    expandedTitle: 'מה יגיע בפועל',
+    expandedHint: 'כולל ערכות של פריטים שבערכה, לפי מה ששמור. כך רואים אם כמות מוכפלת בדרך. פריט עם מסד נכנס לסל בשורה לכל יחידה',
+    expandedNested: 'יש לו ערכה משלו',
     nestedHint: 'פריט שיש לו ערכה משלו מביא אותה איתו, עד 3 רמות',
   },
 
