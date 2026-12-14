@@ -12,6 +12,7 @@ import { AttendanceService } from '../attendance/attendance.service';
 import { ITEM_ORDER } from '../common/item-order';
 import { addDaysIso, israelToday } from '../common/israel-date';
 import { CATEGORY_HE } from './excel.constants';
+import { buildHoldingsPdf } from './holdings-pdf';
 import { CompaniesService, type CompanyRow } from '../companies/companies.service';
 import {
   CATEGORY_TONE,
@@ -133,6 +134,70 @@ export class ExcelExportService {
     const wb = await this.build();
     const data = await wb.xlsx.writeBuffer();
     return Buffer.from(data);
+  }
+
+  /**
+   * The readable companions of the nightly workbook, sent to Slack beside it: Slack's iPhone preview of an Excel
+   * draws Hebrew as boxes, a PDF with the font inside shows it properly. Today's מסכם, and everything signed for by
+   * company and soldier under the system's headline figures.
+   */
+  async slackPdfs(): Promise<{ fileName: string; buffer: Buffer }[]> {
+    const day = israelToday();
+    const [{ order, nameOf }, signatures, items, unit, mesakemPdf] = await Promise.all([
+      this.companyLayout(),
+      this.prisma.signature.findMany({
+        where: { returnedAt: null },
+        include: { soldier: true, item: true, itemInstance: true, ifsunRecords: { where: { status: 'STORED' }, select: { quantity: true } } },
+      }),
+      this.prisma.item.findMany({ orderBy: ITEM_ORDER, select: { id: true } }),
+      this.battalion.unit(),
+      this.mesakem.pdfForDay(day),
+    ]);
+    const rank = new Map(items.map((it, i) => [it.id, i]));
+    signatures.sort(
+      (a, b) =>
+        a.soldier.lastName.localeCompare(b.soldier.lastName, 'he') ||
+        a.soldier.firstName.localeCompare(b.soldier.firstName, 'he') ||
+        (rank.get(a.itemId) ?? 0) - (rank.get(b.itemId) ?? 0),
+    );
+    const companies = order
+      .map((code) => {
+        const mine = signatures.filter((s) => s.soldier.company === code);
+        const bySoldier = new Map<string, (typeof signatures)[number][]>();
+        for (const s of mine) bySoldier.set(s.soldierId, [...(bySoldier.get(s.soldierId) ?? []), s]);
+        return {
+          name: nameOf(code),
+          soldiers: [...bySoldier.values()].map((rows) => {
+            const who = (rows[0] as (typeof signatures)[number]).soldier;
+            return {
+              name: `${who.firstName} ${who.lastName}`,
+              personalNumber: who.personalNumber ?? '',
+              lines: rows.map((s) => ({
+                item: s.item.name,
+                serial: s.itemInstance?.serial ?? '',
+                quantity: s.quantity,
+                stored: s.ifsunRecords.reduce((n, r) => n + r.quantity, 0),
+              })),
+            };
+          }),
+        };
+      })
+      .filter((c) => c.soldiers.length > 0);
+    const holdings = await buildHoldingsPdf({
+      unitName: unit.name,
+      dateLabel: dayLabel(day),
+      generatedAt: generatedAtLabel(),
+      kpis: [
+        { label: 'יחידות חתומות', value: signatures.reduce((n, s) => n + s.quantity, 0) },
+        { label: 'חיילים עם ציוד', value: new Set(signatures.map((s) => s.soldierId)).size },
+        { label: 'סוגי ציוד', value: new Set(signatures.map((s) => s.itemId)).size },
+      ],
+      companies,
+    });
+    return [
+      { fileName: `מסכם-${day}.pdf`, buffer: mesakemPdf },
+      { fileName: `חתימות-${day}.pdf`, buffer: holdings },
+    ];
   }
 
   // ---------- סקירה ----------

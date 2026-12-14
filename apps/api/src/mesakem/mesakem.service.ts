@@ -283,6 +283,12 @@ export class MesakemService {
     });
   }
 
+  /** The day's מסכם as the same PDF "סיים יום" sends, for the nightly report. */
+  async pdfForDay(sessionDate: string): Promise<Buffer> {
+    const { rows } = await this.sheet(sessionDate);
+    return this.pdfFor(rows, this.parseDate(sessionDate), false);
+  }
+
   private async pdfFor(rows: MesakemRow[], date: Date, correction: boolean): Promise<Buffer> {
     return buildMesakemPdf({
       rows,
