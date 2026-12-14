@@ -39,12 +39,18 @@ const itemShape = z.custom<Item>(
 const soldierShape = z.custom<SoldierSummary>(
   (v) => typeof v === 'object' && v !== null && 'id' in v && typeof v.id === 'string' && 'firstName' in v && 'lastName' in v,
 );
+/** One basket line as kept on the device; the re-issue editor keeps its drafts in the same shape. */
+export const basketLineSchema = z.object({
+  id: z.string(),
+  item: itemShape,
+  quantity: z.number(),
+  serial: z.string(),
+  lineNotes: z.string(),
+});
 const draftSchema = z.object({
   soldier: soldierShape,
   step: z.enum(['confirm', 'basket', 'sign']),
-  lines: z.array(
-    z.object({ id: z.string(), item: itemShape, quantity: z.number(), serial: z.string(), lineNotes: z.string() }),
-  ),
+  lines: z.array(basketLineSchema),
   receiptNo: z.string(),
   notes: z.string(),
   savedAt: z.number(),

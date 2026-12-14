@@ -1,0 +1,47 @@
+# Back navigation
+
+The app runs in a browser, often on a phone, so "back" comes from many places: an iPhone or Android edge
+swipe, Android's back key, a Mac trackpad swipe, a mouse's back button, Alt+←. All of them fire the same
+`popstate`, so the app handles back once, in history, and every platform follows.
+
+Agreed rules (December 2026):
+
+| Where | What back does |
+|---|---|
+| A multi-step flow (ניפוק, אפסנאות issue, re-issue) | One step back. Past the first step, leaves the screen. |
+| After signing | Starts a fresh form. Never reopens the basket of a submitted form. |
+| An open dialog | Closes the top dialog. On a confirmation, back is "cancel", never "confirm". |
+| חתימות / ערכות details on a phone | Back to the list, with its filters and scroll. |
+| Tabs inside a screen | Ignored (the tab is kept in the URL with `replace`). |
+
+Unsaved work is kept as a draft on the device instead of asking "are you sure?". Signatures are never stored.
+
+## Flows: `useFlowSteps` (`apps/web/src/lib/useFlowSteps.ts`)
+
+```ts
+const flow = useFlowSteps<Step>('issue', STEPS, initialStep);
+flow.step;            // the current step, read from the history entry
+flow.go('basket');    // forward: pushes an entry
+flow.back('confirm'); // the on-screen back button
+flow.finish('done');  // signed: closes the run
+flow.restart();       // a fresh run (the "new form" button)
+flow.replace('confirm');
+```
+
+- The step lives in the history entry's state (`location.state['flow:<name>']`), never in the URL, so a
+  signature flow is never deep-linkable. Other state on the entry (a soldier handed over by another screen) is kept.
+- `back(to)` is `history.back()` when the entry before belongs to the same run; after a reload or a resumed
+  draft there is none, and it moves to `to` in place, so the button never throws the user out of the app.
+- Each pass is a run. `finish` closes it (in memory and `sessionStorage`); landing on any entry of a closed run
+  jumps to where the run began and starts a fresh one.
+- Pages square themselves with the step they land on: back to the soldier search lets go of the soldier, and a
+  step that needs a soldier the page no longer has (after a reload) restarts.
+- A flow inside a dialog passes `{ fresh: true }`, so an entry left by an earlier opening is not resumed.
+
+New multi-step flows must use this hook rather than a `useState` step.
+
+## Drafts (`apps/web/src/lib/localDraft.ts`)
+
+Per battalion and person, 24 hours, checked with zod on read. ניפוק keeps its own `issueDraft.ts`.
+אפסנאות issue and the re-issue dialog keep a draft per soldier, tied to what he held when it was made
+(the latest form / his open signatures), so a draft never undoes a later handover.

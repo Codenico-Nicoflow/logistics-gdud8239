@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { act } from 'react';
 import { store } from '../../app/store';
 import { api } from '../../lib/api';
 import { ToastProvider } from '../../components/toast';
@@ -39,10 +40,17 @@ async function mountIssue(): Promise<void> {
       <ToastProvider>
         <MemoryRouter initialEntries={['/issue']}>
           <IssuePage />
+          <NavProbe />
         </MemoryRouter>
       </ToastProvider>
     </Provider>,
   );
+}
+
+let navigate: NavigateFunction | null = null;
+function NavProbe() {
+  navigate = useNavigate();
+  return null;
 }
 
 beforeEach(() => {
@@ -81,5 +89,21 @@ describe('ניפוק after the page went away mid-way', () => {
     await mountIssue();
     await waitFor(() => expect(screen.queryByText(he.form1008.draftRestored('דנה כהן'))).toBeNull());
     expect(screen.queryAllByDisplayValue('943550')).toHaveLength(0);
+  });
+});
+
+describe('ניפוק and the back gesture', () => {
+  it('the system back goes one step back, the same as the on-screen button, and keeps the basket', async () => {
+    saveDraft(SCOPE, { soldier, step: 'basket', lines: [line], receiptNo: '', notes: '' });
+    await mountIssue();
+    await waitFor(() => expect(screen.getAllByDisplayValue('943550').length).toBeGreaterThan(0));
+    // Resumed mid-flow there is no entry behind the basket: the button moves back in place, never out of the app.
+    fireEvent.click(screen.getByRole('button', { name: he.issue.back }));
+    fireEvent.click(await screen.findByRole('button', { name: he.issue.continueToItem }));
+    await waitFor(() => expect(screen.getAllByDisplayValue('943550').length).toBeGreaterThan(0));
+    act(() => navigate?.(-1));
+    expect(await screen.findByRole('button', { name: he.issue.continueToItem })).toBeTruthy();
+    act(() => navigate?.(1));
+    await waitFor(() => expect(screen.getAllByDisplayValue('943550').length).toBeGreaterThan(0));
   });
 });

@@ -8,10 +8,12 @@ import { SoldierSearch } from './SoldierSearch';
 import { ConfirmSoldier } from './ConfirmSoldier';
 import { BasketStep, type BasketLine } from './BasketStep';
 import { SignStep } from './SignStep';
+import { useFlowSteps } from '../../lib/useFlowSteps';
 import { clearDraft, draftScope, loadActiveDraft, loadDraft, parkActiveDraft, saveDraft } from './issueDraft';
 import { useCompanies } from '../companies/useCompanies';
 
 type Step = 'soldier' | 'confirm' | 'basket' | 'sign' | 'done';
+const STEPS: readonly Step[] = ['soldier', 'confirm', 'basket', 'sign', 'done'];
 
 /**
  * ניפוק — the 1008.
@@ -28,7 +30,8 @@ export function IssuePage() {
   const { data: me } = useMeQuery();
   const scope = me ? draftScope(me.user) : null;
   const [resumed] = useState(() => loadActiveDraft(scope));
-  const [step, setStep] = useState<Step>(resumed?.step ?? 'soldier');
+  const flow = useFlowSteps<Step>('issue', STEPS, resumed?.step ?? 'soldier');
+  const { step } = flow;
   const [soldier, setSoldier] = useState<SoldierSummary | null>(resumed?.soldier ?? null);
   const [lines, setLines] = useState<BasketLine[]>(resumed?.lines ?? []);
   const [receiptNo, setReceiptNo] = useState(resumed?.receiptNo ?? '');
@@ -52,8 +55,25 @@ export function IssuePage() {
     setSignature(null);
   }
 
+  // Back past the soldier (a swipe or the back key, not only the button) leaves him: his draft stays on the device
+  // for when he is picked again, but the screen must not keep his basket. A step that needs a soldier or a signed
+  // form it no longer has (a reload with nothing to resume, forward into a finished run) starts over.
+  useEffect(() => {
+    if (step === 'soldier' && soldier) leaveSoldier();
+    if (step === 'done' && !form) flow.restart();
+    if ((step === 'confirm' || step === 'basket' || step === 'sign') && !soldier) flow.restart();
+    // Only a change of step: the handlers are rebuilt every render and would re-run this on each keystroke.
+  }, [step]);
+
+  function leaveSoldier(): void {
+    parkActiveDraft(scope);
+    setSoldier(null);
+    clearForm();
+    setRestored(false);
+  }
+
   function reset(): void {
-    setStep('soldier');
+    flow.restart();
     setSoldier(null);
     clearForm();
     setForm(null);
@@ -71,7 +91,7 @@ export function IssuePage() {
     setReceiptNo(draft?.receiptNo ?? picked.receiptNo ?? '');
     setNotes(draft?.notes ?? '');
     // Back to where the work is: a basket with items reopens on the basket, not one tap short of it.
-    setStep(draft ? (draft.step === 'confirm' && draft.lines.length > 0 ? 'basket' : draft.step) : 'confirm');
+    flow.go(draft ? (draft.step === 'confirm' && draft.lines.length > 0 ? 'basket' : draft.step) : 'confirm');
     setRestored(draft !== null);
   }
 
@@ -79,7 +99,7 @@ export function IssuePage() {
     if (soldier) clearDraft(scope, soldier.id);
     clearForm();
     setRestored(false);
-    setStep('confirm');
+    flow.replace('confirm');
   }
 
   async function submit(): Promise<void> {
@@ -99,7 +119,7 @@ export function IssuePage() {
 
     if (result.data) {
       setForm(result.data);
-      setStep('done');
+      flow.finish('done');
       clearDraft(scope, soldier.id);
       toast.success({
         title: he.toast.formSigned,
@@ -131,14 +151,10 @@ export function IssuePage() {
         <ConfirmSoldier
           soldierId={soldier.id}
           onBack={() => {
-            // His draft stays on the device for when he is picked again; the screen itself must not keep it.
-            parkActiveDraft(scope);
-            setSoldier(null);
-            clearForm();
-            setRestored(false);
-            setStep('soldier');
+            leaveSoldier();
+            flow.back('soldier');
           }}
-          onContinue={() => setStep('basket')}
+          onContinue={() => flow.go('basket')}
         />
       )}
 
@@ -147,8 +163,8 @@ export function IssuePage() {
           soldier={soldier}
           lines={lines}
           onChange={setLines}
-          onBack={() => setStep('confirm')}
-          onContinue={() => setStep('sign')}
+          onBack={() => flow.back('confirm')}
+          onContinue={() => flow.go('sign')}
         />
       )}
 
@@ -162,7 +178,7 @@ export function IssuePage() {
           onNotes={setNotes}
           signature={signature}
           onSignature={setSignature}
-          onBack={() => setStep('basket')}
+          onBack={() => flow.back('basket')}
           onSubmit={() => void submit()}
           isSubmitting={isLoading}
           error={apiErrorMessage(error)}
