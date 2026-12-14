@@ -187,6 +187,14 @@ describe('אפסון', () => {
     await request(app.getHttpServer()).get(`/api/ifsun/${rec.id}/print`).set('Cookie', viewerJar).expect(403);
   });
 
+  it('serves the document as a PDF too', async () => {
+    const rec = (await post('ifsun', { signatureId: sigId, signatureImage: PNG, signerName: 'פיידיאף' }).expect(201)).body;
+    const res = await request(app.getHttpServer()).get(`/api/ifsun/${rec.id}/pdf`).set('Cookie', jar).expect(200);
+    expect(res.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.from(res.body).subarray(0, 5).toString()).toBe('%PDF-');
+    await request(app.getHttpServer()).get(`/api/ifsun/${rec.id}/pdf`).set('Cookie', viewerJar).expect(403);
+  });
+
   it('refuses an item that is not marked storable, and accepts it once an admin allows it', async () => {
     await prisma.item.update({ where: { id: itemId }, data: { category: 'ACCESSORY', ifsunAllowed: false } });
     await post('ifsun', { signatureId: sigId, signatureImage: PNG }).expect(400);

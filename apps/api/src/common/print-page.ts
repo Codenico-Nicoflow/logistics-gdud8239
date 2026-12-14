@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Response } from 'express';
 
 /**
- * The print button on the HTML print pages (1008, ספירת נשקיה).
+ * The print button on the HTML print pages (1008, אפסנאות forms, ספירת נשקיה, אפסון).
  *
  * Helmet's CSP sets `script-src-attr 'none'`, which silently drops an inline
  * `onclick="window.print()"` — the button rendered but did nothing. Instead
@@ -13,7 +13,7 @@ export function printButton(nonce: string): string {
   // The page opens in a new tab, and a phone (an installed web app above all) has no browser back button
   // there, so the page carries its own: back when there is history, else close the tab, else the app.
   //
-  // "PDF" is for the pages that have a PDF twin (`/api/issue-forms/.../print` has `/pdf`). It fetches the file as
+  // "PDF" is for the pages that have a PDF twin (every print page: `.../print` has `.../pdf`). It fetches the file as
   // soon as the page opens, so the tap itself can hand it straight to the share sheet (iOS only allows that inside
   // a tap): there the installed web app cannot print a page, but can print, save or share a file.
   return `<div class="print-bar"><button type="button" id="back-btn" style="background:#fff;color:#2f6b53;border:2px solid #2f6b53;margin-inline-end:8px">→ חזרה</button><button type="button" id="print-btn">הדפס</button><button type="button" id="pdf-btn" hidden style="margin-inline-start:8px">הורד / שתף PDF</button>
@@ -29,10 +29,14 @@ export function printButton(nonce: string): string {
     });
 
     var pdfBtn = document.getElementById('pdf-btn');
-    if (window.location.pathname.indexOf('/api/issue-forms/') === 0) {
+    // Every print page has a PDF twin at the same address with print → pdf.
+    var pdfNames = { '/api/issue-forms/': 'form-1008.pdf', '/api/quartermaster/forms/': 'form-qm.pdf', '/api/counts/': 'count.pdf', '/api/ifsun/': 'ifsun.pdf' };
+    var pdfName = null;
+    for (var prefix in pdfNames) { if (window.location.pathname.indexOf(prefix) === 0) pdfName = pdfNames[prefix]; }
+    if (pdfName) {
       pdfBtn.hidden = false;
       var pdfUrl = window.location.pathname.replace(/print$/, 'pdf') + window.location.search;
-      var fileName = 'form-1008.pdf';
+      var fileName = pdfName;
       var ready = fetch(pdfUrl, { credentials: 'same-origin' })
         .then(function (r) { if (!r.ok) throw new Error('pdf'); return r.blob(); })
         .then(function (b) { return new File([b], fileName, { type: 'application/pdf' }); });

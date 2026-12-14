@@ -327,6 +327,10 @@ describe('the sheet', () => {
     expect(page.text).toContain('7777');
     expect(page.text).toContain('רון E2E-טפסים');
 
+    const pdf = await api('get', `/forms/${issued.body.id}/pdf`, 'qm').expect(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.from(pdf.body).subarray(0, 5).toString()).toBe('%PDF-');
+
     const back = await sign('qm', soldier.b, []).expect(201);
     const returned = await api('get', `/forms/${back.body.id}/print`, 'qm').expect(200);
     expect(returned.text).toContain('החזרה');

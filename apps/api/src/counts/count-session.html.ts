@@ -24,12 +24,12 @@ function esc(value: string | null | undefined): string {
   );
 }
 
-function formatDate(d: Date): string {
+export function formatDate(d: Date): string {
   // A date column arrives as midnight UTC; read it in Israel's calendar like every other printed date.
   return d.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-const SHIFT_HE: Record<CountShift, string> = { EVENING: 'ספירת ערב', MORNING: 'ספירת בוקר' };
+export const SHIFT_HE: Record<CountShift, string> = { EVENING: 'ספירת ערב', MORNING: 'ספירת בוקר' };
 
 /**
  * `ספירת נשקייה` as a print-ready page — one shift's signed sheet.

@@ -395,6 +395,16 @@ describe('correcting מסכם around a count', () => {
     expect(figure((await sheet(DAY, 'EVENING')).body)).toBe(7);
   });
 
+  it('serves the signed count as a PDF twin of the print page', async () => {
+    await fresh();
+    const id = await signAndClose(DAY, 'EVENING');
+    const res = await request(app.getHttpServer()).get(`/api/counts/${id}/pdf`).set('Cookie', staffJar).expect(200);
+    expect(res.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.from(res.body).subarray(0, 5).toString()).toBe('%PDF-');
+    const page = await request(app.getHttpServer()).get(`/api/counts/${id}/print`).set('Cookie', staffJar).expect(200);
+    expect(page.text).toContain('pdf-btn');
+  });
+
   it('editing מסכם after a signed count needs a reason, then reopens it for re-signing', async () => {
     await fresh();
     const id = await signAndClose(DAY, 'EVENING');
