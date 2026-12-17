@@ -316,9 +316,9 @@ export function CountsPage() {
               <thead>
                 <tr>
                   <Th>{he.counts.item}</Th>
-                  <Th numeric>{he.counts.authorized}</Th>
-                  <Th numeric>{he.counts.issued}</Th>
                   <Th numeric>{he.counts.inArmory}</Th>
+                  <Th numeric>{he.counts.issued}</Th>
+                  <Th numeric>{he.counts.authorized}</Th>
                 </tr>
               </thead>
               <tbody>
@@ -330,10 +330,6 @@ export function CountsPage() {
                         {row.itemName}
                       </span>
                     </Td>
-                    <Td numeric>{row.authorizedQty}</Td>
-                    <Td numeric>
-                      {row.issued === 0 ? <span className="text-graphite">{he.counts.notCounted}</span> : row.issued}
-                    </Td>
                     <Td numeric>
                       {row.nashkiyaQty === null ? (
                         <span className="text-graphite">{he.counts.notCounted}</span>
@@ -341,6 +337,10 @@ export function CountsPage() {
                         row.nashkiyaQty
                       )}
                     </Td>
+                    <Td numeric>
+                      {row.issued === 0 ? <span className="text-graphite">{he.counts.notCounted}</span> : row.issued}
+                    </Td>
+                    <Td numeric>{row.authorizedQty}</Td>
                   </tr>
                 ))}
               </tbody>
