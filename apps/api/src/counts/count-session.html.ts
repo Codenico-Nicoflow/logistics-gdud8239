@@ -47,7 +47,7 @@ export function renderCountSession(session: CountSessionForPrint, unit: Unit, no
   const table = (list: CountSheetRow[], offset: number): string => `
     <table>
       <thead>
-        <tr><th class="narrow">מס"ד</th><th>שם פריט</th><th class="qty">מצבה</th><th class="qty">מנופק</th><th class="qty">בנשקייה</th></tr>
+        <tr><th class="narrow">מס"ד</th><th>שם פריט</th><th class="qty">בנשקייה</th><th class="qty">מנופק</th><th class="qty">מצבה</th></tr>
       </thead>
       <tbody>${list
         .map(
@@ -55,9 +55,9 @@ export function renderCountSession(session: CountSessionForPrint, unit: Unit, no
         <tr>
           <td class="c narrow">${offset + i + 1}</td>
           <td>${esc(r.itemName)}</td>
-          <td class="c qty">${r.authorizedQty}</td>
-          <td class="c qty">${r.issued}</td>
           <td class="c qty">${r.nashkiyaQty ?? ''}</td>
+          <td class="c qty">${r.issued}</td>
+          <td class="c qty">${r.authorizedQty}</td>
         </tr>`,
         )
         .join('')}${list.length < half ? '<tr><td class="c narrow"></td><td></td><td class="c qty"></td><td class="c qty"></td><td class="c qty"></td></tr>' : ''}</tbody>
