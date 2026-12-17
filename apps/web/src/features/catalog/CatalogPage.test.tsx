@@ -123,3 +123,22 @@ describe('catalog: what is in repair', () => {
     expect(sent?.body).toMatchObject({ oldSerial: 'K-1', newSerial: 'K-9' });
   });
 });
+
+describe('catalog: search', () => {
+  it('narrows the list by item name and says so when nothing matches', async () => {
+    show();
+    await screen.findAllByText('M-16');
+    const box = screen.getByPlaceholderText(he.catalog.searchPlaceholder);
+
+    fireEvent.change(box, { target: { value: 'm-16' } });
+    await waitFor(() => expect(screen.queryAllByText('מכשיר קשר')).toHaveLength(0));
+    expect(screen.getAllByText('M-16').length).toBeGreaterThan(0);
+
+    fireEvent.change(box, { target: { value: 'קשר' } });
+    await waitFor(() => expect(screen.queryAllByText('M-16')).toHaveLength(0));
+    expect(screen.getAllByText('מכשיר קשר').length).toBeGreaterThan(0);
+
+    fireEvent.change(box, { target: { value: 'אין כזה' } });
+    expect(await screen.findByText(he.catalog.noMatch)).toBeTruthy();
+  });
+});

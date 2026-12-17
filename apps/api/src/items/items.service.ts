@@ -251,7 +251,7 @@ export class ItemsService {
     return (await this.withRepair([updated]))[0] ?? updated;
   }
 
-  async addInstance(itemId: string, dto: CreateInstanceDto) {
+  async addInstance(itemId: string, dto: CreateInstanceDto, actorName: string) {
     const item = await this.prisma.item.findUnique({ where: { id: itemId } });
     if (!item) throw new NotFoundException('הפריט אינו קיים');
     // Deliberately not gated on `isSerialized`: staff do record a מסד for
@@ -270,6 +270,9 @@ export class ItemsService {
         data: { itemId, serial, status: dto.status ?? 'OK', notes: dto.notes ?? null },
       });
       await moveAuthorizedQty(tx, itemId, 1);
+      await tx.intakeRecord.create({
+        data: { kind: 'ADD_INSTANCE', itemId, itemNameSnapshot: item.name, serial, quantity: 1, actorName },
+      });
       return instance;
     });
   }
@@ -345,7 +348,7 @@ export class ItemsService {
     return this.prisma.itemReplacement.findMany({ where: { itemId }, orderBy: { createdAt: 'desc' }, take: 100 });
   }
 
-  async setInstanceStatus(instanceId: string, status: InstanceStatus, notes?: string) {
+  async setInstanceStatus(instanceId: string, status: InstanceStatus, actorName: string, notes?: string) {
     const instance = await this.prisma.itemInstance.findUnique({
       where: { id: instanceId },
       include: {
@@ -364,9 +367,27 @@ export class ItemsService {
       );
     }
 
-    return this.prisma.itemInstance.update({
-      where: { id: instanceId },
-      data: { status, ...(notes !== undefined ? { notes } : {}) },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.itemInstance.update({
+        where: { id: instanceId },
+        data: { status, ...(notes !== undefined ? { notes } : {}) },
+      });
+      // Going into or out of repair is what the stock log keeps; the other status changes are not stock movements.
+      const wasRepair = instance.status === 'IN_REPAIR';
+      const isRepair = status === 'IN_REPAIR';
+      if (wasRepair !== isRepair) {
+        await tx.intakeRecord.create({
+          data: {
+            kind: isRepair ? 'TO_REPAIR' : 'FROM_REPAIR',
+            itemId: instance.itemId,
+            itemNameSnapshot: instance.item.name,
+            serial: instance.serial,
+            quantity: 1,
+            actorName,
+          },
+        });
+      }
+      return updated;
     });
   }
 
@@ -402,7 +423,7 @@ export class ItemsService {
    * Counts a מסד in מצבה, or stops counting it. מצבה moves by exactly one rather than being recounted: an item may carry a
    * number typed before its מסדים were registered, and a recount would overwrite it.
    */
-  async setInstanceStock(instanceId: string, inStock: boolean): Promise<{ inStock: boolean }> {
+  async setInstanceStock(instanceId: string, inStock: boolean, actorName: string): Promise<{ inStock: boolean }> {
     await this.prisma.$transaction(async (tx) => {
       const instance = await tx.itemInstance.findUnique({ where: { id: instanceId } });
       if (!instance) throw new NotFoundException('המסד אינו קיים');
@@ -412,6 +433,12 @@ export class ItemsService {
         where: { id: instance.itemId, ...(inStock ? {} : { authorizedQty: { gt: 0 } }) },
         data: { authorizedQty: { increment: inStock ? 1 : -1 } },
       });
+      if (inStock) {
+        const item = await tx.item.findUniqueOrThrow({ where: { id: instance.itemId }, select: { name: true } });
+        await tx.intakeRecord.create({
+          data: { kind: 'ADD_TO_STOCK', itemId: instance.itemId, itemNameSnapshot: item.name, serial: instance.serial, quantity: 1, actorName },
+        });
+      }
     });
     return { inStock };
   }

@@ -67,8 +67,8 @@ export class ItemsController {
 
   @Post(':id/instances')
   @Roles('admin', 'logistics')
-  addInstance(@Param('id') id: string, @Body() dto: CreateInstanceDto) {
-    return this.items.addInstance(id, dto);
+  addInstance(@Param('id') id: string, @Body() dto: CreateInstanceDto, @CurrentUser() actor: AuthUser) {
+    return this.items.addInstance(id, dto, actor.displayName);
   }
 
   @Post(':id/replace-repaired')
@@ -88,8 +88,12 @@ export class ItemsController {
 
   @Patch('instances/:instanceId/stock')
   @Roles('admin')
-  setInstanceStock(@Param('instanceId', ParseUUIDPipe) instanceId: string, @Body() body: SetInstanceStockDto) {
-    return this.items.setInstanceStock(instanceId, body.inStock);
+  setInstanceStock(
+    @Param('instanceId', ParseUUIDPipe) instanceId: string,
+    @Body() body: SetInstanceStockDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.items.setInstanceStock(instanceId, body.inStock, actor.displayName);
   }
 
   @Patch('instances/:instanceId/status')
@@ -97,8 +101,9 @@ export class ItemsController {
   setInstanceStatus(
     @Param('instanceId', ParseUUIDPipe) instanceId: string,
     @Body() body: SetInstanceStatusDto,
+    @CurrentUser() actor: AuthUser,
   ) {
-    return this.items.setInstanceStatus(instanceId, body.status, body.notes);
+    return this.items.setInstanceStatus(instanceId, body.status, actor.displayName, body.notes);
   }
 
   @Delete('instances/:instanceId')

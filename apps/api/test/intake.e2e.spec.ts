@@ -147,3 +147,58 @@ describe('קליטת ציוד', () => {
     ).expect(403);
   });
 });
+
+describe('יומן קליטות', () => {
+  const records = (jar: string, query = '') =>
+    request(app.getHttpServer()).get(`/api/intake/records${query}`).set('Cookie', jar);
+
+  it('logs each מסד and bulk row that really arrived, and nothing for a מסד already in stock', async () => {
+    await prisma.itemInstance.create({ data: { itemId: serializedId, serial: 'LOG-DUP', status: 'OK' } });
+    await post(
+      {
+        rows: [
+          { itemId: serializedId, kind: 'serial', serial: 'LOG-1', notes: 'מחטיבה' },
+          { itemId: serializedId, kind: 'serial', serial: 'LOG-DUP' },
+          { itemId: bulkId, kind: 'bulk', quantity: 7 },
+        ],
+      },
+      adminJar,
+    ).expect(201);
+
+    const res = await records(adminJar).expect(200);
+    const mine = (res.body as { itemId: string; kind: string; serial: string | null; quantity: number; notes: string | null; actorName: string }[]).filter(
+      (r) => r.itemId === serializedId || r.itemId === bulkId,
+    );
+    expect(mine).toHaveLength(2);
+    expect(mine.find((r) => r.serial === 'LOG-1')).toMatchObject({ kind: 'INTAKE', quantity: 1, notes: 'מחטיבה', actorName: 'מנהל הבדיקה' });
+    expect(mine.find((r) => r.itemId === bulkId)).toMatchObject({ kind: 'INTAKE', serial: null, quantity: 7 });
+  });
+
+  it('logs a מסד counted into מצבה and a מסד sent to repair and back', async () => {
+    const held = await prisma.itemInstance.create({ data: { itemId: serializedId, serial: 'LOG-HELD', status: 'OK', inStock: false } });
+    await request(app.getHttpServer())
+      .patch(`/api/items/instances/${held.id}/stock`)
+      .set('Cookie', adminJar)
+      .send({ inStock: true })
+      .expect(200);
+    await request(app.getHttpServer()).patch(`/api/items/instances/${held.id}/status`).set('Cookie', staffJar).send({ status: 'IN_REPAIR' }).expect(200);
+    await request(app.getHttpServer()).patch(`/api/items/instances/${held.id}/status`).set('Cookie', staffJar).send({ status: 'OK' }).expect(200);
+    // A status change that is not about repair leaves nothing behind.
+    await request(app.getHttpServer()).patch(`/api/items/instances/${held.id}/status`).set('Cookie', staffJar).send({ status: 'FAULTY' }).expect(200);
+
+    const res = await records(staffJar, '?kind=TO_REPAIR').expect(200);
+    expect((res.body as { itemId: string }[]).filter((r) => r.itemId === serializedId)).toHaveLength(1);
+    const all = await records(staffJar).expect(200);
+    const kinds = (all.body as { itemId: string; kind: string }[]).filter((r) => r.itemId === serializedId).map((r) => r.kind).sort();
+    expect(kinds).toEqual(['ADD_TO_STOCK', 'FROM_REPAIR', 'TO_REPAIR']);
+  });
+
+  it('is append-only', async () => {
+    await post({ rows: [{ itemId: serializedId, kind: 'serial', serial: 'LOG-AO' }] }, adminJar).expect(201);
+    await expect(prisma.intakeRecord.deleteMany({ where: { itemId: serializedId } })).rejects.toThrow();
+  });
+
+  it('refuses a range that ends before it starts', async () => {
+    await records(adminJar, '?from=2026-12-10&to=2026-12-01').expect(400);
+  });
+});

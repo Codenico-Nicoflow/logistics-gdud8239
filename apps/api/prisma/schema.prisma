@@ -153,6 +153,7 @@ model Battalion {
   itemKitLines               ItemKitLine[]
   itemKitChanges             ItemKitChange[]
   itemReplacements           ItemReplacement[]
+  intakeRecords              IntakeRecord[]
   itemInstances              ItemInstance[]
   signatures                 Signature[]
   issueForms                 IssueForm[]
@@ -605,6 +606,39 @@ model ItemReplacement {
   @@index([createdAt])
   @@index([battalionId])
   @@map("item_replacements")
+}
+
+/// What happened to the armory's stock outside a signature: equipment received (קליטה), a מסד counted into מצבה, and a
+/// מסד sent to or back from repair. Append-only (DB trigger), every detail a snapshot, and the item is a loose reference
+/// so the log survives the item being deleted. It is the armory's own report, apart from `movements` (issue/return).
+model IntakeRecord {
+  id               String           @id @default(uuid())
+  battalionId      String           @default(dbgenerated("current_battalion_id()")) @map("battalion_id")
+  battalion        Battalion        @relation(fields: [battalionId], references: [id], onDelete: Restrict)
+  kind             IntakeRecordKind
+  itemId           String           @map("item_id")
+  itemNameSnapshot String           @map("item_name_snapshot")
+  /// Null for a bulk intake, which has a quantity and no מסד.
+  serial           String?
+  quantity         Int              @default(1)
+  notes            String?
+  actorName        String           @map("actor_name")
+  at               DateTime         @default(now())
+
+  @@index([battalionId, at])
+  @@index([itemId])
+  @@map("intake_records")
+}
+
+enum IntakeRecordKind {
+  /// Arrived on the קליטת ציוד screen.
+  INTAKE
+  /// A מסד a soldier held that was only written down, now counted in מצבה (from דרוש טיפול or the instances dialog).
+  ADD_TO_STOCK
+  /// A מסד typed in by hand in the instances dialog, which adds one to מצבה.
+  ADD_INSTANCE
+  TO_REPAIR
+  FROM_REPAIR
 }
 
 model ItemInstance {

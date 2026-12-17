@@ -36,6 +36,7 @@ export type TabId =
   | 'companySplit'
   | 'counts'
   | 'dailyMovements'
+  | 'intakeLog'
   | 'qmMovements'
   | 'catalog'
   | 'intake'
@@ -156,6 +157,7 @@ export const HUBS: readonly HubDef[] = [
       { id: 'companySplit', path: 'companies', label: he.nav.companySplit, chip: he.nav.chips.companySplit, book: 'armory', roles: ['admin', 'logistics', 'SAMGAD'], module: 'companySplit', domain: 'armory' },
       { id: 'counts', path: 'counts', label: he.nav.counts, chip: he.nav.chips.counts, book: 'armory', roles: STAFF, domain: 'armory' },
       { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, chip: he.nav.chips.dailyMovements, book: 'armory', roles: STAFF, domain: 'armory' },
+      { id: 'intakeLog', path: 'intake-log', label: he.nav.intakeLog, chip: he.nav.chips.intakeLog, book: 'armory', roles: STAFF, domain: 'armory' },
       // The אפסנאות keeps its own books apart from the armory's, so its reports sit in their own book, each named
       // for what it covers: a person looking for "the summary" finds both and can tell which is which.
       { id: 'qmSummary', path: 'qm-summary', label: he.nav.qmSummary, chip: he.nav.chips.qmSummary, book: 'quartermaster', roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },

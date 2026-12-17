@@ -214,7 +214,7 @@ describe('append-only history', () => {
     const rows = await prisma.$queryRaw<{ tgrelid: string }[]>`
       SELECT tgrelid::regclass::text AS tgrelid FROM pg_trigger WHERE NOT tgisinternal`;
     const guarded = new Set(rows.map((r) => r.tgrelid));
-    for (const table of ['movements', 'issue_forms', 'issue_form_amendments', 'item_kit_changes', 'item_replacements']) {
+    for (const table of ['movements', 'issue_forms', 'issue_form_amendments', 'item_kit_changes', 'item_replacements', 'intake_records']) {
       expect(guarded.has(table), `${table} lost its append-only trigger`).toBe(true);
     }
   });

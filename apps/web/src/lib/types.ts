@@ -299,6 +299,8 @@ export type CountSheetRow = {
   nashkiyaQty: number | null;
   /** Total out with soldiers right now. */
   issued: number;
+  /** מצבה right now. */
+  authorizedQty: number;
 };
 
 export type CountSheet = {
@@ -867,3 +869,16 @@ export type MfaEnrolStart = { secret: string; otpauthUrl: string };
 
 export type MfaOverview = { enforced: boolean; enrolled: number; active: number; exempt: number };
 
+export type IntakeRecordKind = 'INTAKE' | 'ADD_TO_STOCK' | 'ADD_INSTANCE' | 'TO_REPAIR' | 'FROM_REPAIR';
+
+export type IntakeRecord = {
+  id: string;
+  kind: IntakeRecordKind;
+  itemId: string;
+  itemNameSnapshot: string;
+  serial: string | null;
+  quantity: number;
+  notes: string | null;
+  actorName: string;
+  at: string;
+};

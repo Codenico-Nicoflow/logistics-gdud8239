@@ -12,6 +12,7 @@ export const he = {
     documents: 'חתימות',
     ifsun: 'אפסון',
     dailyMovements: 'תנועות נשקיה',
+    intakeLog: 'קליטות נשקיה',
     qmMovements: 'תנועות אפסנאות',
     issue: 'ניפוק',
     summary: 'מסכם נשקיה',
@@ -63,6 +64,7 @@ export const he = {
       companySplit: 'חלוקה לפלוגות',
       counts: 'ספירה',
       dailyMovements: 'תנועות',
+      intakeLog: 'קליטות',
       qmSummary: 'מסכם וספירה',
       qmMovements: 'תנועות',
       users: 'משתמשים',
@@ -840,6 +842,7 @@ export const he = {
     item: 'פריט',
     issued: 'מנופק',
     inArmory: 'בנשקיה',
+    authorized: 'מצבה',
     save: 'שמור',
     saving: 'שומר…',
     saved: 'נשמר',
@@ -907,6 +910,40 @@ export const he = {
     submitted: 'הקליטה הושלמה',
     submittedDetail: (serials: number, bulk: number) =>
       `${serials} מסדים נוספו, ${bulk} פריטים עודכנו בכמות`,
+    confirm: {
+      title: 'לאשר את הקליטה?',
+      body: 'זה מה שיתווסף למצבה. אחרי האישור כל שורה נרשמת ביומן הקליטות ואי אפשר למחוק אותה.',
+      serialLine: (serial: string) => `מסד ${serial}`,
+      bulkLine: (qty: number) => `תוספת ${qty}`,
+      total: (serials: number, bulkQty: number) =>
+        [serials > 0 ? `${serials} מסדים` : '', bulkQty > 0 ? `תוספת כמות ${bulkQty}` : ''].filter(Boolean).join(' · '),
+      onStockNow: 'מצבה כיום',
+      back: 'חזרה לעריכה',
+      go: 'אשר וקלוט',
+    },
+  },
+
+  intakeLog: {
+    title: 'קליטות נשקיה',
+    subtitle: 'כל מה שנכנס למצבה או יצא לתיקון: קליטת ציוד, מסד שנספר במצבה, מסד שנשלח לתיקון וחזר',
+    kind: 'סוג',
+    allKinds: 'הכול',
+    kinds: {
+      INTAKE: 'קליטת ציוד',
+      ADD_TO_STOCK: 'נספר במצבה',
+      ADD_INSTANCE: 'מסד נוסף',
+      TO_REPAIR: 'נשלח לתיקון',
+      FROM_REPAIR: 'חזר מתיקון',
+    },
+    item: 'פריט',
+    serial: 'מסד',
+    quantity: 'כמות',
+    by: 'על ידי',
+    when: 'מתי',
+    notes: 'הערה',
+    none: 'אין רישומים בתקופה הזו',
+    eventCount: (n: number) => `${n} רישומים`,
+    capped: 'מוצגים 1,000 הרישומים האחרונים. צמצמו את התקופה כדי לראות את השאר.',
   },
 
   companiesAdmin: {
@@ -1508,6 +1545,8 @@ export const he = {
 
   catalog: {
     kitHint: 'פריט ערכה הוא שם בלבד שנושא ערכה (למשל אווטה זוג). בניפוק מתווספת התכולה שלו ולא הוא עצמו, והוא לא מנופק, לא נספר ולא מופיע בדוחות וברשימות. את התכולה בונים במסך ערכות',
+    searchPlaceholder: 'חיפוש פריט בקטלוג',
+    noMatch: 'לא נמצא פריט כזה בקטלוג.',
     notInStock: 'לא נספר במצבה',
     addToStock: 'הוסף למצבה',
     addedToStock: (serial: string) => `מסד ${serial} נוסף למצבה`,

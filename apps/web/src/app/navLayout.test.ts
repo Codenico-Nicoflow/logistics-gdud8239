@@ -20,7 +20,7 @@ describe('where the אפסנאות sits beside the armory', () => {
   const admin = viewer('admin', true, true);
 
   it('puts the אפסנאות summary and movements in דוחות next to the armory’s, so each can be found where its twin is', () => {
-    expect(tabsOf('reports', admin)).toEqual(['summary', 'companySplit', 'counts', 'dailyMovements', 'qmSummary', 'qmMovements']);
+    expect(tabsOf('reports', admin)).toEqual(['summary', 'companySplit', 'counts', 'dailyMovements', 'intakeLog', 'qmSummary', 'qmMovements']);
   });
 
   it('puts the אפסנאות catalog and stock in ציוד next to the armory’s', () => {
@@ -33,7 +33,7 @@ describe('where the אפסנאות sits beside the armory', () => {
 
   it('gives each pair labels that say which world they are about', () => {
     const labels = new Map(HUBS.flatMap((h) => h.tabs.map((t) => [t.id, t.label] as const)));
-    for (const id of ['summary', 'counts', 'dailyMovements', 'catalog', 'intake'] as const) expect(labels.get(id), id).toContain('נשקיה');
+    for (const id of ['summary', 'counts', 'dailyMovements', 'intakeLog', 'catalog', 'intake'] as const) expect(labels.get(id), id).toContain('נשקיה');
     for (const id of ['qmSummary', 'qmMovements', 'qmCatalog'] as const) expect(labels.get(id), id).toContain('אפסנאות');
   });
 
@@ -49,7 +49,7 @@ describe('where the אפסנאות sits beside the armory', () => {
     expect(tabsOf('issue', qm)).toEqual([]);
     expect(visibleHubs(qm).map((h) => h.id)).not.toContain('issue');
     const ids = HUBS.flatMap((h) => visibleTabs(h, qm).map((t) => t.id));
-    for (const id of ['issue', 'documents', 'ifsun', 'summary', 'companySplit', 'counts', 'dailyMovements', 'catalog', 'intake'] as const) expect(ids).not.toContain(id);
+    for (const id of ['issue', 'documents', 'ifsun', 'summary', 'companySplit', 'counts', 'dailyMovements', 'intakeLog', 'catalog', 'intake'] as const) expect(ids).not.toContain(id);
   });
 
   it('shows a user who has both worlds, and an admin, the נשקיה entry with all its tabs', () => {
@@ -68,7 +68,7 @@ describe('where the אפסנאות sits beside the armory', () => {
     const off = viewer('admin', true, true, { quartermaster: false });
     const ids = HUBS.flatMap((h) => visibleTabs(h, off).map((t) => t.id));
     for (const id of ['qmSummary', 'qmMovements', 'qmCatalog', 'qmIssue', 'qmGrid', 'qmRasaps', 'qmImport'] as const) expect(ids).not.toContain(id);
-    expect(tabsOf('reports', off)).toEqual(['summary', 'companySplit', 'counts', 'dailyMovements']);
+    expect(tabsOf('reports', off)).toEqual(['summary', 'companySplit', 'counts', 'dailyMovements', 'intakeLog']);
   });
 });
 
@@ -100,7 +100,7 @@ describe('דוחות as two books with chips', () => {
 
   it('gives an admin one book per world, each holding its own reports', () => {
     expect(booksOf(viewer('admin', true, true))).toEqual({
-      armory: ['summary', 'companySplit', 'counts', 'dailyMovements'],
+      armory: ['summary', 'companySplit', 'counts', 'dailyMovements', 'intakeLog'],
       quartermaster: ['qmSummary', 'qmMovements'],
     });
   });
@@ -112,7 +112,7 @@ describe('דוחות as two books with chips', () => {
 
   it('drops a book whose reports are all switched off, and a chip whose module is off', () => {
     expect(booksOf(viewer('admin', true, true, { quartermaster: false, companySplit: false }))).toEqual({
-      armory: ['summary', 'counts', 'dailyMovements'],
+      armory: ['summary', 'counts', 'dailyMovements', 'intakeLog'],
     });
   });
 

@@ -316,6 +316,7 @@ export function CountsPage() {
               <thead>
                 <tr>
                   <Th>{he.counts.item}</Th>
+                  <Th numeric>{he.counts.authorized}</Th>
                   <Th numeric>{he.counts.issued}</Th>
                   <Th numeric>{he.counts.inArmory}</Th>
                 </tr>
@@ -329,6 +330,7 @@ export function CountsPage() {
                         {row.itemName}
                       </span>
                     </Td>
+                    <Td numeric>{row.authorizedQty}</Td>
                     <Td numeric>
                       {row.issued === 0 ? <span className="text-graphite">{he.counts.notCounted}</span> : row.issued}
                     </Td>
