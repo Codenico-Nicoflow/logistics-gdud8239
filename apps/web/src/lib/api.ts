@@ -74,6 +74,8 @@ import type {
   NewIssueForm,
   NewIntake,
   IntakeResult,
+  IntakeRecord,
+  IntakeRecordKind,
   ItemDetail,
   IssueBundleLine,
   AvailableInstance,
@@ -1177,6 +1179,11 @@ export const api = createApi({
       query: (body) => ({ url: '/intake', method: 'POST', body }),
       invalidatesTags: STOCK_CHANGED,
     }),
+    // Tagged 'Items' so every stock change (a מסד counted in, sent to repair) refreshes an open report.
+    intakeRecords: build.query<IntakeRecord[], { from: string; to: string; kind?: IntakeRecordKind }>({
+      query: (params) => ({ url: '/intake/records', params }),
+      providesTags: ['Items'],
+    }),
   }),
 });
 
@@ -1209,6 +1216,7 @@ export const {
   useMesakemSnapshotQuery,
   useCompanyMatrixQuery,
   useMovementsQuery,
+  useIntakeRecordsQuery,
   useSnapshotsQuery,
   useCreateSnapshotMutation,
   useSendSnapshotToSlackMutation,

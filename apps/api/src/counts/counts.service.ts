@@ -29,6 +29,8 @@ export type CountSheetRow = {
   nashkiyaQty: number | null;
   /** Total out with soldiers right now (מנופק), the same live figure as מסכם — shown beside בנשקייה, not signed. */
   issued: number;
+  /** מצבה right now, live like `issued`: the sheet signs the בנשקייה figure and prints these two beside it for reference. */
+  authorizedQty: number;
 };
 
 /**
@@ -126,6 +128,7 @@ export class CountsService {
       category: item.category,
       nashkiyaQty: nashkiyaByItem.get(item.id) ?? null,
       issued: issuedByItem.get(item.id) ?? 0,
+      authorizedQty: item.authorizedQty,
     }));
     const rows = session?.isClosed ? await this.signedRows(session.id, live) : live;
     const changedAt = lastFigureEdit._max.updatedAt;
@@ -226,6 +229,7 @@ export class CountsService {
       category: item.category,
       nashkiyaQty: nashkiyaByItem.get(item.id) ?? null,
       issued: issuedByItem.get(item.id) ?? 0,
+      authorizedQty: item.authorizedQty,
     }));
     const rows = session.isClosed ? await this.signedRows(session.id, live) : live;
 
@@ -308,14 +312,15 @@ export class CountsService {
       orderBy: FIGURE_ORDER,
     });
     if (stored.length === 0) return fallback;
-    // Only the בנשקייה figure is frozen at signing; מנופק is live, as it is on מסכם.
-    const liveIssued = new Map(fallback.map((r) => [r.itemId, r.issued]));
+    // Only the בנשקייה figure is frozen at signing; מנופק and מצבה are live, as they are on מסכם.
+    const liveById = new Map(fallback.map((r) => [r.itemId, r]));
     return stored.map((f) => ({
       itemId: f.itemId,
       itemName: f.itemName,
       category: f.category,
       nashkiyaQty: f.nashkiyaQty,
-      issued: liveIssued.get(f.itemId) ?? 0,
+      issued: liveById.get(f.itemId)?.issued ?? 0,
+      authorizedQty: liveById.get(f.itemId)?.authorizedQty ?? 0,
     }));
   }
 

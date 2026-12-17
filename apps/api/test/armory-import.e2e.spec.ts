@@ -55,6 +55,7 @@ async function cleanup(): Promise<void> {
     `DELETE FROM movements WHERE battalion_id IN (${ids});
      DELETE FROM ifsun_records WHERE battalion_id IN (${ids});
      DELETE FROM import_issues WHERE battalion_id IN (${ids});
+     DELETE FROM intake_records WHERE battalion_id IN (${ids});
      DELETE FROM signatures WHERE battalion_id IN (${ids})`,
   );
   for (const t of ['import_logs', 'snapshots', 'item_instances', 'items', 'soldiers', 'app_settings', 'security_events']) {

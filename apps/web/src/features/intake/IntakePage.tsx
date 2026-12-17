@@ -6,8 +6,10 @@ import {
   apiErrorMessage,
   Button,
   CategoryDot,
+  Modal,
   Panel,
   Select,
+  Serial,
   Spinner,
   TableScroll,
   Td,
@@ -115,7 +117,11 @@ export function IntakePage() {
         (r.kind === 'serial' ? r.serial.trim().length > 0 : Number(r.quantity) > 0),
     );
 
+  const [confirming, setConfirming] = useState(false);
+  const groups = useMemo(() => (confirming ? groupForConfirm(rows) : []), [confirming, rows]);
+
   async function handleSubmit(): Promise<void> {
+    setConfirming(false);
     const payload: IntakeRow[] = rows.map((r) => ({
       itemId: r.item!.id,
       kind: r.kind,
@@ -207,11 +213,69 @@ export function IntakePage() {
         </p>
       )}
 
-      <Button onClick={() => void handleSubmit()} disabled={!ready || isLoading}>
+      <Button onClick={() => setConfirming(true)} disabled={!ready || isLoading}>
         {isLoading ? he.intake.submitting : he.intake.submit}
       </Button>
+
+      {confirming && (
+        <Modal onClose={() => setConfirming(false)} className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden" scroll={false}>
+          <header className="shrink-0 border-b border-rule bg-card px-4 py-3">
+            <h2 className="text-lead font-semibold">{he.intake.confirm.title}</h2>
+            <p className="mt-1 text-meta text-graphite">{he.intake.confirm.body}</p>
+          </header>
+          <ul className="scroll-slim min-h-0 flex-1 divide-y divide-rule overflow-y-auto">
+            {groups.map((g) => (
+              <li key={g.item.id} className="space-y-1.5 px-4 py-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-body font-semibold">{g.item.name}</span>
+                  <span className="shrink-0 text-meta text-graphite">
+                    {he.intake.confirm.onStockNow} {g.item.authorizedQty}
+                  </span>
+                </div>
+                {g.serials.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {g.serials.map((serial) => (
+                      <Serial key={serial} value={serial} />
+                    ))}
+                  </div>
+                )}
+                {g.bulkQty > 0 && <div className="text-body">{he.intake.confirm.bulkLine(g.bulkQty)}</div>}
+              </li>
+            ))}
+          </ul>
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-rule bg-card px-4 py-3">
+            <span className="text-meta font-semibold">
+              {he.intake.confirm.total(
+                groups.reduce((n, g) => n + g.serials.length, 0),
+                groups.reduce((n, g) => n + g.bulkQty, 0),
+              )}
+            </span>
+            <div className="flex gap-2">
+              <Button variant="quiet" onClick={() => setConfirming(false)}>
+                {he.intake.confirm.back}
+              </Button>
+              <Button onClick={() => void handleSubmit()}>{he.intake.confirm.go}</Button>
+            </div>
+          </footer>
+        </Modal>
+      )}
     </div>
   );
+}
+
+type ConfirmGroup = { item: Item; serials: string[]; bulkQty: number };
+
+/** The rows by item, so the confirmation reads as "this item: these מסדים / this much", the way מצבה will move. */
+function groupForConfirm(rows: DraftRow[]): ConfirmGroup[] {
+  const byItem = new Map<string, ConfirmGroup>();
+  for (const r of rows) {
+    if (!r.item) continue;
+    const g = byItem.get(r.item.id) ?? { item: r.item, serials: [], bulkQty: 0 };
+    if (r.kind === 'serial') g.serials.push(r.serial.trim());
+    else g.bulkQty += Number(r.quantity);
+    byItem.set(r.item.id, g);
+  }
+  return [...byItem.values()];
 }
 
 /** The item-search combobox, shared by the desktop table row and mobile card. */

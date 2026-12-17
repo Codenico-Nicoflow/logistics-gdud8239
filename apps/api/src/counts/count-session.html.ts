@@ -34,10 +34,8 @@ export const SHIFT_HE: Record<CountShift, string> = { EVENING: 'ספירת ער�
 /**
  * `ספירת נשקייה` as a print-ready page — one shift's signed sheet.
  *
- * Shows only the day's בנשקייה figure (from מסכם) per item, plus the two
- * signer boxes (אחראי משק ארמון, בעל תפקיד ארמון) — this screen signs off on
- * an existing number rather than re-deriving מצבה/מנופק/פער, which מסכם
- * already computes once a day. Rendered as HTML, same reasoning as the 1008
+ * The day's בנשקייה figure (from מסכם) is what gets signed. מצבה and מנופק sit beside it for reference, live, so the
+ * signers can see the gap without opening מסכם. Two signer boxes: אחראי משק ארמון, בעל תפקיד ארמון. Rendered as HTML, same reasoning as the 1008
  * printout (`issue-form.html.ts`): the browser's own bidi handling is correct
  * for Hebrew, a PDF library's would need a bundled font and its own.
  */
@@ -49,7 +47,7 @@ export function renderCountSession(session: CountSessionForPrint, unit: Unit, no
   const table = (list: CountSheetRow[], offset: number): string => `
     <table>
       <thead>
-        <tr><th class="narrow">מס"ד</th><th>שם פריט</th><th class="qty">בנשקייה</th></tr>
+        <tr><th class="narrow">מס"ד</th><th>שם פריט</th><th class="qty">מצבה</th><th class="qty">מנופק</th><th class="qty">בנשקייה</th></tr>
       </thead>
       <tbody>${list
         .map(
@@ -57,10 +55,12 @@ export function renderCountSession(session: CountSessionForPrint, unit: Unit, no
         <tr>
           <td class="c narrow">${offset + i + 1}</td>
           <td>${esc(r.itemName)}</td>
+          <td class="c qty">${r.authorizedQty}</td>
+          <td class="c qty">${r.issued}</td>
           <td class="c qty">${r.nashkiyaQty ?? ''}</td>
         </tr>`,
         )
-        .join('')}${list.length < half ? '<tr><td class="c narrow"></td><td></td><td class="c qty"></td></tr>' : ''}</tbody>
+        .join('')}${list.length < half ? '<tr><td class="c narrow"></td><td></td><td class="c qty"></td><td class="c qty"></td><td class="c qty"></td></tr>' : ''}</tbody>
     </table>`;
   const tables = `<div class="cols">${table(columns[0], 0)}${table(columns[1], half)}</div>`;
 
@@ -101,8 +101,8 @@ export function renderCountSession(session: CountSessionForPrint, unit: Unit, no
   th, td { border: 1px solid #000; padding: 0 5pt; text-align: right; vertical-align: middle; }
   th { background: #e8e8e8; font-size: 9.5pt; font-weight: 700; text-align: center; }
   td.c { text-align: center; }
-  .narrow { width: 11%; }
-  .qty { width: 22%; font-weight: 700; }
+  .narrow { width: 9%; }
+  .qty { width: 15%; font-weight: 700; }
   tr { break-inside: avoid; }
 
   .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt; margin-top: 9pt; break-inside: avoid; }

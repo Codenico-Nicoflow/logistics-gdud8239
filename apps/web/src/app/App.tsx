@@ -15,6 +15,7 @@ import { DocumentsPage } from '../features/signatures/DocumentsPage';
 import { SummaryPage } from '../features/reports/ReportPages';
 import { IfsunPage } from '../features/ifsun/IfsunPage';
 import { DailyMovementsPage } from '../features/movements/DailyMovementsPage';
+import { IntakeLogPage } from '../features/movements/IntakeLogPage';
 import { BackupsPage } from '../features/backups/BackupsPage';
 import { CountsPage } from '../features/counts/CountsPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
@@ -91,6 +92,8 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
       return <CountsPage />;
     case 'dailyMovements':
       return <DailyMovementsPage />;
+    case 'intakeLog':
+      return <IntakeLogPage />;
     case 'catalog':
       return <CatalogPage />;
     case 'intake':

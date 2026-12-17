@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   useCreateItemMutation,
   useDeleteItemMutation,
@@ -18,7 +18,9 @@ import {
   Button,
   CategoryTag,
   Modal,
+  EmptyState,
   Panel,
+  SearchField,
   Select,
   Serial,
   Spinner,
@@ -31,6 +33,7 @@ import {
 } from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
+import { itemMatches, normalizeSearch } from '../../lib/search';
 import { ItemOrderDialog } from './ItemOrderDialog';
 import { IFSUN_DEFAULT_CATEGORIES, type DeletionCheck, type Item, type ItemCategory, type ItemInstanceWithHolder } from '../../lib/types';
 
@@ -45,7 +48,14 @@ export function CatalogPage() {
   const [removing, setRemoving] = useState<Item | null>(null);
   const [viewingInstances, setViewingInstances] = useState<Item | null>(null);
 
+  const [query, setQuery] = useState('');
+
   const issuedByName = new Map((summary ?? []).map((r) => [r.itemName, r.issued]));
+  // Matches the name-mapping aliases too, so the sheet's own name ("MMX3") finds the catalog item.
+  const rows = useMemo(() => {
+    const q = normalizeSearch(query);
+    return (items ?? []).filter((i) => itemMatches(i, q));
+  }, [items, query]);
 
   if (isLoading) return <Spinner />;
 
@@ -65,11 +75,14 @@ export function CatalogPage() {
       </div>
       {ordering && <ItemOrderDialog onClose={() => setOrdering(false)} />}
 
+      <SearchField value={query} onSearch={setQuery} placeholder={he.catalog.searchPlaceholder} debounceMs={0} className="w-full sm:max-w-xs" />
+
       <Panel>
+        {rows.length === 0 && <EmptyState>{he.catalog.noMatch}</EmptyState>}
         {/* Phone: a card per item. Ten columns cannot fit, and a table cut off inside its card hid most
             of them (stock, repair, the row actions) behind a sideways scroll. */}
         <ul className="divide-y divide-rule sm:hidden">
-          {(items ?? []).map((item) => {
+          {rows.map((item) => {
             const onHand = item.authorizedQty - item.yamahQty - item.repairQty;
             return (
               <li key={item.id} className={`space-y-3 px-4 py-3 ${item.isActive ? '' : 'opacity-50'}`}>
@@ -133,7 +146,7 @@ export function CatalogPage() {
               </tr>
             </thead>
             <tbody>
-              {(items ?? []).map((item) => (
+              {rows.map((item) => (
                 <tr key={item.id} className={item.isActive ? undefined : 'opacity-50'}>
                   <Td className="font-semibold">
                     {item.name}
