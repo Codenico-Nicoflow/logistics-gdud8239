@@ -8,6 +8,8 @@ const GAP = 10;
 const HEAD_H = 20;
 const PARTY_H = 160;
 const FOOTER_H = 20;
+/** Right to left, the order of the printed sheet and the screen. */
+const QTY_HEADS = ['בנשקייה', 'מנופק', 'מצבה'] as const;
 
 /**
  * The signed count sheet as a real PDF, for the phone that cannot print a web page (an installed web app on iOS).
@@ -39,8 +41,10 @@ export function buildCountSessionPdf(session: CountSessionForPrint, unit: Unit):
     const rowH = Math.min(21, Math.max(9, room / Math.max(half, 1)));
     const size = rowH >= 17 ? 10.5 : rowH >= 13 ? 9 : 7.5;
     const colW = (WIDTH - GAP) / 2;
-    const NO_W = colW * 0.11;
-    const QTY_W = colW * 0.22;
+    // Same widths as the HTML sheet (9% number, 15% for each of the three quantities), right to left: בנשקייה, מנופק, מצבה.
+    const NO_W = colW * 0.09;
+    const QTY_W = colW * 0.15;
+    const QTYS_W = QTY_W * 3;
 
     [session.rows.slice(0, half), session.rows.slice(half)].forEach((list, col) => {
       const right = RIGHT - col * (colW + GAP);
@@ -48,20 +52,28 @@ export function buildCountSessionPdf(session: CountSessionForPrint, unit: Unit):
       doc.rect(left, tableTop, colW, HEAD_H).fill(GREY);
       box(doc, left, tableTop, colW, HEAD_H);
       drawText(doc, 'מס"ד', { right, left: right - NO_W, y: tableTop + 5, size: 9, bold: true, center: true });
-      drawText(doc, 'שם פריט', { right: right - NO_W, left: left + QTY_W, y: tableTop + 5, size: 9, bold: true, center: true });
-      drawText(doc, 'בנשקייה', { right: left + QTY_W, left, y: tableTop + 5, size: 9, bold: true, center: true });
+      drawText(doc, 'שם פריט', { right: right - NO_W, left: left + QTYS_W, y: tableTop + 5, size: 9, bold: true, center: true });
+      QTY_HEADS.forEach((head, k) => {
+        drawText(doc, head, { right: left + QTYS_W - k * QTY_W, left: left + QTYS_W - (k + 1) * QTY_W, y: tableTop + 5, size: 8.5, bold: true, center: true });
+      });
       for (let i = 0; i < half; i++) {
         const y = tableTop + HEAD_H + i * rowH;
         const row = list[i];
         box(doc, left, y, colW, rowH);
         doc.lineWidth(0.8).moveTo(right - NO_W, y).lineTo(right - NO_W, y + rowH).stroke();
-        doc.lineWidth(0.8).moveTo(left + QTY_W, y).lineTo(left + QTY_W, y + rowH).stroke();
+        for (let k = 0; k < 3; k++) {
+          const x = left + QTYS_W - k * QTY_W;
+          doc.lineWidth(0.8).moveTo(x, y).lineTo(x, y + rowH).stroke();
+        }
         if (!row) continue;
         const ty = y + (rowH - size) / 2 - 1;
         const no = col * half + i + 1;
         drawText(doc, String(no), { right, left: right - NO_W, y: ty, size, center: true });
-        drawFitted(doc, row.itemName, { right: right - NO_W - 5, left: left + QTY_W + 5, y: ty, size, minSize: 5.5 });
-        drawText(doc, row.nashkiyaQty === null ? '' : String(row.nashkiyaQty), { right: left + QTY_W, left, y: ty, size, bold: true, center: true });
+        drawFitted(doc, row.itemName, { right: right - NO_W - 5, left: left + QTYS_W + 5, y: ty, size, minSize: 5.5 });
+        const figures = [row.nashkiyaQty === null ? '' : String(row.nashkiyaQty), String(row.issued), String(row.authorizedQty)];
+        figures.forEach((figure, k) => {
+          drawText(doc, figure, { right: left + QTYS_W - k * QTY_W, left: left + QTYS_W - (k + 1) * QTY_W, y: ty, size, bold: true, center: true });
+        });
       }
     });
 
