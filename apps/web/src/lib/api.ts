@@ -73,6 +73,7 @@ import type {
   IssueFormSummary,
   NewIssueForm,
   NewIntake,
+  IntakeDuplicate,
   IntakeResult,
   IntakeRecord,
   IntakeRecordKind,
@@ -1179,6 +1180,10 @@ export const api = createApi({
       query: (body) => ({ url: '/intake', method: 'POST', body }),
       invalidatesTags: STOCK_CHANGED,
     }),
+    // A read, so it is a mutation only because it carries a body.
+    checkIntake: build.mutation<IntakeDuplicate[], NewIntake>({
+      query: (body) => ({ url: '/intake/check', method: 'POST', body }),
+    }),
     // Tagged 'Items' so every stock change (a מסד counted in, sent to repair) refreshes an open report.
     intakeRecords: build.query<IntakeRecord[], { from: string; to: string; kind?: IntakeRecordKind }>({
       query: (params) => ({ url: '/intake/records', params }),
@@ -1358,4 +1363,5 @@ export const {
   useReissueIssueFormMutation,
   useReissueWithoutFormMutation,
   useSubmitIntakeMutation,
+  useCheckIntakeMutation,
 } = api;

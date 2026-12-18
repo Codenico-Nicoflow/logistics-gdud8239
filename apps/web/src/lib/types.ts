@@ -811,8 +811,20 @@ export type IntakeRow = {
   kind: 'serial' | 'bulk';
   serial?: string;
   quantity?: number;
+  /** What to do when this מסד is already in stock; the API skips it when absent. */
+  onDuplicate?: DuplicateChoice;
   /** e.g. "שייך לחטיבה" when the item didn't come from ימ״ח — kept on the מסד itself. */
   notes?: string;
+};
+
+export type DuplicateChoice = 'skip' | 'add_to_qty' | 'restore';
+
+/** A serial row whose מסד is already counted in stock, as `POST /intake/check` reports it. */
+export type IntakeDuplicate = {
+  itemId: string;
+  serial: string;
+  status: InstanceStatus;
+  holder: string | null;
 };
 
 export type NewIntake = {
@@ -822,6 +834,8 @@ export type NewIntake = {
 export type IntakeResult = {
   serialsCreated: number;
   serialsSkipped: number;
+  serialsAddedToQty: number;
+  serialsRestored: number;
   bulkItemsUpdated: number;
 };
 

@@ -18,6 +18,12 @@ export class IntakeController {
     return this.intake.submit(dto, actor.displayName);
   }
 
+  /** Read-only: which serial rows are already in stock, so the screen can ask what to do before submitting. */
+  @Post('check')
+  check(@Body() dto: SubmitIntakeDto) {
+    return this.intake.checkDuplicates(dto);
+  }
+
   /** The armory's stock log: קליטה, מסדים counted into מצבה, repairs. A date range, last 30 days when none is given. */
   @Get('records')
   @Roles('admin', 'logistics')

@@ -126,6 +126,82 @@ describe('קליטת ציוד', () => {
     expect(res.body.serialsSkipped).toBe(1);
   });
 
+  it('lists a serial already in stock, with its state, on the check', async () => {
+    await prisma.itemInstance.create({ data: { itemId: serializedId, serial: 'DUP-R', status: 'IN_REPAIR' } });
+    await prisma.itemInstance.create({ data: { itemId: serializedId, serial: 'WRITTEN', status: 'OK', inStock: false } });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/intake/check')
+      .set('Cookie', adminJar)
+      .send({
+        rows: [
+          { itemId: serializedId, kind: 'serial', serial: 'DUP-R' },
+          { itemId: serializedId, kind: 'serial', serial: 'WRITTEN' },
+          { itemId: serializedId, kind: 'serial', serial: 'FRESH' },
+        ],
+      })
+      .expect(201);
+
+    expect(res.body).toEqual([{ itemId: serializedId, serial: 'DUP-R', status: 'IN_REPAIR', holder: null }]);
+  });
+
+  it('add_to_qty raises מצבה by one without a new מסד and logs it', async () => {
+    await prisma.itemInstance.create({ data: { itemId: serializedId, serial: 'DUP-Q', status: 'OK' } });
+    await prisma.item.update({ where: { id: serializedId }, data: { authorizedQty: 4 } });
+
+    const res = await post(
+      { rows: [{ itemId: serializedId, kind: 'serial', serial: 'DUP-Q', onDuplicate: 'add_to_qty' }] },
+      adminJar,
+    ).expect(201);
+
+    expect(res.body.serialsAddedToQty).toBe(1);
+    expect(res.body.serialsCreated).toBe(0);
+    expect(await prisma.itemInstance.count({ where: { itemId: serializedId } })).toBe(1);
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: serializedId } })).authorizedQty).toBe(5);
+    const log = await prisma.intakeRecord.findMany({ where: { itemId: serializedId } });
+    expect(log).toHaveLength(1);
+    expect(log[0]?.serial).toBe('DUP-Q');
+  });
+
+  it('restore puts a repair מסד back to תקין, logs the return and leaves מצבה alone', async () => {
+    await prisma.itemInstance.create({ data: { itemId: serializedId, serial: 'DUP-T', status: 'IN_REPAIR' } });
+    await prisma.item.update({ where: { id: serializedId }, data: { authorizedQty: 4 } });
+
+    const res = await post(
+      { rows: [{ itemId: serializedId, kind: 'serial', serial: 'DUP-T', onDuplicate: 'restore' }] },
+      adminJar,
+    ).expect(201);
+
+    expect(res.body.serialsRestored).toBe(1);
+    expect((await prisma.itemInstance.findFirstOrThrow({ where: { itemId: serializedId } })).status).toBe('OK');
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: serializedId } })).authorizedQty).toBe(4);
+    expect((await prisma.intakeRecord.findMany({ where: { itemId: serializedId } })).map((r) => r.kind)).toEqual(['FROM_REPAIR']);
+  });
+
+  it('restore on a מסד that is already תקין is a skip', async () => {
+    await prisma.itemInstance.create({ data: { itemId: serializedId, serial: 'DUP-OK', status: 'OK' } });
+    const res = await post(
+      { rows: [{ itemId: serializedId, kind: 'serial', serial: 'DUP-OK', onDuplicate: 'restore' }] },
+      adminJar,
+    ).expect(201);
+    expect(res.body.serialsSkipped).toBe(1);
+    expect(res.body.serialsRestored).toBe(0);
+  });
+
+  it('the same serial twice in one sheet adds it once and skips the second', async () => {
+    const res = await post(
+      {
+        rows: [
+          { itemId: serializedId, kind: 'serial', serial: 'TWICE' },
+          { itemId: serializedId, kind: 'serial', serial: 'TWICE' },
+        ],
+      },
+      adminJar,
+    ).expect(201);
+    expect(res.body.serialsCreated).toBe(1);
+    expect(res.body.serialsSkipped).toBe(1);
+  });
+
   it('refuses a serial row with no serial', async () => {
     await post({ rows: [{ itemId: serializedId, kind: 'serial' }] }, adminJar).expect(400);
   });

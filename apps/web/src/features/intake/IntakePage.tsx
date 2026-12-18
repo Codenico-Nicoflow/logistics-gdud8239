@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { createPortal } from 'react-dom';
-import { useItemsQuery, useSubmitIntakeMutation } from '../../lib/api';
+import { useCheckIntakeMutation, useItemsQuery, useSubmitIntakeMutation } from '../../lib/api';
 import {
   apiErrorMessage,
   Button,
@@ -18,7 +18,7 @@ import {
 } from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
-import type { Item, IntakeRow } from '../../lib/types';
+import type { DuplicateChoice, IntakeDuplicate, Item, IntakeRow } from '../../lib/types';
 import { clearLocalDraft, readLocalDraft, useDraftScope, writeLocalDraft } from '../../lib/localDraft';
 import { isKitItem } from '../../lib/types';
 
@@ -91,6 +91,7 @@ export function IntakePage() {
     else writeLocalDraft(DRAFT, restoredFor, rows);
   }, [rows, restoredFor]);
   const [submit, { isLoading, error }] = useSubmitIntakeMutation();
+  const [check, { isLoading: isChecking }] = useCheckIntakeMutation();
   const toast = useToast();
 
   const catalog = useMemo(() => (items.data ?? []).filter((i) => i.isActive && !isKitItem(i)), [items.data]);
@@ -118,22 +119,59 @@ export function IntakePage() {
     );
 
   const [confirming, setConfirming] = useState(false);
-  const groups = useMemo(() => (confirming ? groupForConfirm(rows) : []), [confirming, rows]);
+  const [duplicates, setDuplicates] = useState<IntakeDuplicate[]>([]);
+  // Keyed by item + serial; absent means the default, skip.
+  const [choices, setChoices] = useState<Record<string, DuplicateChoice>>({});
 
-  async function handleSubmit(): Promise<void> {
-    setConfirming(false);
-    const payload: IntakeRow[] = rows.map((r) => ({
+  // A serial typed twice on one sheet is one unit: the second row can only be a typo or a paste slip.
+  const sameSheet = useMemo(() => {
+    const seen = new Set<string>();
+    const dup = new Set<string>();
+    for (const r of rows) {
+      if (!r.item || r.kind !== 'serial' || !r.serial.trim()) continue;
+      const k = duplicateKey(r.item.id, r.serial);
+      if (seen.has(k)) dup.add(r.serial.trim());
+      seen.add(k);
+    }
+    return [...dup];
+  }, [rows]);
+
+  // What will move מצבה: a duplicate counts only when the operator chose to add it, and then as one unit.
+  const groups = useMemo(() => {
+    if (!confirming) return [];
+    const dupKeys = new Set(duplicates.map((d) => duplicateKey(d.itemId, d.serial)));
+    return groupForConfirm(rows, (r) => !dupKeys.has(duplicateKey(r.item!.id, r.serial)) || choices[duplicateKey(r.item!.id, r.serial)] === 'add_to_qty');
+  }, [confirming, rows, duplicates, choices]);
+
+  function buildRows(): IntakeRow[] {
+    return rows.map((r) => ({
       itemId: r.item!.id,
       kind: r.kind,
-      ...(r.kind === 'serial' ? { serial: r.serial.trim() } : { quantity: Number(r.quantity) }),
+      ...(r.kind === 'serial'
+        ? { serial: r.serial.trim(), onDuplicate: choices[duplicateKey(r.item!.id, r.serial)] ?? 'skip' }
+        : { quantity: Number(r.quantity) }),
       ...(r.notes.trim() ? { notes: r.notes.trim() } : {}),
     }));
+  }
 
-    const result = await submit({ rows: payload });
+  async function openConfirm(): Promise<void> {
+    const found = await check({ rows: buildRows() });
+    if (!found.data) {
+      toast.error({ title: he.toast.failed, detail: apiErrorMessage(found.error) ?? undefined });
+      return;
+    }
+    setDuplicates(found.data);
+    setChoices({});
+    setConfirming(true);
+  }
+  
+  async function handleSubmit(): Promise<void> {
+    setConfirming(false);
+    const result = await submit({ rows: buildRows() });
     if (result.data) {
       toast.success({
         title: he.intake.submitted,
-        detail: he.intake.submittedDetail(result.data.serialsCreated, result.data.bulkItemsUpdated),
+        detail: he.intake.submittedDetail(result.data),
       });
       setRows([emptyRow()]);
     } else {
@@ -213,8 +251,12 @@ export function IntakePage() {
         </p>
       )}
 
-      <Button onClick={() => setConfirming(true)} disabled={!ready || isLoading}>
-        {isLoading ? he.intake.submitting : he.intake.submit}
+      {sameSheet.length > 0 && (
+        <p className="rounded-ctl bg-oxide-wash px-3 py-2 text-meta text-oxide">{he.intake.sameSheetDuplicate(sameSheet)}</p>
+      )}
+
+      <Button onClick={() => void openConfirm()} disabled={!ready || isLoading || isChecking || sameSheet.length > 0}>
+        {isLoading ? he.intake.submitting : isChecking ? he.intake.checking : he.intake.submit}
       </Button>
 
       {confirming && (
@@ -224,6 +266,23 @@ export function IntakePage() {
             <p className="mt-1 text-meta text-graphite">{he.intake.confirm.body}</p>
           </header>
           <ul className="scroll-slim min-h-0 flex-1 divide-y divide-rule overflow-y-auto">
+            {duplicates.length > 0 && (
+              <li className="space-y-2 bg-brass-wash px-4 py-3">
+                <div>
+                  <div className="text-body font-semibold">{he.intake.duplicates.title}</div>
+                  <p className="text-meta text-graphite">{he.intake.duplicates.hint}</p>
+                </div>
+                {duplicates.map((d) => (
+                  <DuplicateRow
+                    key={duplicateKey(d.itemId, d.serial)}
+                    duplicate={d}
+                    itemName={rows.find((r) => r.item?.id === d.itemId)?.item?.name ?? ''}
+                    choice={choices[duplicateKey(d.itemId, d.serial)] ?? 'skip'}
+                    onChoose={(c) => setChoices((cs) => ({ ...cs, [duplicateKey(d.itemId, d.serial)]: c }))}
+                  />
+                ))}
+              </li>
+            )}
             {groups.map((g) => (
               <li key={g.item.id} className="space-y-1.5 px-4 py-3">
                 <div className="flex items-baseline justify-between gap-2">
@@ -263,16 +322,56 @@ export function IntakePage() {
   );
 }
 
+function duplicateKey(itemId: string, serial: string): string {
+  return `${itemId}|${serial.trim()}`;
+}
+
+/** One already-existing מסד with its current state and the three things the operator can do about it. */
+function DuplicateRow({
+  duplicate,
+  itemName,
+  choice,
+  onChoose,
+}: {
+  duplicate: IntakeDuplicate;
+  itemName: string;
+  choice: DuplicateChoice;
+  onChoose: (c: DuplicateChoice) => void;
+}) {
+  const state = duplicate.holder
+    ? he.intake.duplicates.heldBy(duplicate.holder)
+    : duplicate.status === 'OK'
+      ? he.intake.duplicates.inStock
+      : he.instanceStatus[duplicate.status];
+  const options: { value: DuplicateChoice; label: string }[] = [
+    { value: 'skip', label: he.intake.duplicates.skip },
+    { value: 'add_to_qty', label: he.intake.duplicates.addToQty },
+    // Restoring only means something for a מסד that is out of order.
+    ...(duplicate.status !== 'OK' ? [{ value: 'restore' as const, label: he.intake.duplicates.restore }] : []),
+  ];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="text-body">{itemName}</span>
+        <Serial value={duplicate.serial} />
+        <span className="text-meta text-graphite">{state}</span>
+      </div>
+      <Select value={choice} onChange={(v) => v && onChoose(v)} options={options} className="w-52" />
+    </div>
+  );
+}
+
 type ConfirmGroup = { item: Item; serials: string[]; bulkQty: number };
 
 /** The rows by item, so the confirmation reads as "this item: these מסדים / this much", the way מצבה will move. */
-function groupForConfirm(rows: DraftRow[]): ConfirmGroup[] {
+function groupForConfirm(rows: DraftRow[], counts: (r: DraftRow) => boolean): ConfirmGroup[] {
   const byItem = new Map<string, ConfirmGroup>();
   for (const r of rows) {
     if (!r.item) continue;
     const g = byItem.get(r.item.id) ?? { item: r.item, serials: [], bulkQty: 0 };
-    if (r.kind === 'serial') g.serials.push(r.serial.trim());
-    else g.bulkQty += Number(r.quantity);
+    if (r.kind === 'serial') {
+      if (counts(r)) g.serials.push(r.serial.trim());
+    } else g.bulkQty += Number(r.quantity);
     byItem.set(r.item.id, g);
   }
   return [...byItem.values()];
