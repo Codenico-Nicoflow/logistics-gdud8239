@@ -908,8 +908,27 @@ export const he = {
     submit: 'קלוט',
     submitting: 'קולט…',
     submitted: 'הקליטה הושלמה',
-    submittedDetail: (serials: number, bulk: number) =>
-      `${serials} מסדים נוספו, ${bulk} פריטים עודכנו בכמות`,
+    submittedDetail: (r: { serialsCreated: number; bulkItemsUpdated: number; serialsSkipped: number; serialsAddedToQty: number; serialsRestored: number }) =>
+      [
+        r.serialsCreated > 0 ? `${r.serialsCreated} מסדים נוספו` : '',
+        r.bulkItemsUpdated > 0 ? `${r.bulkItemsUpdated} פריטים עודכנו בכמות` : '',
+        r.serialsAddedToQty > 0 ? `${r.serialsAddedToQty} נוספו למצבה בלי מסד` : '',
+        r.serialsRestored > 0 ? `${r.serialsRestored} הוחזרו לתקין` : '',
+        r.serialsSkipped > 0 ? `${r.serialsSkipped} דולגו` : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    sameSheetDuplicate: (serials: string[]) => `המסד מופיע יותר מפעם אחת בגיליון: ${serials.join(', ')}. כל מסד נקלט פעם אחת.`,
+    checking: 'בודק…',
+    duplicates: {
+      title: 'מסדים שכבר קיימים',
+      hint: 'המסדים האלה כבר רשומים. בחר מה לעשות עם כל אחד, ברירת המחדל היא לדלג.',
+      skip: 'דלג',
+      addToQty: 'הוסף למצבה בלי מסד',
+      restore: 'החזר לתקין',
+      heldBy: (holder: string) => `מנופק ל${holder}`,
+      inStock: 'במלאי',
+    },
     confirm: {
       title: 'לאשר את הקליטה?',
       body: 'זה מה שיתווסף למצבה. אחרי האישור כל שורה נרשמת ביומן הקליטות ואי אפשר למחוק אותה.',

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { moveAuthorizedQty } from '../items/move-authorized-qty';
 import type { SubmitIntakeDto } from './dto/submit-intake.dto';
-import type { IntakeRecordKind, Prisma } from '@prisma/client';
+import type { InstanceStatus, IntakeRecordKind, Prisma } from '@prisma/client';
 
 /**
  * קליטת ציוד — registering what actually arrived (from ימ"ח, חטיבה, or any
@@ -18,9 +18,43 @@ import type { IntakeRecordKind, Prisma } from '@prisma/client';
  * instead, the armory's own stock log, one line per מסד or bulk row that
  * really changed something (a מסד already in stock leaves nothing behind).
  */
+export type IntakeDuplicate = {
+  itemId: string;
+  serial: string;
+  status: InstanceStatus;
+  /** Who holds it on an open signature, when someone does. */
+  holder: string | null;
+};
+
 @Injectable()
 export class IntakeService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * The serial rows that name a מסד already counted in stock, with where it stands, so the screen can ask what to do
+   * with each before anything is written. A מסד that was only written down (a soldier holds it, `in_stock` false) is
+   * not a duplicate: arriving on a sheet is what makes it stock.
+   */
+  async checkDuplicates(dto: SubmitIntakeDto): Promise<IntakeDuplicate[]> {
+    const serialRows = dto.rows.filter((r) => r.kind === 'serial' && r.serial?.trim());
+    if (serialRows.length === 0) return [];
+    const found = await this.prisma.itemInstance.findMany({
+      where: {
+        inStock: true,
+        OR: serialRows.map((r) => ({ itemId: r.itemId, serial: r.serial!.trim() })),
+      },
+      include: { signatures: { where: { returnedAt: null }, include: { soldier: true }, take: 1 } },
+    });
+    return found.map((i) => {
+      const holder = i.signatures[0]?.soldier;
+      return {
+        itemId: i.itemId,
+        serial: i.serial,
+        status: i.status,
+        holder: holder ? `${holder.firstName} ${holder.lastName}` : null,
+      };
+    });
+  }
 
   async submit(dto: SubmitIntakeDto, actorName: string) {
     const itemIds = [...new Set(dto.rows.map((r) => r.itemId))];
@@ -56,6 +90,8 @@ export class IntakeService {
     return this.prisma.$transaction(async (tx) => {
       let serialsCreated = 0;
       let serialsSkipped = 0;
+      let serialsAddedToQty = 0;
+      let serialsRestored = 0;
       const bulkTotals = new Map<string, number>();
       const addedPerItem = new Map<string, number>();
       const added = (itemId: string): void => void addedPerItem.set(itemId, (addedPerItem.get(itemId) ?? 0) + 1);
@@ -67,15 +103,31 @@ export class IntakeService {
           const existing = await tx.itemInstance.findUnique({
             where: { itemId_serial: { itemId: row.itemId, serial } },
           });
+          if (existing && existing.inStock) {
+            const choice = row.onDuplicate ?? 'skip';
+            if (choice === 'add_to_qty') {
+              // The unit is real but its מסד is already on the books, so the only honest move is +1 on מצבה.
+              serialsAddedToQty++;
+              added(row.itemId);
+              log.push(record(row.itemId, serial, 1, `מסד כבר קיים, נוסף למצבה בלי מסד חדש${row.notes?.trim() ? `. ${row.notes.trim()}` : ''}`));
+            } else if (choice === 'restore' && existing.status !== 'OK') {
+              await tx.itemInstance.update({ where: { id: existing.id }, data: { status: 'OK' } });
+              serialsRestored++;
+              // Only repair is a stock event; a faulty unit changing back is not.
+              if (existing.status === 'IN_REPAIR') {
+                log.push({ ...record(row.itemId, serial, 1, row.notes), kind: 'FROM_REPAIR' });
+              }
+            } else {
+              serialsSkipped++;
+            }
+            continue;
+          }
           if (existing) {
             // A מסד that was only written down (a soldier holds it) arriving on an intake sheet is now real stock.
-            const promoted = await tx.itemInstance.updateMany({ where: { id: existing.id, inStock: false }, data: { inStock: true } });
-            if (promoted.count === 0) serialsSkipped++;
-            else {
-              serialsCreated++;
-              added(row.itemId);
-              log.push(record(row.itemId, serial, 1, row.notes));
-            }
+            await tx.itemInstance.update({ where: { id: existing.id }, data: { inStock: true } });
+            serialsCreated++;
+            added(row.itemId);
+            log.push(record(row.itemId, serial, 1, row.notes));
             continue;
           }
           await tx.itemInstance.create({
@@ -106,6 +158,8 @@ export class IntakeService {
       return {
         serialsCreated,
         serialsSkipped,
+        serialsAddedToQty,
+        serialsRestored,
         bulkItemsUpdated: bulkTotals.size,
       };
     });
