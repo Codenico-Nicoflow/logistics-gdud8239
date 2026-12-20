@@ -22,7 +22,7 @@ function amountOf(l: OpenHoldingLine): string {
 export function buildOpenHoldingsPdf(report: OpenHoldingsReport, unitName: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const world = WORLD_LABEL[report.world];
-    const doc = new PDFDocument({ size: 'A4', margin: MARGIN, info: { Title: `ציוד ${world} שלא הוחזר` }, bufferPages: true });
+    const doc = new PDFDocument({ size: 'A4', margin: MARGIN, info: { Title: `להחזרה · ${world}` }, bufferPages: true });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -72,7 +72,7 @@ export function buildOpenHoldingsPdf(report: OpenHoldingsReport, unitName: strin
       const stored = mine.reduce((n, s) => n + s.stored, 0);
 
       doc.rect(left, y, width, 48).fill('#14352b');
-      drawText(doc, `ציוד ${world} שלא הוחזר · פלוגה ${c.name}`, { right: right - 14, y: y + 8, size: 17, bold: true, color: '#ffffff' });
+      drawText(doc, `להחזרה · ${world} · פלוגה ${c.name}`, { right: right - 14, y: y + 8, size: 17, bold: true, color: '#ffffff' });
       drawText(doc, `${out} חתום${stored ? ` · ${stored} באפסון` : ''} · ${mine.length} חיילים`, { right: right - 14, y: y + 30, size: 10.5, color: '#cfe3d8' });
       drawText(doc, unitName, { right: left + 170, left: left + 14, y: y + 18, size: 11, color: '#cfe3d8' });
       y += 48 + 8;

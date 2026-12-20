@@ -22,7 +22,7 @@ export async function buildOpenHoldingsXlsx(report: OpenHoldingsReport, unitName
   // Totals: item × company, outstanding only, with the stored units in a column of their own.
   const cols = 1 + companies.length + 2;
   const sum = createSheet(wb, 'סיכום', [30, ...companies.map(() => 14), 14, 14]);
-  addTitleBlock(sum, cols, `ציוד ${world} שלא הוחזר`, subtitle);
+  addTitleBlock(sum, cols, `להחזרה · ${world}`, subtitle);
   addKpiRow(sum, cols, [
     { label: 'חתום ולא הוחזר', value: outstanding, tone: 'oxide' },
     { label: 'באפסון', value: stored, tone: 'brass' },
@@ -34,11 +34,11 @@ export async function buildOpenHoldingsXlsx(report: OpenHoldingsReport, unitName
     addBodyRow(sum, [t.item, ...companies.map((c) => t.byCompany[c.code]?.outstanding ?? 0), t.outstanding, t.stored], i, [...Array(cols - 1).keys()].map((k) => k + 2));
   });
   addTotalsRow(sum, ['סה״כ', ...companies.map((c) => report.totals.reduce((n, t) => n + (t.byCompany[c.code]?.outstanding ?? 0), 0)), outstanding, stored], [...Array(cols - 1).keys()].map((k) => k + 2));
-  finalizeSheet(sum, head, cols, `ציוד ${world} שלא הוחזר`);
+  finalizeSheet(sum, head, cols, `להחזרה · ${world}`);
 
   // Detail: one row per מסד, or per item for what has no serial. The soldier is repeated on each row so the sheet filters.
   const detail = createSheet(wb, 'פירוט', [16, 24, 14, 26, 18, 10, 10, 14]);
-  addTitleBlock(detail, 8, `ציוד ${world} שלא הוחזר · פירוט`, subtitle);
+  addTitleBlock(detail, 8, `להחזרה · ${world} · פירוט`, subtitle);
   const dHead = addHeaderRow(detail, ['פלוגה', 'חייל', 'מ.א.', 'פריט', 'מסד', 'כמות', 'באפסון', 'סטטוס']);
   let i = 0;
   for (const c of companies) {
@@ -54,7 +54,7 @@ export async function buildOpenHoldingsXlsx(report: OpenHoldingsReport, unitName
       }
     }
   }
-  finalizeSheet(detail, dHead, 8, `ציוד ${world} שלא הוחזר`);
+  finalizeSheet(detail, dHead, 8, `להחזרה · ${world}`);
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

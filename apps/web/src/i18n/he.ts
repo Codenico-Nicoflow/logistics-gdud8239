@@ -14,8 +14,8 @@ export const he = {
     dailyMovements: 'תנועות נשקיה',
     intakeLog: 'קליטות נשקיה',
     qmMovements: 'תנועות אפסנאות',
-    openHoldings: 'ציוד נשקיה שלא הוחזר',
-    qmOpenHoldings: 'ציוד אפסנאות שלא הוחזר',
+    openHoldings: 'להחזרה נשקיה',
+    qmOpenHoldings: 'להחזרה אפסנאות',
     issue: 'ניפוק',
     summary: 'מסכם נשקיה',
     servicePeriods: 'הקצאה לתקופת שרות',
@@ -69,7 +69,7 @@ export const he = {
       intakeLog: 'קליטות',
       qmSummary: 'מסכם וספירה',
       qmMovements: 'תנועות',
-      openHoldings: 'שלא הוחזר',
+      openHoldings: 'להחזרה',
       users: 'משתמשים',
       companies: 'פלוגות',
       identity: 'זהות הגדוד',
@@ -1878,7 +1878,7 @@ export const he = {
   },
 
   openHoldings: {
-    title: (world: string) => `ציוד ${world} שלא הוחזר`,
+    title: (world: string) => `להחזרה · ${world}`,
     subtitle: 'מה עדיין חתום על החיילים, כרגע. לא ציוד שהוחזר.',
     worlds: { armory: 'נשקיה', quartermaster: 'אפסנאות' },
     generated: (stamp: string) => `הופק ${stamp}`,
