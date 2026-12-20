@@ -38,6 +38,8 @@ export type OpenHoldingsReport = {
   world: OpenHoldingsWorld;
   /** The company asked for, or '' for all of them. */
   company: string;
+  /** True when only chosen soldiers were asked for, so a file can say it is not the company's whole list. */
+  onlySelected: boolean;
   companies: { code: string; name: string }[];
   generatedAt: string;
   totals: OpenHoldingTotal[];
