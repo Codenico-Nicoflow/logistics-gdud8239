@@ -1,5 +1,5 @@
 /**
- * דוח חתום פתוח: what is still signed, per company and soldier, in each world. Stored (אפסון) units are counted apart
+ * דוח להחזרה: what is still signed, per company and soldier, in each world. Stored (אפסון) units are counted apart
  * from outstanding ones, a soldier released while still holding stays in, and the two worlds keep their own gates.
  */
 import 'dotenv/config';
@@ -150,6 +150,8 @@ describe('open holdings report', () => {
     expect(pdf.headers['content-type']).toContain('application/pdf');
     expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
     const xlsx = await get('armory', 'armory/xlsx').expect(200);
+    // There is no combined file: a PDF always names its company.
+    await get('armory', 'armory/pdf').expect(400);
     expect(xlsx.headers['content-disposition']).toContain('open-holdings-armory-all-');
   });
 });
