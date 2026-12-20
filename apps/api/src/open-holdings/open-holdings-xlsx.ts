@@ -13,7 +13,7 @@ export async function buildOpenHoldingsXlsx(report: OpenHoldingsReport, unitName
   const companies = companiesWithHoldings(report);
   const name = (code: string): string => report.companies.find((c) => c.code === code)?.name ?? code;
   const world = WORLD_LABEL[report.world];
-  const subtitle = `${report.company ? `פלוגה ${name(report.company)}` : 'כל הפלוגות'} · הופק ${stampOf(report.generatedAt)}`;
+  const subtitle = `${report.company ? `פלוגה ${name(report.company)}` : 'כל הפלוגות'}${report.onlySelected ? ' · חיילים שנבחרו' : ''} · הופק ${stampOf(report.generatedAt)}`;
 
   const outstanding = report.soldiers.reduce((n, s) => n + s.outstanding, 0);
   const stored = report.soldiers.reduce((n, s) => n + s.stored, 0);

@@ -14,6 +14,10 @@ Before the end of a reserve period the battalion needs to see what is still sign
 
 - `GET /reports/open-holdings/{armory|quartermaster}?company=` returns `totals` (item × company, outstanding and stored) and `soldiers` (with their lines).
 - `.../pdf` and `.../xlsx` build the same report as a file from the same query, so the screen and the files cannot disagree. The PDF is per company only (it goes to that company's רס"פ): the endpoint refuses a request with no company, and with "all companies" selected the screen offers one PDF button per company. Excel stays one workbook.
+
+## Choosing soldiers for a file
+
+In the by-soldier view each card has a checkbox, with "select all shown" (which follows the search). With soldiers chosen the PDF buttons become one per company *of the chosen*, and Excel follows the same selection. `soldierIds=a,b,c` (uuids, max 150) on the three endpoints; present-but-empty means nobody, never the whole company. A chosen soldier always shows everything he holds, and the file says "חיילים שנבחרו" so a partial page is not taken for the company's list.
 - Web: a chip "להחזרה" in each report book (דוחות נשקיה / דוחות אפסנאות). An item list (each with how many are out and per company) is the master; opening an item lists everyone signed on it, by company (on a phone the list and the item take turns). A "by soldier" view shows a card per soldier. Company filter, search by name, personal number, item or מסד, export buttons that follow the filter.
 - No migration and no new table: it only reads open signatures and `qm_holdings`.
 

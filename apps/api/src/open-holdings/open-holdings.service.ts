@@ -8,6 +8,12 @@ type Person = { id: string; firstName: string; lastName: string; personalNumber:
 /** What one soldier holds, before it is turned into lines. */
 type Raw = { person: Person; lines: OpenHoldingLine[] };
 
+/** Narrows to a company and/or chosen soldiers. A chosen soldier still shows everything he holds: only people are filtered, never lines. */
+function soldierFilter(company: string, soldierIds?: string[]): { soldier?: { company?: string; id?: { in: string[] } } } {
+  const soldier = { ...(company ? { company } : {}), ...(soldierIds ? { id: { in: soldierIds } } : {}) };
+  return Object.keys(soldier).length > 0 ? { soldier } : {};
+}
+
 /**
  * What is still signed, per company and soldier, for each world. Live state only: an open signature (armory) or a
  * holding (אפסנאות) is exactly "not returned yet", so there is nothing to compare against and no date to pick. Read-only.
@@ -20,16 +26,16 @@ export class OpenHoldingsService {
     private readonly companies: CompaniesService,
   ) {}
 
-  report(world: OpenHoldingsWorld, company: string): Promise<OpenHoldingsReport> {
-    return world === 'armory' ? this.armory(company) : this.quartermaster(company);
+  report(world: OpenHoldingsWorld, company: string, soldierIds?: string[]): Promise<OpenHoldingsReport> {
+    return world === 'armory' ? this.armory(company, soldierIds) : this.quartermaster(company, soldierIds);
   }
 
-  async armory(company: string): Promise<OpenHoldingsReport> {
+  async armory(company: string, soldierIds?: string[]): Promise<OpenHoldingsReport> {
     const rows = await this.companyRows(company);
     const [signatures, itemOrder] = await Promise.all([
       this.prisma.signature.findMany({
         // A soldier released while still holding is kept on purpose: he is exactly who gets forgotten.
-        where: { returnedAt: null, ...(company ? { soldier: { company } } : {}) },
+        where: { returnedAt: null, ...soldierFilter(company, soldierIds) },
         select: {
           itemId: true,
           quantity: true,
@@ -51,14 +57,14 @@ export class OpenHoldingsService {
       raw.lines.push({ itemId: s.itemId, item: s.item.name, serial: s.itemInstance?.serial ?? null, outstanding: s.quantity - stored, stored });
       bySoldier.set(s.soldier.id, raw);
     }
-    return this.assemble('armory', company, rows, [...bySoldier.values()], (id) => rank.get(id) ?? Number.MAX_SAFE_INTEGER);
+    return this.assemble('armory', company, soldierIds !== undefined, rows, [...bySoldier.values()], (id) => rank.get(id) ?? Number.MAX_SAFE_INTEGER);
   }
 
-  async quartermaster(company: string): Promise<OpenHoldingsReport> {
+  async quartermaster(company: string, soldierIds?: string[]): Promise<OpenHoldingsReport> {
     const rows = await this.companyRows(company);
     const [holdings, items] = await Promise.all([
       this.prisma.qmHolding.findMany({
-        where: { quantity: { gt: 0 }, ...(company ? { soldier: { company } } : {}) },
+        where: { quantity: { gt: 0 }, ...soldierFilter(company, soldierIds) },
         select: {
           itemId: true,
           quantity: true,
@@ -77,7 +83,7 @@ export class OpenHoldingsService {
       raw.lines.push({ itemId: h.itemId, item: h.item.name, serial: null, outstanding: h.quantity, stored: 0 });
       bySoldier.set(h.soldier.id, raw);
     }
-    return this.assemble('quartermaster', company, rows, [...bySoldier.values()], (id) => rank.get(id) ?? Number.MAX_SAFE_INTEGER);
+    return this.assemble('quartermaster', company, soldierIds !== undefined, rows, [...bySoldier.values()], (id) => rank.get(id) ?? Number.MAX_SAFE_INTEGER);
   }
 
   /** The companies to draw, and a clear 404 for a code that does not exist rather than an empty report. */
@@ -90,6 +96,7 @@ export class OpenHoldingsService {
   private assemble(
     world: OpenHoldingsWorld,
     company: string,
+    onlySelected: boolean,
     companies: { code: string; name: string }[],
     raws: Raw[],
     rankOf: (itemId: string) => number,
@@ -129,6 +136,7 @@ export class OpenHoldingsService {
     return {
       world,
       company,
+      onlySelected,
       companies,
       generatedAt: new Date().toISOString(),
       totals: [...totals.values()].sort((a, b) => rankOf(a.itemId) - rankOf(b.itemId)),
