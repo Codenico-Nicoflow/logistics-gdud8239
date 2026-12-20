@@ -73,7 +73,7 @@ export function buildOpenHoldingsPdf(report: OpenHoldingsReport, unitName: strin
 
       doc.rect(left, y, width, 48).fill('#14352b');
       drawText(doc, `להחזרה · ${world} · פלוגה ${c.name}`, { right: right - 14, y: y + 8, size: 17, bold: true, color: '#ffffff' });
-      drawText(doc, `${out} חתום${stored ? ` · ${stored} באפסון` : ''} · ${mine.length} חיילים`, { right: right - 14, y: y + 30, size: 10.5, color: '#cfe3d8' });
+      drawText(doc, `${out} חתום${stored ? ` · ${stored} באפסון` : ''} · ${mine.length} ${report.onlySelected ? 'חיילים שנבחרו' : 'חיילים'}`, { right: right - 14, y: y + 30, size: 10.5, color: '#cfe3d8' });
       drawText(doc, unitName, { right: left + 170, left: left + 14, y: y + 18, size: 11, color: '#cfe3d8' });
       y += 48 + 8;
 

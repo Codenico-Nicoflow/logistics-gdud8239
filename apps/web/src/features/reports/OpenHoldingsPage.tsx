@@ -9,6 +9,9 @@ const t = he.openHoldings;
 
 type Mode = 'item' | 'soldier';
 
+/** The list rides in the file's link, so the API caps it (150); the screen says so instead of sending a link it would refuse. */
+const MAX_CHOSEN = 150;
+
 function Kpi({ label, value, tone }: { label: string; value: number; tone: 'oxide' | 'brass' | 'field' }) {
   const color = { oxide: 'text-oxide', brass: 'text-brass', field: 'text-field-dark' }[tone];
   return (
@@ -29,10 +32,14 @@ function Amount({ line }: { line: OpenHoldingLine }) {
   );
 }
 
-function SoldierCard({ soldier }: { soldier: OpenHoldingSoldier }) {
+function SoldierCard({ soldier, checked, onToggle }: { soldier: OpenHoldingSoldier; checked: boolean; onToggle: () => void }) {
   return (
-    <li className="overflow-hidden rounded-panel border border-rule bg-card-raised">
+    <li className={`overflow-hidden rounded-panel border bg-card-raised ${checked ? 'border-field' : 'border-rule'}`}>
       <div className="flex items-center gap-2 bg-field-wash px-4 py-2.5">
+        {/* The whole padded label is the touch target, not just the small box. */}
+        <label className="-m-2 flex min-h-11 min-w-11 cursor-pointer items-center justify-center p-2">
+          <input type="checkbox" checked={checked} onChange={onToggle} aria-label={t.selectSoldier(soldier.name)} className="h-5 w-5 accent-[var(--field)]" />
+        </label>
         <span className="min-w-0 flex-1 text-body font-semibold">{soldier.name}</span>
         {soldier.personalNumber && <span className="serial text-meta">{soldier.personalNumber}</span>}
         {!soldier.isActive && <Tag tone="oxide">{t.releasedTag}</Tag>}
@@ -106,6 +113,8 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<Mode>('item');
   const [itemId, setItemId] = useState<string | null>(null);
+  // Chosen soldiers for the file. Kept across the company filter and the view switch: it is a basket, not a filter.
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const { data, isLoading, isFetching, isError, refetch } = useOpenHoldingsQuery({ world, company });
 
   const base = `/api/reports/open-holdings/${world}`;
@@ -127,6 +136,25 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
     return (data?.companies ?? []).filter((c) => used.has(c.code));
   }, [data]);
 
+  // A file per company: the chosen soldiers of each, or the company whole when nobody is chosen.
+  const files = useMemo(() => {
+    const picks = (data?.soldiers ?? []).filter((s) => chosen.has(s.id));
+    if (picks.length === 0) {
+      return (company ? (data?.companies ?? []).filter((c) => c.code === company) : pdfCompanies).map((c) => ({ ...c, ids: null as string[] | null }));
+    }
+    return (data?.companies ?? [])
+      .map((c) => ({ ...c, ids: picks.filter((s) => s.company === c.code).map((s) => s.id) }))
+      .filter((c) => c.ids.length > 0);
+  }, [data, chosen, company, pdfCompanies]);
+  const chosenInView = (data?.soldiers ?? []).filter((s) => chosen.has(s.id));
+  const toggle = (id: string): void =>
+    setChosen((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const chosenQs = chosenInView.length > 0 ? `${qs ? '&' : '?'}soldierIds=${chosenInView.map((s) => s.id).join(',')}` : '';
+
   const outstanding = data?.soldiers.reduce((n, s) => n + s.outstanding, 0) ?? 0;
   const stored = data?.soldiers.reduce((n, s) => n + s.stored, 0) ?? 0;
   const released = data?.soldiers.filter((s) => !s.isActive).length ?? 0;
@@ -141,12 +169,16 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {/* One file per company: with one picked it is that company's button, with "all" there is one per company. */}
-          {(company ? (data?.companies ?? []).filter((c) => c.code === company) : pdfCompanies).map((c) => (
-            <Button key={c.code} onClick={() => window.open(`${base}/pdf?company=${encodeURIComponent(c.code)}`, '_blank')}>
-              {t.pdfOf(c.name)}
+          {files.map((c) => (
+            <Button
+              key={c.code}
+              disabled={(c.ids?.length ?? 0) > MAX_CHOSEN}
+              onClick={() => window.open(`${base}/pdf?company=${encodeURIComponent(c.code)}${c.ids ? `&soldierIds=${c.ids.join(',')}` : ''}`, '_blank')}
+            >
+              {c.ids ? t.pdfOfChosen(c.name, c.ids.length) : t.pdfOf(c.name)}
             </Button>
           ))}
-          <Button variant="quiet" onClick={() => window.location.assign(`${base}/xlsx${qs}`)} disabled={!data}>
+          <Button variant="quiet" onClick={() => window.location.assign(`${base}/xlsx${qs}${chosenQs}`)} disabled={!data || chosenInView.length > MAX_CHOSEN}>
             {t.excel}
           </Button>
         </div>
@@ -209,9 +241,24 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
                 <EmptyState>{t.noMatch}</EmptyState>
               </Panel>
             ) : (
-              <Grouped soldiers={matching} companies={data.companies} showCompany={data.company === ''}>
-                {(s) => <SoldierCard key={s.id} soldier={s} />}
-              </Grouped>
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="quiet" size="sm" onClick={() => setChosen(new Set([...chosen, ...matching.map((s) => s.id)]))}>
+                    {t.selectShown(matching.length)}
+                  </Button>
+                  {chosenInView.length > 0 ? (
+                    <Button variant="quiet" size="sm" onClick={() => setChosen(new Set())}>
+                      {t.clearSelection(chosenInView.length)}
+                    </Button>
+                  ) : (
+                    <span className="text-meta text-graphite">{t.selectHint}</span>
+                  )}
+                  {chosenInView.length > MAX_CHOSEN && <span className="text-meta font-semibold text-oxide">{t.tooManyChosen(MAX_CHOSEN)}</span>}
+                </div>
+                <Grouped soldiers={matching} companies={data.companies} showCompany={data.company === ''}>
+                  {(s) => <SoldierCard key={s.id} soldier={s} checked={chosen.has(s.id)} onToggle={() => toggle(s.id)} />}
+                </Grouped>
+              </>
             )
           ) : (
             // On a phone the list and an item's page take turns; a desktop shows both, as חתימות does.

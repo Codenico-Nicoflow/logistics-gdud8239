@@ -13,6 +13,7 @@ const t = he.openHoldings;
 const REPORT: OpenHoldingsReport = {
   world: 'armory',
   company: '',
+  onlySelected: false,
   companies: [{ code: 'A', name: 'פלוגה א' }, { code: 'B', name: 'פלוגה ב' }],
   generatedAt: '2026-12-20T10:00:00.000Z',
   totals: [
@@ -103,6 +104,25 @@ describe('OpenHoldingsPage', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'B' } });
     await waitFor(() => expect(screen.queryByRole('button', { name: t.pdfOf('פלוגה א') })).toBeNull());
     expect(screen.getByRole('button', { name: t.pdfOf('פלוגה ב') })).toBeTruthy();
+  });
+
+  it('choosing soldiers turns the PDF into one file per company with just them', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('tab', { name: t.bySoldier }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: t.selectSoldier('דנה כהן') }));
+    expect(await screen.findByRole('button', { name: t.pdfOfChosen('פלוגה א', 1) })).toBeTruthy();
+    // Nobody chosen in פלוגה ב, so it has no button while a selection is open.
+    expect(screen.queryByRole('button', { name: t.pdfOf('פלוגה ב') })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t.clearSelection(1) }));
+    expect(await screen.findByRole('button', { name: t.pdfOf('פלוגה ב') })).toBeTruthy();
+  });
+
+  it('select all shown follows the search', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('tab', { name: t.bySoldier }));
+    fireEvent.change(screen.getByPlaceholderText(t.search), { target: { value: 'רון' } });
+    fireEvent.click(await screen.findByRole('button', { name: t.selectShown(1) }));
+    expect(await screen.findByRole('button', { name: t.pdfOfChosen('פלוגה ב', 1) })).toBeTruthy();
   });
 
   it('says so when nothing is signed', async () => {

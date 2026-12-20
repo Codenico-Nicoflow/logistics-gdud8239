@@ -121,6 +121,21 @@ describe('open holdings report', () => {
     expect([400, 404]).toContain((await get('armory', 'armory?company=A&company=B')).status);
   });
 
+  it('chosen soldiers only: each keeps everything he holds, the totals follow, and a bad list is refused', async () => {
+    const all = (await get('armory', 'armory').expect(200)).body as OpenHoldingsReport;
+    const alef = all.soldiers.find((x) => x.name === 'אלף פתוח');
+    const r = (await get('armory', `armory?soldierIds=${alef?.id}`).expect(200)).body as OpenHoldingsReport;
+    expect(r.onlySelected).toBe(true);
+    expect(r.soldiers.map((x) => x.name)).toEqual(['אלף פתוח']);
+    expect(r.soldiers[0]?.lines).toHaveLength(2);
+    expect(r.totals.find((x) => x.item === 'E2E רצועה')?.outstanding).toBe(2);
+    expect(all.onlySelected).toBe(false);
+    // Present but empty is nobody, never the whole company.
+    expect(((await get('armory', 'armory?soldierIds=').expect(200)).body as OpenHoldingsReport).soldiers).toEqual([]);
+    await get('armory', 'armory?soldierIds=not-an-id').expect(400);
+    await get('armory', `armory/pdf?company=A&soldierIds=${alef?.id}`).expect(200);
+  });
+
   it('quartermaster: reads holdings by quantity, never mixed with the armory', async () => {
     const r = (await get('qm', 'quartermaster').expect(200)).body as OpenHoldingsReport;
     expect(r.totals).toHaveLength(1);

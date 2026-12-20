@@ -935,6 +935,8 @@ export type OpenHoldingTotal = {
 export type OpenHoldingsReport = {
   world: OpenHoldingsWorld;
   company: string;
+  /** Only chosen soldiers were asked for. */
+  onlySelected: boolean;
   companies: { code: string; name: string }[];
   generatedAt: string;
   totals: OpenHoldingTotal[];
