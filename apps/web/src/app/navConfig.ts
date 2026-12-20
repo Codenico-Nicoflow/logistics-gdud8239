@@ -38,6 +38,8 @@ export type TabId =
   | 'dailyMovements'
   | 'intakeLog'
   | 'qmMovements'
+  | 'openHoldings'
+  | 'qmOpenHoldings'
   | 'catalog'
   | 'intake'
   | 'kits'
@@ -158,10 +160,12 @@ export const HUBS: readonly HubDef[] = [
       { id: 'counts', path: 'counts', label: he.nav.counts, chip: he.nav.chips.counts, book: 'armory', roles: STAFF, domain: 'armory' },
       { id: 'dailyMovements', path: 'movements', label: he.nav.dailyMovements, chip: he.nav.chips.dailyMovements, book: 'armory', roles: STAFF, domain: 'armory' },
       { id: 'intakeLog', path: 'intake-log', label: he.nav.intakeLog, chip: he.nav.chips.intakeLog, book: 'armory', roles: STAFF, domain: 'armory' },
+      { id: 'openHoldings', path: 'open-holdings', label: he.nav.openHoldings, chip: he.nav.chips.openHoldings, book: 'armory', roles: STAFF, domain: 'armory' },
       // The אפסנאות keeps its own books apart from the armory's, so its reports sit in their own book, each named
       // for what it covers: a person looking for "the summary" finds both and can tell which is which.
       { id: 'qmSummary', path: 'qm-summary', label: he.nav.qmSummary, chip: he.nav.chips.qmSummary, book: 'quartermaster', roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
       { id: 'qmMovements', path: 'qm-movements', label: he.nav.qmMovements, chip: he.nav.chips.qmMovements, book: 'quartermaster', roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
+      { id: 'qmOpenHoldings', path: 'qm-open-holdings', label: he.nav.qmOpenHoldings, chip: he.nav.chips.openHoldings, book: 'quartermaster', roles: STAFF, module: 'quartermaster', domain: 'quartermaster' },
     ],
   },
   {

@@ -10,6 +10,7 @@ import { TenantMiddleware } from './tenancy/tenant.middleware';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ReportsModule } from './reports/reports.module';
+import { OpenHoldingsModule } from './open-holdings/open-holdings.module';
 import { SoldiersModule } from './soldiers/soldiers.module';
 import { ItemsModule } from './items/items.module';
 import { SignaturesModule } from './signatures/signatures.module';
@@ -108,6 +109,7 @@ import { PlatformAdminGuard } from './auth/guards/platform-admin.guard';
     AuthModule,
     UsersModule,
     ReportsModule,
+    OpenHoldingsModule,
     SoldiersModule,
     ItemsModule,
     SignaturesModule,
