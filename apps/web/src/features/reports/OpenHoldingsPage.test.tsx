@@ -41,40 +41,64 @@ afterEach(() => {
 });
 
 describe('OpenHoldingsPage', () => {
-  it('shows the totals, the soldiers, and a released soldier in a section of their own', async () => {
+  it('lists the items with how many are out, and nothing of a soldier until one is opened', async () => {
     show();
-    expect(await screen.findByText('דנה כהן')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /M-16/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /רצועה/ })).toBeTruthy();
+    expect(screen.getByText(t.pickItem)).toBeTruthy();
+    expect(screen.queryByText('דנה כהן')).toBeNull();
+  });
+
+  it('opening an item lists everyone signed on it, by company, with the released set apart', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: /רצועה/ }));
+    expect(await screen.findByText(t.holdersOf('רצועה'))).toBeTruthy();
+    expect(screen.getByText('דנה כהן')).toBeTruthy();
+    expect(screen.getByText('רון לוי')).toBeTruthy();
     expect(screen.getByText(t.releasedSection(1))).toBeTruthy();
-    expect(screen.getByText('ABC-1')).toBeTruthy();
-    expect(screen.getAllByText(t.pieces(2)).length).toBeGreaterThan(0);
   });
 
   it('marks a stored item instead of counting it as outstanding', async () => {
     show();
-    await screen.findByText('דנה כהן');
+    fireEvent.click(await screen.findByRole('button', { name: /M-16/ }));
+    await screen.findByText(t.holdersOf('M-16'));
+    expect(screen.getByText('ABC-1')).toBeTruthy();
     expect(screen.getAllByText(t.storedTag).length).toBeGreaterThan(0);
   });
 
-  it('tapping an item in the totals narrows the soldiers to who holds it', async () => {
+  it('the back button on a phone returns to the item list', async () => {
     show();
-    await screen.findByText('דנה כהן');
-    fireEvent.click(screen.getByRole('button', { name: 'M-16' }));
-    await waitFor(() => expect(screen.queryByText('רון לוי')).toBeNull());
-    expect(screen.getByText('דנה כהן')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(t.clearFilter) }));
-    expect(await screen.findByText('רון לוי')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /רצועה/ }));
+    fireEvent.click(await screen.findByRole('button', { name: t.backToItems }));
+    expect(await screen.findByText(t.pickItem)).toBeTruthy();
+  });
+
+  it('by soldier, shows each soldier with everything they hold', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('tab', { name: t.bySoldier }));
+    expect(await screen.findByText('דנה כהן')).toBeTruthy();
+    expect(screen.getByText('ABC-1')).toBeTruthy();
+    expect(screen.getByText(t.releasedSection(1))).toBeTruthy();
+  });
+
+  it('a search by מסד narrows the items to the ones it is on', async () => {
+    show();
+    await screen.findByRole('button', { name: /רצועה/ });
+    fireEvent.change(screen.getByPlaceholderText(t.search), { target: { value: 'ABC' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /רצועה/ })).toBeNull());
+    expect(screen.getByRole('button', { name: /M-16/ })).toBeTruthy();
   });
 
   it('asks the API for one company when it is picked', async () => {
     show();
-    await screen.findByText('דנה כהן');
+    await screen.findByRole('button', { name: /M-16/ });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'B' } });
-    await waitFor(() => expect(calls.some((c) => c.path === '/api/reports/open-holdings/armory')).toBe(true));
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/reports/open-holdings/armory').length).toBeGreaterThan(1));
   });
 
   it('says so when nothing is signed', async () => {
     show({ ...REPORT, totals: [], soldiers: [] });
     expect(await screen.findByText(t.none)).toBeTruthy();
-    expect(within(document.body).queryByText(t.totalsTitle)).toBeNull();
+    expect(within(document.body).queryByRole('tab')).toBeNull();
   });
 });
