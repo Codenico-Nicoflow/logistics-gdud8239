@@ -121,6 +121,12 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
   const picked = data?.totals.find((row) => row.itemId === itemId) ?? null;
   const holders = useMemo(() => (itemId ? filterSoldiers(data?.soldiers ?? [], query, itemId) : []), [data, query, itemId]);
 
+  // Only companies that have something signed: a file with nothing in it is not worth a button.
+  const pdfCompanies = useMemo(() => {
+    const used = new Set((data?.soldiers ?? []).map((s) => s.company));
+    return (data?.companies ?? []).filter((c) => used.has(c.code));
+  }, [data]);
+
   const outstanding = data?.soldiers.reduce((n, s) => n + s.outstanding, 0) ?? 0;
   const stored = data?.soldiers.reduce((n, s) => n + s.stored, 0) ?? 0;
   const released = data?.soldiers.filter((s) => !s.isActive).length ?? 0;
@@ -134,9 +140,12 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
           {data && <p className="mt-1 text-meta text-graphite">{t.generated(formatDateTime(data.generatedAt))}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => window.open(`${base}/pdf${qs}`, '_blank')} disabled={!data}>
-            {t.pdf}
-          </Button>
+          {/* One file per company: with one picked it is that company's button, with "all" there is one per company. */}
+          {(company ? (data?.companies ?? []).filter((c) => c.code === company) : pdfCompanies).map((c) => (
+            <Button key={c.code} onClick={() => window.open(`${base}/pdf?company=${encodeURIComponent(c.code)}`, '_blank')}>
+              {t.pdfOf(c.name)}
+            </Button>
+          ))}
           <Button variant="quiet" onClick={() => window.location.assign(`${base}/xlsx${qs}`)} disabled={!data}>
             {t.excel}
           </Button>
