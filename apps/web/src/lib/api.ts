@@ -32,6 +32,8 @@ import type {
   QmRasapCompany,
   QmResetCounts,
   QmSummary,
+  OpenHoldingsReport,
+  OpenHoldingsWorld,
   QmItem,
   QmLogRow,
   QmMovementKind,
@@ -722,6 +724,11 @@ export const api = createApi({
       query: (params) => ({ url: '/quartermaster/log', params }),
       providesTags: ['Qm'],
     }),
+    openHoldings: build.query<OpenHoldingsReport, { world: OpenHoldingsWorld; company: string }>({
+      query: ({ world, company }) => ({ url: `/reports/open-holdings/${world}`, params: company ? { company } : {} }),
+      // Holdings move with every issue, return, אפסון and form, so any of those refreshes the screen.
+      providesTags: ['Signatures', 'Qm', 'Ifsun', 'Soldiers'],
+    }),
     qmSummary: build.query<QmSummary, void>({
       query: () => '/quartermaster/summary',
       providesTags: ['Qm'],
@@ -1291,6 +1298,7 @@ export const {
   useQmResetMutation,
   useQmImportCommitMutation,
   useQmSummaryQuery,
+  useOpenHoldingsQuery,
   useQmLogQuery,
   useSaveQmCountMutation,
   useQmCountsQuery,

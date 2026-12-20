@@ -897,3 +897,46 @@ export type IntakeRecord = {
   actorName: string;
   at: string;
 };
+
+export type OpenHoldingsWorld = 'armory' | 'quartermaster';
+
+/** One thing a soldier is still signed for: a מסד, or a quantity of something with none. */
+export type OpenHoldingLine = {
+  itemId: string;
+  item: string;
+  serial: string | null;
+  /** Still out. */
+  outstanding: number;
+  /** Signed to him but sitting in the armory under אפסון: not something to chase. */
+  stored: number;
+};
+
+export type OpenHoldingSoldier = {
+  id: string;
+  name: string;
+  personalNumber: string | null;
+  company: Company;
+  /** False for a soldier released while still holding: the ones nobody is looking at. */
+  isActive: boolean;
+  outstanding: number;
+  stored: number;
+  lines: OpenHoldingLine[];
+};
+
+export type OpenHoldingTotal = {
+  itemId: string;
+  item: string;
+  outstanding: number;
+  stored: number;
+  byCompany: Record<string, { outstanding: number; stored: number }>;
+};
+
+/** `GET /reports/open-holdings/:world` — what is still signed right now, never a past date. */
+export type OpenHoldingsReport = {
+  world: OpenHoldingsWorld;
+  company: string;
+  companies: { code: string; name: string }[];
+  generatedAt: string;
+  totals: OpenHoldingTotal[];
+  soldiers: OpenHoldingSoldier[];
+};

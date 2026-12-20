@@ -42,6 +42,7 @@ import { IdentityPage } from '../features/battalion/IdentityPage';
 import { CompaniesPage } from '../features/companies/CompaniesPage';
 import { CompanySplitPage } from '../features/allocations/CompanySplitPage';
 import { AttendancePage } from '../features/attendance/AttendancePage';
+import { OpenHoldingsPage } from '../features/reports/OpenHoldingsPage';
 import { SoldiersPage } from '../features/soldiers/SoldiersPage';
 import { UsersPage } from '../features/users/UsersPage';
 import type { AuthUser } from '../lib/types';
@@ -66,6 +67,10 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
       return <QuartermasterMovementsPage />;
     case 'qmSummary':
       return <QuartermasterSummaryPage />;
+    case 'openHoldings':
+      return <OpenHoldingsPage world="armory" />;
+    case 'qmOpenHoldings':
+      return <OpenHoldingsPage world="quartermaster" />;
     case 'attention':
       return <AttentionPage isAdmin={user.role === 'admin'} />;
     case 'armoryImport':
