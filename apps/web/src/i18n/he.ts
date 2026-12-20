@@ -1885,7 +1885,7 @@ export const he = {
     allCompanies: 'כל הפלוגות',
     company: 'פלוגה',
     searchLabel: 'חיפוש',
-    pdf: 'PDF לרס"פ',
+    pdfOf: (company: string) => `PDF · ${company}`,
     excel: 'Excel',
     outstanding: 'חתום ולא הוחזר',
     stored: 'באפסון',

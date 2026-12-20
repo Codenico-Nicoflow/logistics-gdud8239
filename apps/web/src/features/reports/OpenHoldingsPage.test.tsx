@@ -96,6 +96,15 @@ describe('OpenHoldingsPage', () => {
     await waitFor(() => expect(calls.filter((c) => c.path === '/api/reports/open-holdings/armory').length).toBeGreaterThan(1));
   });
 
+  it('offers one PDF per company, and only that company’s once it is picked', async () => {
+    show();
+    expect(await screen.findByRole('button', { name: t.pdfOf('פלוגה א') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t.pdfOf('פלוגה ב') })).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'B' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: t.pdfOf('פלוגה א') })).toBeNull());
+    expect(screen.getByRole('button', { name: t.pdfOf('פלוגה ב') })).toBeTruthy();
+  });
+
   it('says so when nothing is signed', async () => {
     show({ ...REPORT, totals: [], soldiers: [] });
     expect(await screen.findByText(t.none)).toBeTruthy();

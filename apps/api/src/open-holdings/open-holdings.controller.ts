@@ -34,7 +34,10 @@ class OpenHoldingsBase {
   }
 
   protected async pdfTo(res: Response, company?: unknown): Promise<void> {
-    const report = await this.holdings.report(this.world, this.codeOf(company));
+    const code = this.codeOf(company);
+    // A page is handed to one רס"פ, so it is always one company's: there is no combined file to ask for.
+    if (!code) throw new BadRequestException('בחרו פלוגה: ה-PDF הוא לכל פלוגה בנפרד');
+    const report = await this.holdings.report(this.world, code);
     sendPdf(res, await buildOpenHoldingsPdf(report, (await this.battalion.unit()).name), fileNameOf(report, 'pdf', israelToday()));
   }
 
