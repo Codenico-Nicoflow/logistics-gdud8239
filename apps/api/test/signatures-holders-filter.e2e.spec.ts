@@ -57,14 +57,14 @@ beforeAll(async () => {
   await runAsBattalion(B, async () => {
     for (const name of ['נגב', 'מאג', 'M-4']) item[name] = (await prisma.item.create({ data: { name, category: 'WEAPON', isSerialized: false } })).id;
     // א: נגב + M-4. ב: מאג. ג: נגב + מאג. ד: נגב שזוכה, M-4. כולם בפלוגה א חוץ מ-ב ו-ג.
-    const person = async (firstName: string, company: string): Promise<string> =>
-      (await prisma.soldier.create({ data: { firstName, lastName: 'סינון', company } })).id;
+    const person = async (firstName: string, company: string, receiptNo?: string): Promise<string> =>
+      (await prisma.soldier.create({ data: { firstName, lastName: 'סינון', company, ...(receiptNo ? { receiptNo } : {}) } })).id;
     const sign = async (soldierId: string, itemName: string, returned = false): Promise<void> => {
       await prisma.signature.create({
         data: { soldierId, itemId: item[itemName] as string, quantity: 1, signedByUserId: admin.id, ...(returned ? { signedAt: new Date(Date.now() - 3_600_000), returnedAt: new Date(Date.now() - 60_000) } : {}) },
       });
     };
-    const a = await person('אלף', 'A');
+    const a = await person('אלף', 'A', '7731');
     const b = await person('בית', 'B');
     const g = await person('גימל', 'A');
     const d = await person('דלת', 'A');
@@ -104,6 +104,12 @@ describe('holders filtered by item type', () => {
     const rows = (await get(`itemIds=${item['נגב']}`).expect(200)).body.rows as { firstName: string; itemCount: number }[];
     // אלף holds נגב and M-4: filtering on נגב does not hide his M-4.
     expect(rows.find((r) => r.firstName === 'אלף')?.itemCount).toBe(2);
+  });
+
+  it('finds a holder by receipt number and returns it on the row', async () => {
+    expect(await names('q=7731')).toEqual(['אלף']);
+    const rows = (await get('q=7731').expect(200)).body.rows as { receiptNo: string | null }[];
+    expect(rows[0]?.receiptNo).toBe('7731');
   });
 
   it('refuses a malformed filter', async () => {
