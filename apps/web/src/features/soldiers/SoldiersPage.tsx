@@ -27,6 +27,7 @@ import {
 import { AddSoldierDialog } from './AddSoldierDialog';
 import { EnlistAll } from './EnlistAll';
 import { ReceiptNoField } from './ReceiptNoField';
+import { ReceiptBadge } from './ReceiptBadge';
 import { useToast } from '../../components/toast';
 import { he } from '../../i18n/he';
 import { type AuthUser, type Company, type SoldierSummary } from '../../lib/types';
@@ -209,7 +210,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                       {s.personalNumber ?? he.soldiers.missing}
                     </dd>
                     <dt className="text-graphite">{he.soldiers.receiptNo}</dt>
-                    <dd className={s.receiptNo ? 'serial' : 'text-graphite'}>{s.receiptNo ?? '—'}</dd>
+                    <dd><ReceiptBadge value={s.receiptNo} /></dd>
                     <dt className="text-graphite">{he.soldiers.phone}</dt>
                     <dd className={s.phone ? 'serial' : 'font-semibold text-oxide'}>
                       {s.phone ? (
@@ -279,7 +280,7 @@ export function SoldiersPage({ user }: { user: AuthUser }) {
                       </Td>
                       <Missing value={s.personalNumber} mono />
                       <Missing value={s.phone} mono />
-                      <Td className="serial">{s.receiptNo ?? <span className="text-graphite">—</span>}</Td>
+                      <Td><ReceiptBadge value={s.receiptNo} /></Td>
                       <Td>{nameOf(s.company)}</Td>
                       <Td>
                         <EnlistedCell

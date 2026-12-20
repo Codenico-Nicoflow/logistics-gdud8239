@@ -12,7 +12,7 @@ import { DocumentsPage } from './DocumentsPage';
 
 const admin: AuthUser = { id: 'u', username: 'x', displayName: 'x', role: 'admin', companyScope: null, battalionId: 'b1', homeBattalionId: 'b1', actorId: null, isPlatformAdmin: false, armoryAccess: true, quartermasterAccess: false };
 const HOLDER = {
-  id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1234567', phone: null, company: 'A', itemCount: 1, qmKinds: 0,
+  id: 's1', firstName: 'דנה', lastName: 'כהן', personalNumber: '1234567', phone: null, receiptNo: '42', company: 'A', itemCount: 1, qmKinds: 0,
   signatures: [], forms: [],
 };
 const logistics: AuthUser = { ...admin, role: 'logistics' };
@@ -49,6 +49,11 @@ describe('DocumentsPage', () => {
   it('opens on the list with nobody selected', async () => {
     show('/documents');
     expect(await screen.findByText(he.documents.pickSoldier)).toBeTruthy();
+  });
+
+  it('shows the receipt number on the list row', async () => {
+    show('/documents');
+    expect(await screen.findByTitle(he.receiptNo.badgeTitle)).toBeTruthy();
   });
 
   it('opens the soldier ניפוק sent us, and searches for him by name', async () => {

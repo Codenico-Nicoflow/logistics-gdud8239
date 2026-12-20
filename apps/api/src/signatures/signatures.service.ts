@@ -70,6 +70,8 @@ function soldierClauses(raw: string): Prisma.SoldierWhereInput[] {
     { firstName: { contains: q, mode: 'insensitive' } },
     { lastName: { contains: q, mode: 'insensitive' } },
     { personalNumber: { contains: q } },
+    // The note beside the weapon is how the armory looks someone up.
+    { receiptNo: { contains: q } },
     // A מסד identifies a weapon, and the person holding it is the answer.
     { signatures: { some: { returnedAt: null, itemInstance: { serial: { contains: q, mode: 'insensitive' } } } } },
   ];
@@ -229,6 +231,7 @@ export class SignaturesService {
         lastName: s.lastName,
         personalNumber: s.personalNumber,
         phone: s.phone,
+        receiptNo: s.receiptNo,
         company: s.company,
         itemCount: s.signatures.length,
         needsAttention: s.signatures.some((sig) => sig.needsAttention),

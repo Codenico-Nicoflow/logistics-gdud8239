@@ -45,6 +45,7 @@ import { BasketStep, newLine, type BasketLine } from '../issue/BasketStep';
 import { SignStep } from '../issue/SignStep';
 import { CompanyPrint } from './CompanyPrint';
 import { storedAtRisk } from './storedAtRisk';
+import { ReceiptBadge } from '../soldiers/ReceiptBadge';
 import { useCompanies } from '../companies/useCompanies';
 
 const PAGE_SIZE = 100;
@@ -151,6 +152,7 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
                 <table className="row-hover w-full">
                   <thead>
                     <tr>
+                      <Th>{he.soldiers.receiptNo}</Th>
                       <Th>{he.soldiers.name}</Th>
                       <Th>{he.soldiers.company}</Th>
                       <Th numeric>{he.documents.itemCount}</Th>
@@ -163,6 +165,9 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
                         onClick={() => setSelectedId(h.id)}
                         className={`cursor-pointer ${selectedId === h.id ? 'bg-field-wash' : ''}`}
                       >
+                        <Td>
+                          <ReceiptBadge value={h.receiptNo} />
+                        </Td>
                         <Td className="font-semibold">
                           {h.firstName} {h.lastName}
                           {itemIds.length > 0 && (
@@ -232,6 +237,7 @@ function SoldierDetail({
       action={
         <span className="flex items-center gap-2 text-meta text-graphite">
           {nameOf(holder.company)}
+          <ReceiptBadge value={holder.receiptNo} size="lg" />
           {holder.personalNumber && <span className="serial">{holder.personalNumber}</span>}
         </span>
       }

@@ -315,7 +315,7 @@ export const he = {
 
   signatures: {
     title: 'זיכוי ציוד',
-    search: 'חיפוש לפי שם, מ.א. או מסד',
+    search: 'חיפוש לפי מספר קבלה, שם, מ.א. או מסד',
     soldier: 'חייל',
     company: 'פלוגה',
     item: 'פריט',
@@ -417,6 +417,9 @@ export const he = {
     hintNone: 'עדיין אין מספרים בפלוגה · הראשון: 1',
     useNext: (n: string) => `השתמש ב-${n}`,
     missing: 'עדיין אין מספר קבלה',
+    none: 'ללא מס׳ קבלה',
+    short: 'קבלה',
+    badgeTitle: 'מספר קבלה (הפתק ליד הנשק)',
     requiredForWeapon: 'חובה מספר קבלה לפני ניפוק נשק',
   },
   soldiers: {

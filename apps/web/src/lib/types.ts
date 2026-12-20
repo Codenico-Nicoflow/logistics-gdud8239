@@ -232,6 +232,7 @@ export type SignatureHolder = {
   lastName: string;
   personalNumber: string | null;
   phone: string | null;
+  receiptNo: string | null;
   company: Company;
   itemCount: number;
   /** How many kinds of אפסנאות equipment he still holds (0 while אפסנאות is off). Never says what. */
