@@ -29,7 +29,7 @@ function useRolling(target: number): number {
   return typeof target === 'number' ? shown : target;
 }
 
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { he } from '../i18n/he';
 import type { ItemCategory } from '../lib/types';
 
@@ -716,6 +716,7 @@ export function TabBar({ tabs }: { tabs: { to: string; label: string; end: boole
  */
 export function ChipBar({ chips }: { chips: { to: string; label: string }[] }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const here = pathname.replace(/\/+$/, '') || '/';
   const activeIndex = chips.findIndex((c) => c.to.replace(/\/+$/, '') === here);
   const items = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -749,33 +750,45 @@ export function ChipBar({ chips }: { chips: { to: string; label: string }[] }) {
   }, []);
 
   return (
-    <nav aria-label={he.nav.chipsLabel} className="scroll-slim mb-5 max-w-full overflow-x-auto pb-1">
-      <ul ref={track} className="chip-track relative flex w-max gap-1 rounded-full border border-rule bg-card-raised p-1">
-        {pill && activeIndex >= 0 && (
-          <li
-            aria-hidden="true"
-            className={`chip-pill pointer-events-none absolute inset-y-1 left-0 rounded-full ${glide ? 'chip-pill-glide' : ''}`}
-            style={{ transform: `translateX(${pill.x}px)`, width: pill.w }}
-          />
-        )}
-        {chips.map((chip, i) => (
-          <li key={chip.to} className="relative">
-            <NavLink
-              to={chip.to}
-              end
-              ref={(el) => {
-                items.current[i] = el;
-              }}
-              className={`flex min-h-10 touch-manipulation items-center justify-center whitespace-nowrap rounded-full px-4 text-body font-semibold leading-tight transition-colors duration-300 ${
-                i === activeIndex ? 'text-white' : 'text-graphite hover:text-ink'
-              }`}
-            >
-              {chip.label}
-            </NavLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <>
+      {/* A phone has no room for a row of pills (the armory's reports are seven): one dropdown names the open screen and
+          lists the rest, instead of a strip to scroll sideways. */}
+      <div className="mb-5 sm:hidden">
+        <Select
+          label={he.nav.chipsLabel}
+          value={activeIndex >= 0 ? (chips[activeIndex]?.to ?? '') : ''}
+          onChange={(to) => to && navigate(to)}
+          options={chips.map((c) => ({ value: c.to, label: c.label }))}
+        />
+      </div>
+      <nav aria-label={he.nav.chipsLabel} className="scroll-slim mb-5 hidden max-w-full overflow-x-auto pb-1 sm:block">
+        <ul ref={track} className="chip-track relative flex w-max gap-1 rounded-full border border-rule bg-card-raised p-1">
+          {pill && activeIndex >= 0 && (
+            <li
+              aria-hidden="true"
+              className={`chip-pill pointer-events-none absolute inset-y-1 left-0 rounded-full ${glide ? 'chip-pill-glide' : ''}`}
+              style={{ transform: `translateX(${pill.x}px)`, width: pill.w }}
+            />
+          )}
+          {chips.map((chip, i) => (
+            <li key={chip.to} className="relative">
+              <NavLink
+                to={chip.to}
+                end
+                ref={(el) => {
+                  items.current[i] = el;
+                }}
+                className={`flex min-h-10 touch-manipulation items-center justify-center whitespace-nowrap rounded-full px-4 text-body font-semibold leading-tight transition-colors duration-300 ${
+                  i === activeIndex ? 'text-white' : 'text-graphite hover:text-ink'
+                }`}
+              >
+                {chip.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </>
   );
 }
 

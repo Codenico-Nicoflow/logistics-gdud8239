@@ -43,4 +43,13 @@ describe('ChipBar', () => {
     mount('/r/');
     expect(lit('מסכם')).toBe(true);
   });
+
+  it('gives a phone one dropdown of the same screens, on the open one, that navigates', () => {
+    mount('/r/counts');
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(select.value).toBe('/r/counts');
+    expect([...select.options].map((o) => o.textContent)).toEqual(['מסכם', 'ספירה', 'תנועות']);
+    fireEvent.change(select, { target: { value: '/r/movements' } });
+    expect(lit('תנועות')).toBe(true);
+  });
 });

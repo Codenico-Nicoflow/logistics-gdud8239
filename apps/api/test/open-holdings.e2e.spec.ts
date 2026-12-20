@@ -1,5 +1,5 @@
 /**
- * דוח חתום פתוח: what is still signed, per company and soldier, in each world. Stored (אפסון) units are counted apart
+ * דוח ציוד שלא הוחזר: what is still signed, per company and soldier, in each world. Stored (אפסון) units are counted apart
  * from outstanding ones, a soldier released while still holding stays in, and the two worlds keep their own gates.
  */
 import 'dotenv/config';

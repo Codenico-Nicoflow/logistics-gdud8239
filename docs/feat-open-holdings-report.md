@@ -1,4 +1,4 @@
-# דוח חתום פתוח (נשקיה ואפסנאות)
+# דוח ציוד שלא הוחזר (נשקיה ואפסנאות)
 
 Before the end of a reserve period the battalion needs to see what is still signed on each company, and hand each רס"פ a page to chase it with ("who has not returned a strap, a magazine, a helmet").
 
@@ -14,5 +14,9 @@ Before the end of a reserve period the battalion needs to see what is still sign
 
 - `GET /reports/open-holdings/{armory|quartermaster}?company=` returns `totals` (item × company, outstanding and stored) and `soldiers` (with their lines).
 - `.../pdf` and `.../xlsx` build the same report as a file from the same query, so the screen and the files cannot disagree. The PDF is per company only (it goes to that company's רס"פ): the endpoint refuses a request with no company, and with "all companies" selected the screen offers one PDF button per company. Excel stays one workbook.
-- Web: a chip "חתום פתוח" in each report book (דוחות נשקיה / דוחות אפסנאות). An item list (each with how many are out and per company) is the master; opening an item lists everyone signed on it, by company (on a phone the list and the item take turns). A "by soldier" view shows a card per soldier. Company filter, search by name, personal number, item or מסד, export buttons that follow the filter.
+- Web: a chip "שלא הוחזר" in each report book (דוחות נשקיה / דוחות אפסנאות). An item list (each with how many are out and per company) is the master; opening an item lists everyone signed on it, by company (on a phone the list and the item take turns). A "by soldier" view shows a card per soldier. Company filter, search by name, personal number, item or מסד, export buttons that follow the filter.
 - No migration and no new table: it only reads open signatures and `qm_holdings`.
+
+## Mobile
+
+The report chips (7 in the armory book) no longer scroll sideways on a phone: below `sm` `ChipBar` is one dropdown naming the open report, and from `sm` up it is the pill track as before.
