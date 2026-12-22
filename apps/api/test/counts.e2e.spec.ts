@@ -228,6 +228,15 @@ describe('a night is the evening plus the morning after', () => {
     expect(morning.body.rows.find((r: { itemName: string }) => r.itemName === ITEM)?.nashkiyaQty).toBe(7);
   });
 
+  it('the מצבה column is בפועל: typed מצבה minus ימ״ח and repair, as on מסכם', async () => {
+    await cleanup();
+    await prisma.item.create({
+      data: { name: ITEM, category: 'GEAR', isSerialized: false, authorizedQty: 10, yamahQty: 2, repairQty: 1 },
+    });
+    const res = await sheet(DAY, 'EVENING');
+    expect(res.body.rows.find((r: { itemName: string }) => r.itemName === ITEM)?.authorizedQty).toBe(7);
+  });
+
   it('shows the total out with soldiers (מנופק) beside the בנשקייה figure', async () => {
     await cleanup();
     const staff = await prisma.user.findUniqueOrThrow({ where: { username: STAFF.username } });
