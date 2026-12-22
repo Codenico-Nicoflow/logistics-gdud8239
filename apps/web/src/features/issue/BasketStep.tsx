@@ -7,7 +7,7 @@ import {
   useLazyIssueBundleQuery,
   useSoldierEntitlementQuery,
 } from '../../lib/api';
-import { Button, CategoryDot, Modal, Panel, Serial, Tag, TextField } from '../../components/ui';
+import { Button, CategoryDot, Checkbox, Modal, Panel, Serial, Tag, TextField } from '../../components/ui';
 import { useModules } from '../modules/useModules';
 import { he } from '../../i18n/he';
 import { itemMatches, normalizeSearch } from '../../lib/search';
@@ -61,6 +61,49 @@ export function basketAfterAdd(
   const taken = new Set(current.map((l) => l.item.id));
   taken.add(item.id);
   return [...current, ...(isKitItem(item) ? [] : [newLine(item, quantity)]), ...linesForKit(kit, taken)];
+}
+
+/** A kit piece still on the basket that goes out with the line being removed, and how many of it. */
+export type KitPieceInBasket = { itemId: string; name: string; quantity: number };
+
+/**
+ * What else in the basket belongs to the kit of `lineId`'s item (M-4 → מחסניות, רצועה…): the kit's quantity times the
+ * units of that line, capped at what the basket really holds. Read from the kit as defined now: nothing ties a basket
+ * row to the kit that added it.
+ */
+export function kitPiecesInBasket(lines: BasketLine[], lineId: string, kit: { item: Item; quantity: number }[]): KitPieceInBasket[] {
+  const main = lines.find((l) => l.id === lineId);
+  if (!main) return [];
+  const units = main.item.isSerialized ? 1 : main.quantity;
+  const out: KitPieceInBasket[] = [];
+  for (const piece of kit) {
+    if (piece.item.id === main.item.id) continue;
+    const held = lines.filter((l) => l.id !== lineId && l.item.id === piece.item.id).reduce((n, l) => n + (l.item.isSerialized ? 1 : l.quantity), 0);
+    const quantity = Math.min(piece.quantity * units, held);
+    if (quantity > 0) out.push({ itemId: piece.item.id, name: piece.item.name, quantity });
+  }
+  return out;
+}
+
+/** The basket without `lineId` and without `pieces` (the ones the operator agreed to drop), taking only the kit's share of a bigger line. */
+export function basketAfterRemoveKit(lines: BasketLine[], lineId: string, pieces: KitPieceInBasket[]): BasketLine[] {
+  const left = new Map(pieces.map((p) => [p.itemId, p.quantity]));
+  const next: BasketLine[] = [];
+  for (const l of lines) {
+    if (l.id === lineId) continue;
+    const need = left.get(l.item.id) ?? 0;
+    if (need <= 0) {
+      next.push(l);
+    } else if (l.item.isSerialized) {
+      left.set(l.item.id, need - 1);
+    } else if (l.quantity > need) {
+      left.set(l.item.id, 0);
+      next.push({ ...l, quantity: l.quantity - need });
+    } else {
+      left.set(l.item.id, need - l.quantity);
+    }
+  }
+  return next;
 }
 
 /**
@@ -194,8 +237,19 @@ export function BasketStep({
     onChange(lines.map((l) => (l.id === lineId ? { ...l, ...changes } : l)));
   }
 
-  function removeLine(lineId: string): void {
-    onChange(lines.filter((l) => l.id !== lineId));
+  // Removing the base of a kit asks whether its pieces go too; with none left in the basket it just removes.
+  const [removing, setRemoving] = useState<{ lineId: string; itemName: string; pieces: KitPieceInBasket[] } | null>(null);
+
+  async function removeLine(lineId: string): Promise<void> {
+    const line = lines.find((l) => l.id === lineId);
+    if (!line) return;
+    const kit = (await fetchBundle(line.item.name)).data ?? [];
+    const pieces = kitPiecesInBasket(latest.current, lineId, kit);
+    if (pieces.length === 0) {
+      onChange(latest.current.filter((l) => l.id !== lineId));
+      return;
+    }
+    setRemoving({ lineId, itemName: line.item.name, pieces });
   }
 
   /** Unticking an entitlement row drops every line of that item. */
@@ -256,7 +310,7 @@ export function BasketStep({
                   line={line}
                   soldierId={soldier.id}
                   onPatch={(changes) => patch(line.id, changes)}
-                  onRemove={() => removeLine(line.id)}
+                  onRemove={() => void removeLine(line.id)}
                 />
               ))}
             </ul>
@@ -299,6 +353,18 @@ export function BasketStep({
         </div>
       </Panel>
 
+      {removing && (
+        <RemoveKitDialog
+          itemName={removing.itemName}
+          pieces={removing.pieces}
+          onCancel={() => setRemoving(null)}
+          onConfirm={(dropped) => {
+            onChange(basketAfterRemoveKit(latest.current, removing.lineId, dropped));
+            setRemoving(null);
+          }}
+        />
+      )}
+
       {prompt?.kind === 'overAllocation' && (
         <OverAllocationDialog
           item={prompt.item}
@@ -325,6 +391,53 @@ export function BasketStep({
         />
       )}
     </div>
+  );
+}
+
+/** Removing a kit's base item: its pieces still in the basket are offered, ticked by default, and the operator can keep any of them. */
+function RemoveKitDialog({
+  itemName,
+  pieces,
+  onConfirm,
+  onCancel,
+}: {
+  itemName: string;
+  pieces: KitPieceInBasket[];
+  onConfirm: (dropped: KitPieceInBasket[]) => void;
+  onCancel: () => void;
+}) {
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const dropped = pieces.filter((p) => !kept.has(p.itemId));
+  return (
+    <Modal onClose={onCancel} className="w-full max-w-sm">
+      <div className="space-y-3 px-5 py-5">
+        <h2 className="text-lead font-semibold">{he.form1008.removeKitTitle(itemName)}</h2>
+        <p className="text-meta text-ink-soft">{he.form1008.removeKitBody}</p>
+        {pieces.map((p) => (
+          <Checkbox
+            key={p.itemId}
+            checked={!kept.has(p.itemId)}
+            onChange={(on) =>
+              setKept((prev) => {
+                const next = new Set(prev);
+                if (on) next.delete(p.itemId);
+                else next.add(p.itemId);
+                return next;
+              })
+            }
+            label={p.quantity > 1 ? `${p.name} ×${p.quantity}` : p.name}
+          />
+        ))}
+        <div className="flex gap-2 pt-1">
+          <Button variant="danger" onClick={() => onConfirm(dropped)}>
+            {dropped.length > 0 ? he.form1008.removeKitAction(dropped.length) : he.form1008.removeOnlyAction}
+          </Button>
+          <Button variant="quiet" onClick={onCancel}>
+            {he.common.cancel}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
