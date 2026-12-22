@@ -15,6 +15,7 @@ import { findOperationalServicePeriod } from '../common/active-service-period';
 import type { AuthUser } from '../auth/auth.types';
 import type { IssueDto } from './dto/issue.dto';
 import type { ReturnDto } from './dto/return.dto';
+import type { ReturnManyDto } from './dto/return-many.dto';
 import { RETURN_EVERYONE_PHRASE, type ReturnEveryoneDto } from './dto/return-everyone.dto';
 import type { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { Paginated } from '../common/pagination.dto';
@@ -455,6 +456,21 @@ export class SignaturesService {
       if (open.length === 0) throw new NotFoundException('אין לחייל ציוד חתום');
       for (const s of open) await this.returnOne(tx, s.id, { ...dto, quantity: undefined }, actor);
       return { returned: open.length };
+    });
+  }
+
+  /**
+   * Several lines of one soldier's equipment credited in one transaction (an item with the kit pieces that went
+   * with it): if one cannot be returned, none are, so the kit is never left half-credited.
+   */
+  async returnMany(dto: ReturnManyDto, actor: AuthUser): Promise<{ returned: number }> {
+    const ids = dto.lines.map((l) => l.id);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('אותה חתימה מופיעה פעמיים');
+    return this.returning(actor, async (tx) => {
+      for (const line of dto.lines) {
+        await this.returnOne(tx, line.id, { quantity: line.quantity, notes: dto.notes, qmOverrideReason: dto.qmOverrideReason }, actor);
+      }
+      return { returned: dto.lines.length };
     });
   }
 

@@ -483,6 +483,37 @@ describe('זיכוי', () => {
   });
 });
 
+describe('זיכוי של פריט עם הערכה שלו', () => {
+  it('credits the chosen lines together, and a bad line credits nothing', async () => {
+    const rifle = await request(app.getHttpServer())
+      .post('/api/signatures/issue')
+      .set('Cookie', staffJar)
+      .send({ soldierId: soldierAId, itemId: itemSerializedId, serial: 'E2E-0003' })
+      .expect(201);
+    const mags = await request(app.getHttpServer())
+      .post('/api/signatures/issue')
+      .set('Cookie', staffJar)
+      .send({ soldierId: soldierAId, itemId: itemBulkId, quantity: 5 })
+      .expect(201);
+
+    // A line asking for more than is signed fails the whole call: the rifle stays signed too.
+    await request(app.getHttpServer())
+      .post('/api/signatures/return-many')
+      .set('Cookie', staffJar)
+      .send({ lines: [{ id: rifle.body.id }, { id: mags.body.id, quantity: 9 }] })
+      .expect(400);
+    expect((await prisma.signature.findUnique({ where: { id: rifle.body.id } }))?.returnedAt).toBeNull();
+
+    await request(app.getHttpServer())
+      .post('/api/signatures/return-many')
+      .set('Cookie', staffJar)
+      .send({ lines: [{ id: rifle.body.id }, { id: mags.body.id, quantity: 3 }] })
+      .expect(201);
+    expect((await prisma.signature.findUnique({ where: { id: rifle.body.id } }))?.returnedAt).not.toBeNull();
+    expect((await prisma.signature.findUnique({ where: { id: mags.body.id } }))?.quantity).toBe(2);
+  });
+});
+
 describe('permissions', () => {
   it('denies a viewer the ability to sign or return', async () => {
     await request(app.getHttpServer())

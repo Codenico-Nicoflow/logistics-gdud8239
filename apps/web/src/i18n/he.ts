@@ -366,6 +366,14 @@ export const he = {
     qmOverrideReason: 'סיבה לזיכוי למרות ציוד אפסנאות פתוח',
     qmOverrideHint: 'נרשמת בתנועה ביומן ובאירועי האבטחה.',
     qmOverrideAction: 'זכה בכל זאת',
+    kitTitle: 'הערכה של הפריט (מה שהחייל מחזיק)',
+    kitHint: 'מסומן = יזוכה יחד עם הפריט. אפשר להוריד סימון ולהשאיר אצל החייל.',
+    returnAndKit: (n: number) => `אשר זיכוי (${n} פריטים)`,
+    returnAllInstead: 'זכה הכל',
+    emptyBasketTitle: 'הסרת את כל הציוד',
+    emptyBasketBody: 'אי אפשר לחתום על טופס ריק. אם החייל החזיר הכל, אפשר לזכות את כל הציוד בלי חתימה חדשה.',
+    returnItemBody: (soldier: string, item: string, serial: string | null) =>
+      `${item}${serial ? ` מסד ${serial}` : ''} של ${soldier} יסומן כמוחזר. שאר הציוד של החייל נשאר חתום, ואין צורך בחתימה חדשה.`,
     returnAllAction: 'זכה הכל',
     returnAllTitle: 'זיכוי כל הפריטים',
     returnAllBody: (soldier: string, count: number) =>

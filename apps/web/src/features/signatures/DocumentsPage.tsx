@@ -45,6 +45,7 @@ import { BasketStep, newLine, type BasketLine } from '../issue/BasketStep';
 import { SignStep } from '../issue/SignStep';
 import { CompanyPrint } from './CompanyPrint';
 import { storedAtRisk } from './storedAtRisk';
+import { ReturnItemDialog, returnableQty } from './ReturnItemDialog';
 import { ReceiptBadge } from '../soldiers/ReceiptBadge';
 import { useCompanies } from '../companies/useCompanies';
 
@@ -221,6 +222,7 @@ function SoldierDetail({
   const [reissuing, setReissuing] = useState(false);
   const [confirmingReturnAll, setConfirmingReturnAll] = useState(false);
   const [storing, setStoring] = useState<StorableSignature | null>(null);
+  const [returning, setReturning] = useState<HolderSignature | null>(null);
   // Fetched once up here, not inside the "form" tab — the "ערוך פריטים
   // וחתום מחדש" action lives on the "פריטים מוחזקים" tab (it's an action on
   // what he's holding, not on the document itself) but still needs the
@@ -288,6 +290,11 @@ function SoldierDetail({
                     <span className="whitespace-nowrap text-meta text-graphite">
                       {formatDateTime(s.signedAt)}
                     </span>
+                    {canEditForm && returnableQty(s) > 0 && (
+                      <Button variant="quiet" size="sm" onClick={() => setReturning(s)}>
+                        {he.returnItem.action}
+                      </Button>
+                    )}
                     {canEditForm && s.item.ifsunAllowed && storedQty(s) < s.quantity && (
                       <Button
                         variant="quiet"
@@ -320,6 +327,10 @@ function SoldierDetail({
           original={latestForm ?? null}
           held={holder.signatures}
           onClose={() => setReissuing(false)}
+          onReturnAll={() => {
+            setReissuing(false);
+            setConfirmingReturnAll(true);
+          }}
         />
       )}
       {storing && (
@@ -328,6 +339,9 @@ function SoldierDetail({
           soldierName={`${holder.firstName} ${holder.lastName}`}
           onClose={() => setStoring(null)}
         />
+      )}
+      {returning && (
+        <ReturnItemDialog holder={holder} signature={returning} isAdmin={isAdmin} onClose={() => setReturning(null)} />
       )}
       {confirmingReturnAll && (
         <ReturnAllDialog holder={holder} isAdmin={isAdmin} onClose={() => setConfirmingReturnAll(false)} />
@@ -585,8 +599,11 @@ function ReissueDialog({
   original,
   held,
   onClose,
+  onReturnAll,
 }: {
   soldierId: string;
+  /** Emptying the basket means he handed everything back: the way on is crediting it all, not signing an empty form. */
+  onReturnAll: () => void;
   /** What he holds now, with its אפסון records: the editor warns before an edit drops stored units. */
   held: HolderSignature[];
   /** Null for a soldier whose equipment was recorded without any 1008 (an Excel import). */
@@ -684,6 +701,15 @@ function ReissueDialog({
           </button>
         </header>
         <div className="px-4 py-4">
+          {step === 'basket' && basketLines.length === 0 && (
+            <div className="mb-4 space-y-2 rounded-ctl border border-brass/30 bg-brass-wash px-4 py-3">
+              <p className="text-meta font-semibold text-brass">{he.documents.emptyBasketTitle}</p>
+              <p className="text-meta text-ink-soft">{he.documents.emptyBasketBody}</p>
+              <Button variant="danger" size="sm" onClick={onReturnAll}>
+                {he.documents.returnAllInstead}
+              </Button>
+            </div>
+          )}
           {step === 'basket' ? (
             <BasketStep
               soldier={soldierSummary}

@@ -402,6 +402,10 @@ export const api = createApi({
       query: ({ soldierId, ...body }) => ({ url: `/signatures/soldier/${soldierId}/return-all`, method: 'POST', body }),
       invalidatesTags: HOLDINGS_CHANGED,
     }),
+    returnMany: build.mutation<{ returned: number }, { lines: { id: string; quantity?: number }[]; notes?: string; qmOverrideReason?: string }>({
+      query: (body) => ({ url: '/signatures/return-many', method: 'POST', body }),
+      invalidatesTags: HOLDINGS_CHANGED,
+    }),
     returnItem: build.mutation<Signature, { id: string; quantity?: number; notes?: string; qmOverrideReason?: string; includeStored?: boolean }>({
       query: ({ id, ...body }) => ({ url: `/signatures/${id}/return`, method: 'POST', body }),
       invalidatesTags: HOLDINGS_CHANGED,
@@ -1214,6 +1218,7 @@ export const {
   useIssueItemMutation,
   useReturnAllOfSoldierMutation,
   useReturnItemMutation,
+  useReturnManyMutation,
   useIssueFormsCompanySummaryQuery,
   useIfsunQuery,
   useIfsunRecordQuery,
