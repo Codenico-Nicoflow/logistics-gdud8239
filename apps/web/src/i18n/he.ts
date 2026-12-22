@@ -366,6 +366,8 @@ export const he = {
     qmOverrideReason: 'סיבה לזיכוי למרות ציוד אפסנאות פתוח',
     qmOverrideHint: 'נרשמת בתנועה ביומן ובאירועי האבטחה.',
     qmOverrideAction: 'זכה בכל זאת',
+    returnItemBody: (soldier: string, item: string, serial: string | null) =>
+      `${item}${serial ? ` מסד ${serial}` : ''} של ${soldier} יסומן כמוחזר. שאר הציוד של החייל נשאר חתום, ואין צורך בחתימה חדשה.`,
     returnAllAction: 'זכה הכל',
     returnAllTitle: 'זיכוי כל הפריטים',
     returnAllBody: (soldier: string, count: number) =>

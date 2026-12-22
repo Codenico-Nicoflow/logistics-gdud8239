@@ -134,3 +134,33 @@ describe('a soldier who still holds אפסנאות equipment', () => {
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ includeStored: true });
   });
 });
+
+describe('crediting one item', () => {
+  const OTHER = { ...SIGNATURE, id: 'sig2', item: { ...SIGNATURE.item, id: 'i2', name: 'קסדה' }, quantity: 3 };
+  const open = async (extra: Parameters<typeof respond>[0] = {}): Promise<void> => {
+    show({ pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } }, { ...HOLDER, signatures: [SIGNATURE, OTHER] }, admin, extra);
+    await screen.findByRole('button', { name: he.documents.tabItems });
+  };
+
+  it('credits only that line, with no new signature', async () => {
+    await open({ 'POST /api/signatures/sig1/return': { status: 201, body: {} } });
+    fireEvent.click(screen.getAllByRole('button', { name: he.returnItem.action }).at(0) as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: he.returnItem.confirm }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    const post = calls.filter((c) => c.method === 'POST');
+    expect(post).toHaveLength(1);
+    expect(post.at(0)?.path).toBe('/api/signatures/sig1/return');
+    expect(post.at(0)?.body).toEqual({});
+  });
+
+  it('lets a bulk line come back partly', async () => {
+    await open({ 'POST /api/signatures/sig2/return': { status: 201, body: {} } });
+    fireEvent.click(screen.getAllByRole('button', { name: he.returnItem.action }).at(1) as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(new RegExp(he.returnItem.quantityLabel)), { target: { value: '2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: he.returnItem.confirm }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ quantity: 2 });
+  });
+});
