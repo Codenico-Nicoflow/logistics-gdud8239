@@ -163,4 +163,25 @@ describe('crediting one item', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ quantity: 2 });
   });
+
+  it('credits the kit pieces he holds together with the item, one call', async () => {
+    const rifle = { ...SIGNATURE, id: 'sigR', item: { ...SIGNATURE.item, id: 'iR', name: 'M-4' } };
+    const mags = { ...SIGNATURE, id: 'sigM', quantity: 8, item: { ...SIGNATURE.item, id: 'iM', name: 'מחסנית' } };
+    show(
+      { pathname: '/documents', state: { soldierId: 's1', q: 'דנה כהן' } },
+      { ...HOLDER, signatures: [rifle, mags, SIGNATURE] },
+      admin,
+      {
+        '/api/issue-bundle': { status: 200, body: [{ item: { id: 'iM', name: 'מחסנית' }, quantity: 5 }] },
+        'POST /api/signatures/return-many': { status: 201, body: { returned: 2 } },
+      },
+    );
+    await screen.findByRole('button', { name: he.documents.tabItems });
+    fireEvent.click(screen.getAllByRole('button', { name: he.returnItem.action }).at(0) as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('מחסנית ×5')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: he.documents.returnAndKit(2) }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ lines: [{ id: 'sigR' }, { id: 'sigM', quantity: 5 }] });
+  });
 });

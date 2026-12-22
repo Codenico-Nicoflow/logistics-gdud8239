@@ -6,6 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { SignaturesService } from './signatures.service';
 import { IssueDto } from './dto/issue.dto';
 import { ReturnDto } from './dto/return.dto';
+import { ReturnManyDto } from './dto/return-many.dto';
 import { ReturnEveryoneDto } from './dto/return-everyone.dto';
 import { QuerySignaturesDto } from './dto/query-signatures.dto';
 import type { AuthUser } from '../auth/auth.types';
@@ -61,6 +62,13 @@ export class SignaturesController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.signatures.returnAllOfSoldier(soldierId, dto, actor);
+  }
+
+  /** זיכוי of an item together with chosen kit pieces, all or nothing. */
+  @Post('return-many')
+  @Roles('admin', 'logistics')
+  returnMany(@Body() dto: ReturnManyDto, @CurrentUser() actor: AuthUser) {
+    return this.signatures.returnMany(dto, actor);
   }
 
   /** זיכוי */
