@@ -14,3 +14,6 @@ Crediting a single item used to mean opening the soldier's whole signature, retu
 
 ## Emptying the edit modal
 "ערוך פריטים וחתום מחדש" cannot continue with an empty basket. When the basket is empty the modal now says so and offers **זכה הכל**, which opens the existing credit-everything dialog.
+
+## Removing a kit's base item from the basket
+In the edit modal (and in ניפוק, same basket step), removing a row whose item has a kit asks "להסיר גם את הערכה של …?" when pieces of that kit are still in the basket. They are listed ticked (kit quantity × units of the removed line, capped at what the basket holds); unticking keeps a piece. A bigger line (8 מחסניות, kit says 5) loses only the kit's share. With no pieces left the row is removed at once, no question. Read from the kit as defined now: nothing ties a basket row to the kit that added it.

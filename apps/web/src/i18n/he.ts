@@ -632,6 +632,10 @@ export const he = {
     // After.
     created: (n: number) => `טופס 1008 מספר ${n} נחתם`,
     openForm: 'הצג והדפס את הטופס',
+    removeKitTitle: (item: string) => `להסיר גם את הערכה של ${item}?`,
+    removeKitBody: 'הפריטים האלה נוספו לרשימה יחד איתו. מסומן = יוסר גם הוא. אפשר להוריד סימון ולהשאיר.',
+    removeKitAction: (n: number) => `הסר את הפריט ועוד ${n}`,
+    removeOnlyAction: 'הסר רק את הפריט',
     reissueAction: 'ערוך פריטים וחתום מחדש',
     reissueTitle: (formNo: number) => `עריכת טופס 1008 מספר ${formNo} — חתימה מחדש`,
     reissueTitleNoForm: 'עריכת ציוד החייל — חתימה על טופס 1008',
