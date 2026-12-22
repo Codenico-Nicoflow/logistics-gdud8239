@@ -169,4 +169,26 @@ describe('open holdings report', () => {
     await get('armory', 'armory/pdf').expect(400);
     expect(xlsx.headers['content-disposition']).toContain('open-holdings-armory-all-');
   });
+
+  it('both worlds in one file: needs both worlds, a company for the PDF, and the module on', async () => {
+    const bin = (res: request.Response, cb: (err: Error | null, body: Buffer) => void): void => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    };
+    const pdf = await get('admin', 'both/pdf?company=A').buffer(true).parse(bin).expect(200);
+    expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+    const xlsx = await get('admin', 'both/xlsx').expect(200);
+    expect(xlsx.headers['content-disposition']).toContain('open-holdings-both-all-');
+    await get('admin', 'both/pdf').expect(400);
+    // A user with one world only is refused, never given half a file.
+    await get('armory', 'both/pdf?company=A').expect(403);
+    await get('qm', 'both/pdf?company=A').expect(403);
+    await setModule(false);
+    try {
+      await get('admin', 'both/pdf?company=A').expect(403);
+    } finally {
+      await setModule(true);
+    }
+  });
 });

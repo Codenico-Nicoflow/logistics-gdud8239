@@ -1,9 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useOpenHoldingsQuery } from '../../lib/api';
-import { Button, EmptyState, ErrorState, formatDateTime, Panel, SearchField, Select, Skeleton, Tag } from '../../components/ui';
+import { Button, Checkbox, EmptyState, ErrorState, formatDateTime, Panel, SearchField, Select, Skeleton, Tag } from '../../components/ui';
 import { he } from '../../i18n/he';
-import type { OpenHoldingLine, OpenHoldingSoldier, OpenHoldingsReport, OpenHoldingsWorld } from '../../lib/types';
-import { filterSoldiers } from './openHoldingsFilter';
+import type { AuthUser, OpenHoldingLine, OpenHoldingSoldier, OpenHoldingsReport, OpenHoldingsWorld } from '../../lib/types';
+import { filterSoldiers, mergeWorlds, type MergedSoldier } from './openHoldingsFilter';
+import { useModules } from '../modules/useModules';
+import { canUseDomain } from '../../lib/domainAccess';
 
 const t = he.openHoldings;
 
@@ -32,7 +34,29 @@ function Amount({ line }: { line: OpenHoldingLine }) {
   );
 }
 
-function SoldierCard({ soldier, checked, onToggle }: { soldier: OpenHoldingSoldier; checked: boolean; onToggle: () => void }) {
+/** One world's lines under a titled band: green for נשקיה, brass for אפסנאות, each named in words. */
+function WorldBlock({ world, mine }: { world: OpenHoldingsWorld; mine: OpenHoldingSoldier | null }) {
+  const tone = world === 'armory' ? 'bg-field text-white' : 'bg-brass text-white';
+  return (
+    <div className="border-t border-rule/60">
+      <div className={`px-4 py-1 text-meta font-bold ${tone}`}>{t.worlds[world]}</div>
+      {mine ? (
+        <ul>
+          {mine.lines.map((l, i) => (
+            <li key={`${l.itemId}:${l.serial ?? i}`} className="flex items-center gap-2 border-t border-rule/60 px-4 py-2 text-body first:border-t-0">
+              <span className="min-w-0 flex-1">{l.item}</span>
+              <Amount line={l} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-2 text-meta text-graphite">{t.nothingIn(t.worlds[world])}</p>
+      )}
+    </div>
+  );
+}
+
+function SoldierCard({ soldier, checked, onToggle, both }: { soldier: OpenHoldingSoldier; checked: boolean; onToggle: () => void; both?: MergedSoldier['byWorld'] }) {
   return (
     <li className={`overflow-hidden rounded-panel border bg-card-raised ${checked ? 'border-field' : 'border-rule'}`}>
       <div className="flex items-center gap-2 bg-field-wash px-4 py-2.5">
@@ -44,14 +68,21 @@ function SoldierCard({ soldier, checked, onToggle }: { soldier: OpenHoldingSoldi
         {soldier.personalNumber && <span className="serial text-meta">{soldier.personalNumber}</span>}
         {!soldier.isActive && <Tag tone="oxide">{t.releasedTag}</Tag>}
       </div>
-      <ul>
-        {soldier.lines.map((l, i) => (
-          <li key={`${l.itemId}:${l.serial ?? i}`} className="flex items-center gap-2 border-t border-rule/60 px-4 py-2 text-body first:border-t-0">
-            <span className="min-w-0 flex-1">{l.item}</span>
-            <Amount line={l} />
-          </li>
-        ))}
-      </ul>
+      {both ? (
+        <>
+          <WorldBlock world="armory" mine={both.armory} />
+          <WorldBlock world="quartermaster" mine={both.quartermaster} />
+        </>
+      ) : (
+        <ul>
+          {soldier.lines.map((l, i) => (
+            <li key={`${l.itemId}:${l.serial ?? i}`} className="flex items-center gap-2 border-t border-rule/60 px-4 py-2 text-body first:border-t-0">
+              <span className="min-w-0 flex-1">{l.item}</span>
+              <Amount line={l} />
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
@@ -108,7 +139,7 @@ function HolderRow({ soldier }: { soldier: OpenHoldingSoldier }) {
  * item list is the master, and opening one lists everyone signed on it (on a phone the two take turns, as in חתימות).
  * By soldier it answers "who do I chase", and it is what the רס"פ's file prints. Nothing here is a past date.
  */
-export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
+export function OpenHoldingsPage({ world, user }: { world: OpenHoldingsWorld; user?: AuthUser }) {
   const [company, setCompany] = useState('');
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<Mode>('item');
@@ -116,11 +147,31 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
   // Chosen soldiers for the file. Kept across the company filter and the view switch: it is a basket, not a filter.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const { data, isLoading, isFetching, isError, refetch } = useOpenHoldingsQuery({ world, company });
+  // Offered only to someone who works in both worlds (and whose battalion has אפסנאות on); off unless asked, since most days it is one world.
+  const { isOn } = useModules();
+  const canBoth = !!user && canUseDomain(user, 'armory') && canUseDomain(user, 'quartermaster') && isOn('quartermaster');
+  const [alsoOther, setAlsoOther] = useState(false);
+  const both = canBoth && alsoOther;
+  const otherWorld: OpenHoldingsWorld = world === 'armory' ? 'quartermaster' : 'armory';
+  const other = useOpenHoldingsQuery({ world: otherWorld, company }, { skip: !both });
 
-  const base = `/api/reports/open-holdings/${world}`;
+  // Two separate reads joined here by soldier: the server never mixes the worlds in one query.
+  const armoryRep = world === 'armory' ? data : other.data;
+  const qmRep = world === 'quartermaster' ? data : other.data;
+  const merged = useMemo<MergedSoldier[]>(() => {
+    if (!both || !armoryRep || !qmRep) return [];
+    return mergeWorlds(filterSoldiers(armoryRep.soldiers, query, null), filterSoldiers(qmRep.soldiers, query, null), armoryRep.soldiers, qmRep.soldiers);
+  }, [both, armoryRep, qmRep, query]);
+  const pool = useMemo<OpenHoldingSoldier[]>(
+    () => (both ? mergeWorlds(armoryRep?.soldiers ?? [], qmRep?.soldiers ?? [], armoryRep?.soldiers ?? [], qmRep?.soldiers ?? []) : (data?.soldiers ?? [])),
+    [both, armoryRep, qmRep, data],
+  );
+  const bothLoading = both && other.isLoading;
+
+  const base = `/api/reports/open-holdings/${both ? 'both' : world}`;
   const qs = company ? `?company=${encodeURIComponent(company)}` : '';
 
-  const matching = useMemo(() => filterSoldiers(data?.soldiers ?? [], query, null), [data, query]);
+  const matching = useMemo<OpenHoldingSoldier[]>(() => (both ? merged : filterSoldiers(data?.soldiers ?? [], query, null)), [both, merged, data, query]);
   // An item is listed when the search finds it: by its own name, or through a soldier or מסד that holds it.
   const items = useMemo(() => {
     if (!query) return data?.totals ?? [];
@@ -132,21 +183,21 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
 
   // Only companies that have something signed: a file with nothing in it is not worth a button.
   const pdfCompanies = useMemo(() => {
-    const used = new Set((data?.soldiers ?? []).map((s) => s.company));
+    const used = new Set(pool.map((s) => s.company));
     return (data?.companies ?? []).filter((c) => used.has(c.code));
-  }, [data]);
+  }, [data, pool]);
 
   // A file per company: the chosen soldiers of each, or the company whole when nobody is chosen.
   const files = useMemo(() => {
-    const picks = (data?.soldiers ?? []).filter((s) => chosen.has(s.id));
+    const picks = pool.filter((s) => chosen.has(s.id));
     if (picks.length === 0) {
       return (company ? (data?.companies ?? []).filter((c) => c.code === company) : pdfCompanies).map((c) => ({ ...c, ids: null as string[] | null }));
     }
     return (data?.companies ?? [])
       .map((c) => ({ ...c, ids: picks.filter((s) => s.company === c.code).map((s) => s.id) }))
       .filter((c) => c.ids.length > 0);
-  }, [data, chosen, company, pdfCompanies]);
-  const chosenInView = (data?.soldiers ?? []).filter((s) => chosen.has(s.id));
+  }, [data, pool, chosen, company, pdfCompanies]);
+  const chosenInView = pool.filter((s) => chosen.has(s.id));
   const toggle = (id: string): void =>
     setChosen((prev) => {
       const next = new Set(prev);
@@ -155,9 +206,9 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
     });
   const chosenQs = chosenInView.length > 0 ? `${qs ? '&' : '?'}soldierIds=${chosenInView.map((s) => s.id).join(',')}` : '';
 
-  const outstanding = data?.soldiers.reduce((n, s) => n + s.outstanding, 0) ?? 0;
-  const stored = data?.soldiers.reduce((n, s) => n + s.stored, 0) ?? 0;
-  const released = data?.soldiers.filter((s) => !s.isActive).length ?? 0;
+  const outstanding = pool.reduce((n, s) => n + s.outstanding, 0);
+  const stored = pool.reduce((n, s) => n + s.stored, 0);
+  const released = pool.filter((s) => !s.isActive).length;
 
   return (
     <div className="space-y-5">
@@ -175,7 +226,7 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
               disabled={(c.ids?.length ?? 0) > MAX_CHOSEN}
               onClick={() => window.open(`${base}/pdf?company=${encodeURIComponent(c.code)}${c.ids ? `&soldierIds=${c.ids.join(',')}` : ''}`, '_blank')}
             >
-              {c.ids ? t.pdfOfChosen(c.name, c.ids.length) : t.pdfOf(c.name)}
+              {c.ids ? (both ? t.pdfOfBothChosen(c.name, c.ids.length) : t.pdfOfChosen(c.name, c.ids.length)) : both ? t.pdfOfBoth(c.name) : t.pdfOf(c.name)}
             </Button>
           ))}
           <Button variant="quiet" onClick={() => window.location.assign(`${base}/xlsx${qs}${chosenQs}`)} disabled={!data || chosenInView.length > MAX_CHOSEN}>
@@ -200,14 +251,19 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
             <span className="mb-1 block text-meta font-semibold text-ink-soft">{t.searchLabel}</span>
             <SearchField value={query} onSearch={setQuery} placeholder={t.search} debounceMs={0} />
           </div>
+          {canBoth && (
+            <div className="sm:col-span-2">
+              <Checkbox checked={alsoOther} onChange={setAlsoOther} label={t.alsoOther(t.worlds[otherWorld])} hint={t.alsoOtherHint} />
+            </div>
+          )}
         </div>
       </Panel>
 
-      {isLoading ? (
+      {isLoading || bothLoading ? (
         <Skeleton rows={6} />
-      ) : isError || !data ? (
+      ) : isError || !data || (both && other.isError) ? (
         <ErrorState onRetry={() => void refetch()} />
-      ) : data.soldiers.length === 0 ? (
+      ) : pool.length === 0 ? (
         <Panel>
           <EmptyState>{t.none}</EmptyState>
         </Panel>
@@ -216,7 +272,7 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label={t.outstanding} value={outstanding} tone="oxide" />
             <Kpi label={t.stored} value={stored} tone="brass" />
-            <Kpi label={t.soldiers} value={data.soldiers.length} tone="field" />
+            <Kpi label={t.soldiers} value={pool.length} tone="field" />
             <Kpi label={t.released} value={released} tone="oxide" />
           </div>
 
@@ -256,7 +312,7 @@ export function OpenHoldingsPage({ world }: { world: OpenHoldingsWorld }) {
                   {chosenInView.length > MAX_CHOSEN && <span className="text-meta font-semibold text-oxide">{t.tooManyChosen(MAX_CHOSEN)}</span>}
                 </div>
                 <Grouped soldiers={matching} companies={data.companies} showCompany={data.company === ''}>
-                  {(s) => <SoldierCard key={s.id} soldier={s} checked={chosen.has(s.id)} onToggle={() => toggle(s.id)} />}
+                  {(s) => <SoldierCard key={s.id} soldier={s} checked={chosen.has(s.id)} onToggle={() => toggle(s.id)} both={both ? (s as MergedSoldier).byWorld : undefined} />}
                 </Grouped>
               </>
             )

@@ -68,9 +68,9 @@ function screenFor(tab: TabId, user: AuthUser): ReactNode {
     case 'qmSummary':
       return <QuartermasterSummaryPage />;
     case 'openHoldings':
-      return <OpenHoldingsPage world="armory" />;
+      return <OpenHoldingsPage world="armory" user={user} />;
     case 'qmOpenHoldings':
-      return <OpenHoldingsPage world="quartermaster" />;
+      return <OpenHoldingsPage world="quartermaster" user={user} />;
     case 'attention':
       return <AttentionPage isAdmin={user.role === 'admin'} />;
     case 'armoryImport':

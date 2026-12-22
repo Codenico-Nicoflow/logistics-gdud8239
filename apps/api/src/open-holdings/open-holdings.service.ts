@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { ITEM_ORDER } from '../common/item-order';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompaniesService } from '../companies/companies.service';
-import type { OpenHoldingLine, OpenHoldingSoldier, OpenHoldingsReport, OpenHoldingsWorld, OpenHoldingTotal } from './open-holdings.types';
+import type { CombinedOpenHoldings, OpenHoldingLine, OpenHoldingSoldier, OpenHoldingsReport, OpenHoldingsWorld, OpenHoldingTotal } from './open-holdings.types';
 
 type Person = { id: string; firstName: string; lastName: string; personalNumber: string | null; company: string; isActive: boolean };
 /** What one soldier holds, before it is turned into lines. */
@@ -28,6 +28,12 @@ export class OpenHoldingsService {
 
   report(world: OpenHoldingsWorld, company: string, soldierIds?: string[]): Promise<OpenHoldingsReport> {
     return world === 'armory' ? this.armory(company, soldierIds) : this.quartermaster(company, soldierIds);
+  }
+
+  /** Both worlds for the same people, as two separate reads: nothing from אפסנאות is joined into an armory query. */
+  async both(company: string, soldierIds?: string[]): Promise<CombinedOpenHoldings> {
+    const [armory, quartermaster] = await Promise.all([this.armory(company, soldierIds), this.quartermaster(company, soldierIds)]);
+    return { armory, quartermaster };
   }
 
   async armory(company: string, soldierIds?: string[]): Promise<OpenHoldingsReport> {
