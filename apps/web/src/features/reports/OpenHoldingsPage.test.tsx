@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { Provider } from 'react-redux';
 import { store } from '../../app/store';
 import { he } from '../../i18n/he';
-import type { OpenHoldingsReport } from '../../lib/types';
+import type { AuthUser, OpenHoldingsReport } from '../../lib/types';
 import { calls, resetApi, respond } from '../../test/mockApi';
 import { OpenHoldingsPage } from './OpenHoldingsPage';
 
@@ -129,5 +129,49 @@ describe('OpenHoldingsPage', () => {
     show({ ...REPORT, totals: [], soldiers: [] });
     expect(await screen.findByText(t.none)).toBeTruthy();
     expect(within(document.body).queryByRole('tab')).toBeNull();
+  });
+});
+
+describe('both worlds', () => {
+  const admin: AuthUser = { id: 'u', username: 'x', displayName: 'x', role: 'admin', companyScope: null, battalionId: 'b1', homeBattalionId: 'b1', actorId: null, isPlatformAdmin: false, armoryAccess: true, quartermasterAccess: true };
+  const QM: OpenHoldingsReport = {
+    ...REPORT,
+    world: 'quartermaster',
+    totals: [],
+    soldiers: [{ id: 's1', name: 'דנה כהן', personalNumber: '1234567', company: 'A', isActive: true, outstanding: 1, stored: 0, lines: [{ itemId: 'helmet', item: 'קסדה', serial: null, outstanding: 1, stored: 0 }] }],
+  };
+  const open = (user?: AuthUser): void => {
+    respond({
+      '/api/reports/open-holdings/armory': { status: 200, body: REPORT },
+      '/api/reports/open-holdings/quartermaster': { status: 200, body: QM },
+      '/api/modules': { status: 200, body: { enabled: { companySplit: true, attendance: true, kits: true, quartermaster: true }, canChange: false } },
+    });
+    render(
+      <Provider store={store}>
+        <OpenHoldingsPage world="armory" user={user} />
+      </Provider>,
+    );
+  };
+
+  it('offers the toggle only to someone who works in both worlds', async () => {
+    open({ ...admin, role: 'logistics', quartermasterAccess: false });
+    await screen.findByRole('button', { name: /M-16/ });
+    expect(screen.queryByRole('checkbox', { name: new RegExp(t.alsoOther(t.worlds.quartermaster)) })).toBeNull();
+  });
+
+  it('shows each soldier with a band per world, and an empty world says so', async () => {
+    open(admin);
+    fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(t.alsoOther(t.worlds.quartermaster)) }));
+    fireEvent.click(await screen.findByRole('tab', { name: t.bySoldier }));
+    expect(await screen.findByText('קסדה')).toBeTruthy();
+    expect(screen.getAllByText(t.worlds.armory).length).toBeGreaterThan(0);
+    // רון לוי holds only armory gear.
+    expect(screen.getByText(t.nothingIn(t.worlds.quartermaster))).toBeTruthy();
+  });
+
+  it('the files become the combined ones', async () => {
+    open(admin);
+    fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(t.alsoOther(t.worlds.quartermaster)) }));
+    expect(await screen.findByRole('button', { name: t.pdfOfBoth('פלוגה א') })).toBeTruthy();
   });
 });

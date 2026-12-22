@@ -45,3 +45,6 @@ export type OpenHoldingsReport = {
   totals: OpenHoldingTotal[];
   soldiers: OpenHoldingSoldier[];
 };
+
+/** The same soldiers read in each world, for the file that carries both. */
+export type CombinedOpenHoldings = { armory: OpenHoldingsReport; quartermaster: OpenHoldingsReport };

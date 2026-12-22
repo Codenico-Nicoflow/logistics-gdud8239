@@ -25,3 +25,29 @@ export function filterSoldiers(soldiers: OpenHoldingSoldier[], query: string, it
   }
   return out;
 }
+
+/** A soldier as the both-worlds view draws him: once, with what he holds in each world (null: nothing there). */
+export type MergedSoldier = OpenHoldingSoldier & { byWorld: { armory: OpenHoldingSoldier | null; quartermaster: OpenHoldingSoldier | null } };
+
+/**
+ * The soldiers of both worlds joined by id, from two separate reads (the worlds never meet on the server). The search
+ * runs on each world's own list, so a hit in one world shows him with what he holds in the other as well.
+ */
+export function mergeWorlds(armory: OpenHoldingSoldier[], quartermaster: OpenHoldingSoldier[], allArmory: OpenHoldingSoldier[], allQuartermaster: OpenHoldingSoldier[]): MergedSoldier[] {
+  const ids = new Set([...armory, ...quartermaster].map((s) => s.id));
+  const pick = (list: OpenHoldingSoldier[], id: string): OpenHoldingSoldier | null => list.find((s) => s.id === id) ?? null;
+  const out: MergedSoldier[] = [];
+  for (const id of ids) {
+    const a = pick(allArmory, id);
+    const q = pick(allQuartermaster, id);
+    const shell = a ?? q;
+    if (!shell) continue;
+    out.push({
+      ...shell,
+      outstanding: (a?.outstanding ?? 0) + (q?.outstanding ?? 0),
+      stored: (a?.stored ?? 0) + (q?.stored ?? 0),
+      byWorld: { armory: a, quartermaster: q },
+    });
+  }
+  return out.sort((x, y) => x.name.localeCompare(y.name, 'he'));
+}

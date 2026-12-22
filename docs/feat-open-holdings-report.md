@@ -24,3 +24,11 @@ In the by-soldier view each card has a checkbox, with "select all shown" (which 
 ## Mobile
 
 The report chips (7 in the armory book) no longer scroll sideways on a phone: below `sm` `ChipBar` is one dropdown naming the open report, and from `sm` up it is the pill track as before.
+
+## Both worlds in one view and one file (opt-in)
+For someone who works in both worlds (and whose battalion has אפסנאות on), the להחזרה screen gets a checkbox "הצג גם <the other world>", off by default: most days it is one world, and a user with one world never sees it.
+
+- **Screen:** with it on, the by-soldier view shows each soldier once with a titled band per world (green נשקיה, brass אפסנאות; "אין ציוד ב…" when a world is empty). The by-item view stays one world. The KPIs add both worlds.
+- **Reads stay separate:** the screen makes two requests (one per world endpoint) and joins them by soldier in the browser; the server never mixes `qm_*` into an armory query. A search hit in one world shows the soldier with what he holds in the other as well.
+- **Files:** `GET /reports/open-holdings/both/pdf?company=` (per company, as before) and `/both/xlsx`, both taking `soldierIds`. The PDF is soldier-first: a block per soldier with a band per world, never split across pages, released soldiers last. The Excel has a summary and a detail sheet per world (four sheets).
+- **Gate:** the route needs the quartermaster module and the armory domain, and checks אפסנאות by hand (a route carries one domain): a user missing either world gets a 403, never a half-empty file.
