@@ -9,6 +9,7 @@ import type { AuthUser } from '../auth/auth.types';
 import type { SaveCountDto } from './dto/save-count.dto';
 import { ITEM_ORDER } from '../common/item-order';
 import { reopenOps } from './reopen-ops';
+import { repairSerialsByItem, whereabouts } from '../allocations/compute-on-hand';
 
 /**
  * The מסכם date whose figure a count verifies. A night is the evening of day D
@@ -99,6 +100,7 @@ export class CountsService {
     if (Number.isNaN(date.getTime())) throw new BadRequestException('תאריך לא תקין');
 
     const figureDay = await this.figureDay(sessionDate, shift);
+    const repairSerials = await repairSerialsByItem(this.prisma);
     const [items, nashkiyaByItem, issuedByItem, lastFigureEdit, session] = await Promise.all([
       this.prisma.item.findMany({
         where: { isActive: true, inSummary: true },
@@ -128,7 +130,8 @@ export class CountsService {
       category: item.category,
       nashkiyaQty: nashkiyaByItem.get(item.id) ?? null,
       issued: issuedByItem.get(item.id) ?? 0,
-      authorizedQty: item.authorizedQty,
+      // Printed under the name מצבה, but it is בפועל (minus ימ״ח and repair), as on מסכם: the raw typed מצבה would disagree with the sheet the same people just signed.
+      authorizedQty: whereabouts(item, repairSerials).onHandQty,
     }));
     const rows = session?.isClosed ? await this.signedRows(session.id, live) : live;
     const changedAt = lastFigureEdit._max.updatedAt;
@@ -217,6 +220,7 @@ export class CountsService {
     const session = await this.prisma.countSession.findUniqueOrThrow({ where: { id } });
 
     const figureDay = await this.figureDay(session.sessionDate.toISOString().slice(0, 10), session.shift);
+    const repairSerials = await repairSerialsByItem(this.prisma);
     const [items, nashkiyaByItem, issuedByItem] = await Promise.all([
       this.prisma.item.findMany({ where: { isActive: true, inSummary: true }, orderBy: ITEM_ORDER }),
       this.mesakem.nashkiyaFor(figureDay),
@@ -229,7 +233,8 @@ export class CountsService {
       category: item.category,
       nashkiyaQty: nashkiyaByItem.get(item.id) ?? null,
       issued: issuedByItem.get(item.id) ?? 0,
-      authorizedQty: item.authorizedQty,
+      // Printed under the name מצבה, but it is בפועל (minus ימ״ח and repair), as on מסכם: the raw typed מצבה would disagree with the sheet the same people just signed.
+      authorizedQty: whereabouts(item, repairSerials).onHandQty,
     }));
     const rows = session.isClosed ? await this.signedRows(session.id, live) : live;
 
