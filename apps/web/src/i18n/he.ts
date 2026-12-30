@@ -357,6 +357,7 @@ export const he = {
     itemCount: 'פריטים',
     tabItems: 'פריטים מוחזקים',
     tabForm: 'טופס חתום',
+    qmBadge: (kinds: number) => (kinds === 1 ? 'ציוד באפסנאות' : `ציוד באפסנאות (${kinds})`),
     qmOpen: (kinds: number) =>
       kinds === 1
         ? 'לחייל יש ציוד אפסנאות פתוח (סוג אחד). לפני זיכוי מלא של הנשקייה יש להחזיר אותו באפסנאות.'
@@ -952,8 +953,10 @@ export const he = {
       body: 'זה מה שיתווסף למצבה. אחרי האישור כל שורה נרשמת ביומן הקליטות ואי אפשר למחוק אותה.',
       serialLine: (serial: string) => `מסד ${serial}`,
       bulkLine: (qty: number) => `תוספת ${qty}`,
-      total: (serials: number, bulkQty: number) =>
-        [serials > 0 ? `${serials} מסדים` : '', bulkQty > 0 ? `תוספת כמות ${bulkQty}` : ''].filter(Boolean).join(' · '),
+      serialsOfItem: (n: number) => (n === 1 ? 'מסד אחד' : `${n} מסדים`),
+      // Quantities of different items are never added together: 200 straps and 250 magazines is not "450" of anything.
+      total: (itemKinds: number, serials: number) =>
+        [itemKinds === 1 ? 'סוג פריט אחד' : `${itemKinds} סוגי פריטים`, serials > 0 ? (serials === 1 ? 'מסד אחד' : `${serials} מסדים`) : ''].filter(Boolean).join(' · '),
       onStockNow: 'מצבה כיום',
       back: 'חזרה לעריכה',
       go: 'אשר וקלוט',
@@ -1930,6 +1933,7 @@ export const he = {
     soldierCount: (n: number) => `${n} חיילים`,
     pieces: (n: number) => `×${n}`,
   },
+  fieldNav: { label: 'מעבר בין שדות', prev: 'הקודם', next: 'הבא', done: 'סיום' },
   common: {
     loading: 'טוען…',
     tabs: 'מסכים בקבוצה',

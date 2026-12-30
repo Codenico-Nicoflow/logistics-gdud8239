@@ -253,6 +253,7 @@ function SummaryToday() {
                       <input
                         type="number"
                         inputMode="numeric"
+                        data-field-nav=""
                         min={0}
                         value={nashkiya[row.itemId] ?? ''}
                         onChange={(e) => {
@@ -306,6 +307,7 @@ function SummaryToday() {
                         <input
                           type="number"
                           min={0}
+                          data-field-nav=""
                           value={nashkiya[row.itemId] ?? ''}
                           onChange={(e) => {
                             edited.current.add(row.itemId);

@@ -171,6 +171,11 @@ export function DocumentsPage({ user }: { user: AuthUser }) {
                         </Td>
                         <Td className="font-semibold">
                           {h.firstName} {h.lastName}
+                          {h.qmKinds > 0 && (
+                            <span className="ms-2 align-middle">
+                              <Tag tone="brass">{he.documents.qmBadge(h.qmKinds)}</Tag>
+                            </span>
+                          )}
                           {itemIds.length > 0 && (
                             <span className="block text-micro font-normal text-field-dark">{he.signatures.filter.holds(matchingItems(h, itemIds))}</span>
                           )}

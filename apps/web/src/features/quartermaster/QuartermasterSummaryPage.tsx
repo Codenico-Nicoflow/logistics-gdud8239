@@ -106,6 +106,7 @@ function CountView() {
     <input
       aria-label={`${t.counted}: ${row.name}`}
       inputMode="numeric"
+      data-field-nav=""
       value={draft.counted[row.itemId] ?? ''}
       onChange={(e) => setCounted(row.itemId, e.target.value)}
       className="h-11 w-24 rounded-ctl border border-brass/50 bg-brass-wash text-center text-[16px] font-bold tabular-nums shadow-inset-field field-ring focus:outline-none sm:h-10 sm:w-20"

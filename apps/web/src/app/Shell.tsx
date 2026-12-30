@@ -6,6 +6,7 @@ import { BattalionSwitcher } from '../features/platform/BattalionSwitcher';
 import { BattalionMark } from '../components/BattalionMark';
 import { BellIcon, NotificationBell } from '../features/notifications/NotificationBell';
 import { EnablePushBanner } from '../features/notifications/EnablePushBanner';
+import { FieldNavBar } from '../components/FieldNavBar';
 import { he } from '../i18n/he';
 import type { AuthUser } from '../lib/types';
 import { HUBS, hubEntryAddress, visibleTabs, type HubDef, type HubGroup, type HubId, type Viewer } from './navConfig';
@@ -423,6 +424,7 @@ export function Shell({ user, viewer }: { user: AuthUser; viewer: Viewer }) {
         {notified && <EnablePushBanner />}
         <Outlet />
       </main>
+      <FieldNavBar />
     </div>
   );
 }
