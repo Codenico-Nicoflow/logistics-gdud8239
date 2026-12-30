@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import type { CountShift } from '@prisma/client';
 import { findOperationalServicePeriod } from '../common/active-service-period';
 import { israelToday } from '../common/israel-date';
+import { isArmoryRestDay } from '../common/rest-day';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantService } from '../tenancy/tenant.service';
 import { NotificationsService } from './notifications.service';
@@ -37,6 +38,8 @@ export class ArmoryDeadlinesService {
 
   private everyBattalion(name: string, check: (day: string) => Promise<void>): Promise<void> {
     const day = israelToday();
+    // Closed on Shabbat and chagim (emergencies aside): nobody is expected to finish a מסכם or a count, so no reminder.
+    if (isArmoryRestDay(day)) return Promise.resolve();
     return this.tenants.forEachBattalion(
       () => check(day),
       (battalionId, e) => this.logger.error(`${name} check failed for ${battalionId}`, e instanceof Error ? e.stack : String(e)),
