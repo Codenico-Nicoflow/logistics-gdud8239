@@ -409,13 +409,31 @@ function ItemSearchField({
     null,
   );
 
+  // The menu is fixed to the screen (a portal, so the table's own scrolling cannot clip it), which means its
+  // position goes stale whenever the page moves under it. On an iPhone the keyboard opening scrolls the page and
+  // shrinks the visual viewport after the first measurement, so re-measure on every one of those.
   useLayoutEffect(() => {
-    if (matches.length === 0 || !inputRef.current) {
+    const input = inputRef.current;
+    if (matches.length === 0 || !input) {
       setMenuRect(null);
       return;
     }
-    const r = inputRef.current.getBoundingClientRect();
-    setMenuRect({ top: r.bottom, left: r.left, width: r.width });
+    const place = (): void => {
+      const r = input.getBoundingClientRect();
+      setMenuRect({ top: r.bottom, left: r.left, width: r.width });
+    };
+    place();
+    const vv = window.visualViewport;
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    vv?.addEventListener('resize', place);
+    vv?.addEventListener('scroll', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+      vv?.removeEventListener('resize', place);
+      vv?.removeEventListener('scroll', place);
+    };
   }, [matches.length, row.query]);
 
   if (row.item) {
