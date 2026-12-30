@@ -292,6 +292,9 @@ export function IntakePage() {
                   </span>
                 </div>
                 {g.serials.length > 0 && (
+                  <div className="text-meta font-semibold">{he.intake.confirm.serialsOfItem(g.serials.length)}</div>
+                )}
+                {g.serials.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {g.serials.map((serial) => (
                       <Serial key={serial} value={serial} />
@@ -305,8 +308,8 @@ export function IntakePage() {
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-rule bg-card px-4 py-3">
             <span className="text-meta font-semibold">
               {he.intake.confirm.total(
+                groups.length,
                 groups.reduce((n, g) => n + g.serials.length, 0),
-                groups.reduce((n, g) => n + g.bulkQty, 0),
               )}
             </span>
             <div className="flex gap-2">
